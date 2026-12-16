@@ -28,7 +28,7 @@ Terminals (SwiftTerm, drawn by the GPU) are owned by a background daemon, so the
 
 File tree on the left, tabs on the right, Monaco as the editor (highlighting only, no language services). ⌘P quick open, changed files marked from `git status`, text zoom (⌘+ ⌘- ⌘0), line wrap (⌥Z). The open file is re-read when it changes on disk, and never while it has unsaved edits; a bar asks which version to keep if both changed. Save with ⌘S.
 
-From the tree's right-click menu and + buttons: **New File, New Folder, Rename, Move to Trash**. Keys follow VS Code: ⌘N new file, Return renames, ⌘⌫ trashes. Nothing is overwritten, and an open file keeps its unsaved edits when renamed.
+From the tree's right-click menu and + buttons: **New File, New Folder, Rename, Move to Trash**. Keys follow VS Code: ⌘N opens an untitled tab that asks for its name when you save it, starting in the folder selected in the tree; Return renames, ⌘⌫ trashes. Nothing is overwritten, and an open file keeps its unsaved edits when renamed.
 
 ## 🧭 Overview
 

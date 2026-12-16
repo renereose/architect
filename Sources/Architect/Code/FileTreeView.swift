@@ -25,7 +25,7 @@ struct FileTreeView: View {
                 Text((root as NSString).lastPathComponent).font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(Theme.primary).lineLimit(1).help(root.abbreviatingHome)
                 Spacer(minLength: 4)
-                IconButton("doc.badge.plus", "New file (⌘N)") { code.askNew(in: root) }
+                IconButton("doc.badge.plus", "New file…") { code.askNew(in: root) }
                 IconButton("folder.badge.plus", "New folder") { code.askNew(folder: true, in: root) }
                 IconButton("magnifyingglass", "Go to file (⌘P)") { code.quickOpen = true }
                 IconButton("arrow.down.right.and.arrow.up.left", "Collapse all folders") { code.collapseAll(root) }

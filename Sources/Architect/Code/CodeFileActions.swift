@@ -3,6 +3,13 @@ import AppKit
 /// The questions behind New File, New Folder, Rename and Move to Trash. Same keys as VS Code: ⌘N, and Return and ⌘⌫
 /// in the file tree.
 extension CodeModel {
+    /// ⌘N: an untitled tab. Saving it asks for the name, starting in the folder that is selected in the tree.
+    func newUntitled(in root: String) {
+        let folder = startFolder(state(root).selected, in: root)
+        addUntitled(in: folder.isEmpty ? root : root + "/" + folder.dropLast(), root: root)
+        Task { try? await Task.sleep(for: .milliseconds(200)); editor.focus() }  // from another tab the editor is only about to appear
+    }
+
     /// Asks for a path inside the project, starting in `dir` or else where the tree's selection is. True when it was created.
     @discardableResult
     func askNew(folder: Bool = false, in root: String, at dir: String? = nil) -> Bool {

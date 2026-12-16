@@ -17,7 +17,7 @@ with the same data.
 - Drag cards between columns; proposed decisions can be rejected.
 - macOS notifications when Claude finishes or waits for you.
 - A full task editor, and "Send to dev with" a slash command or an agent.
-- Code tab: new file, new folder, rename and move to Trash.
+- Code tab: ⌘N opens an untitled tab that asks for its name on save; new file, new folder, rename and move to Trash.
 - A new terminal takes the focused pane's place; panes split to the right (⌘D) and downwards (⇧⌘D).
 - The sidebar shows a Claude session's topic before its terminal is opened.
 - Lower energy use: GPU-drawn terminals, and polling that stops while no window is visible.

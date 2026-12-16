@@ -35,6 +35,14 @@ final class CodeModel: ObservableObject {
     @Published private(set) var listings: [String: [DirEntry]] = [:]  // keyed by folder path
     @Published private(set) var files: [String: Loaded] = [:]  // as last read or saved: what unsaved edits are based on
     @Published private(set) var dirty: Set<String> = []  // files with unsaved edits
+    @Published private(set) var untitled: Set<String> = []  // tabs that are not a file yet: saving them asks for the name
+    /// Asks where an untitled tab is to be saved, given its placeholder path. The self-test answers for itself.
+    var askName: (String) -> URL? = { path in
+        let panel = NSSavePanel()
+        panel.directoryURL = URL(fileURLWithPath: (path as NSString).deletingLastPathComponent)
+        panel.nameFieldStringValue = (path as NSString).lastPathComponent
+        return panel.runModal() == .OK ? panel.url : nil  // the panel itself asks before replacing a file
+    }
     @Published private(set) var conflicts: [String: Loaded] = [:]  // what is on disk, for files that also have unsaved edits
     @Published var problem: String?  // why a save failed
     @Published var quickOpen = false
@@ -65,6 +73,20 @@ final class CodeModel: ObservableObject {
         states[root] = s
         if files[path] == nil { fetch(path) }
         reveal(path, in: root)
+        activate(path, in: root)
+    }
+
+    /// ⌘N, as in VS Code: an empty tab named Untitled-1 with no file behind it. `dir` is where saving starts.
+    func addUntitled(in dir: String, root: String) {
+        let taken = Set(states.values.flatMap(\.open))
+        let path = (1...).lazy.map { "\(dir)/Untitled-\($0)" }.first { !taken.contains($0) && !FileManager.default.fileExists(atPath: $0) }!
+        untitled.insert(path)
+        files[path] = .text("")
+        states[root, default: State()].open.append(path)
+        Task {
+            _ = await editor.load(path, "")
+            if shown == path { await editor.show(path) }
+        }
         activate(path, in: root)
     }
 
@@ -102,7 +124,7 @@ final class CodeModel: ObservableObject {
         alert.addButton(withTitle: "Cancel")
         alert.addButton(withTitle: "Don't Save").hasDestructiveAction = true
         switch alert.runModal() {
-        case .alertFirstButtonReturn: Task { if await save(path) { drop(path, in: root) } else { activate(path, in: root) } }
+        case .alertFirstButtonReturn: Task { if let at = await written(path) { drop(at, in: root) } else { activate(path, in: root) } }
         case .alertThirdButtonReturn: drop(path, in: root)
         default: break
         }
@@ -121,6 +143,7 @@ final class CodeModel: ObservableObject {
             drafts[path] = nil
             conflicts[path] = nil
             dirty.remove(path)
+            untitled.remove(path)
             Task { if files[path] == nil { await editor.close(path) } }
         }
         if wasActive { display(s.active) }
@@ -131,7 +154,41 @@ final class CodeModel: ObservableObject {
     /// Writes the editor's text to disk. False when it was not written: the file changed under the edits (then it is
     /// in `conflicts`, unless `overwrite`) or the write failed (then `problem` says why).
     @discardableResult
-    func save(_ path: String, overwrite: Bool = false) async -> Bool {
+    func save(_ path: String, overwrite: Bool = false) async -> Bool { await written(path, overwrite: overwrite) != nil }
+
+    /// Saves, and returns the path it was written to: an untitled tab gets its name here. Nil when nothing was written.
+    private func written(_ path: String, overwrite: Bool = false) async -> String? {
+        untitled.contains(path) ? await saveUntitled(path) : await write(path, overwrite: overwrite) ? path : nil
+    }
+
+    /// Asks for the name, writes the file, and carries the tab with its undo history over to that name.
+    private func saveUntitled(_ path: String) async -> String? {
+        guard let root = states.first(where: { $0.value.open.contains(path) })?.key, !saving.contains(path), let url = askName(path) else { return nil }
+        // The folder as the tree spells it (/tmp, not /private/tmp), so the file and its tab are one path.
+        let dir = (path as NSString).deletingLastPathComponent
+        let same = url.deletingLastPathComponent().resolvingSymlinksInPath() == URL(fileURLWithPath: dir).resolvingSymlinksInPath()
+        let target = same ? dir + "/" + url.lastPathComponent : url.path
+        if states.values.contains(where: { $0.open.contains(target) }) {
+            problem = "\u{201C}\(url.lastPathComponent)\u{201D} is open in a tab. Close that tab first."
+            return nil
+        }
+        saving.insert(path)
+        guard let (text, version) = await editor.text(path) else { saving.remove(path); problem = "The editor did not answer."; return nil }
+        let result = await Task.detached { CodeFiles.save(text, to: target, base: nil) }.value
+        saving.remove(path)
+        guard case .saved(let date) = result else {
+            if case .failed(let why) = result { problem = why }
+            return nil
+        }
+        await editor.saved(path, version)  // what was typed since stays unsaved
+        untitled.remove(path)
+        if let why = rename(path, to: target, in: root, onDisk: false) { problem = why; return nil }
+        files[target] = .text(text)
+        dates[target] = date
+        return target
+    }
+
+    private func write(_ path: String, overwrite: Bool) async -> Bool {
         guard case .text(let base)? = files[path], saving.insert(path).inserted else { return false }
         defer { saving.remove(path) }
         guard let (text, version) = await editor.text(path) else { problem = "The editor did not answer."; return false }
@@ -163,8 +220,9 @@ final class CodeModel: ObservableObject {
 
     /// After a save of everything that left files behind: conflicts have their bar only in their own tab.
     func reportUnsaved() {
-        guard problem == nil else { return }
-        problem = "Not saved, because they changed on disk meanwhile: " + dirty.map(\.abbreviatingHome).sorted().joined(separator: ", ")
+        let left = dirty.subtracting(untitled)  // an untitled one is left because its owner cancelled the question
+        guard problem == nil, !left.isEmpty else { return }
+        problem = "Not saved, because they changed on disk meanwhile: " + left.map(\.abbreviatingHome).sorted().joined(separator: ", ")
             + ". Open each in the Code tab to pick a version."
     }
 
@@ -213,7 +271,8 @@ final class CodeModel: ObservableObject {
     }
 
     /// Renames a file or folder on disk and takes along what is open in it: tabs, unsaved edits and their undo history.
-    func rename(_ old: String, to new: String, in root: String) -> String? {
+    /// Not `onDisk` for an untitled tab that was just written under its name.
+    func rename(_ old: String, to new: String, in root: String, onDisk: Bool = true) -> String? {
         func moved(_ p: String) -> String { p == old ? new : p.hasPrefix(old + "/") ? new + p.dropFirst(old.count) : p }
         guard new != old else { return nil }
         let open = Set(states.values.flatMap(\.open)), moving = open.filter { moved($0) != $0 }
@@ -221,7 +280,7 @@ final class CodeModel: ObservableObject {
         if let tab = moving.map(moved).first(where: open.contains) {  // of a file that was deleted on disk
             return "A tab for \u{201C}\((tab as NSString).lastPathComponent)\u{201D} is still open. Close it first."
         }
-        if let why = CodeFiles.rename(old, to: new) { return why }
+        if onDisk, let why = CodeFiles.rename(old, to: new) { return why }
         func move<V>(_ d: inout [String: V]) { d = Dictionary(d.map { (moved($0.key), $0.value) }, uniquingKeysWith: { a, _ in a }) }
         let loaded = moving.filter { files[$0] != nil }
         move(&files); move(&dates); move(&drafts); move(&conflicts); move(&listings)
@@ -289,7 +348,7 @@ final class CodeModel: ObservableObject {
     /// edits the editor refuses it, and the two versions are a conflict for the owner to settle.
     private func reload(_ path: String) async {
         let old = dates[path]
-        guard files[path] != nil, !saving.contains(path) else { return }
+        guard files[path] != nil, !saving.contains(path), !untitled.contains(path) else { return }
         let new = await Task.detached { CodeFiles.modified(path) }.value
         guard new != old else { return }
         let r = await Task.detached { CodeFiles.read(path) }.value

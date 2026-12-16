@@ -64,7 +64,7 @@ struct CodeView: View {
             if active == nil {
                 HStack(spacing: 8) {
                     Button("Go to file  ⌘P") { code.quickOpen = true }
-                    Button("New file  ⌘N") { code.askNew(in: root) }
+                    Button("New file  ⌘N") { code.newUntitled(in: root) }
                 }
             }
         }

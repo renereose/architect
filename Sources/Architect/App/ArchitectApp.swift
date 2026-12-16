@@ -75,7 +75,7 @@ struct ArchitectApp: App {
             // Menu commands, so the shortcuts work while a terminal or a web view has focus. None is ever disabled:
             // SwiftUI does not refresh that in time, and a key press on a stale disabled item is lost.
             CommandGroup(replacing: .newItem) {
-                Button("New File…") { if let project, code.askNew(in: project.activePath) { tab = .code } }.keyboardShortcut("n")
+                Button("New File") { if let project { code.newUntitled(in: project.activePath); tab = .code } }.keyboardShortcut("n")
                 Button("New Window") { openWindow(id: "main") }.keyboardShortcut("n", modifiers: [.command, .shift])
                 Divider()
                 Button(tab == .browser ? "New Browser Tab" : "New Terminal") {
@@ -87,7 +87,7 @@ struct ArchitectApp: App {
             }
             CommandGroup(replacing: .saveItem) {
                 Button("Close", action: close).keyboardShortcut("w")
-                Button("Save") { if let file = openFile, code.dirty.contains(file) { Task { await code.save(file) } } }.keyboardShortcut("s")
+                Button("Save") { if let file = openFile, code.dirty.contains(file) || code.untitled.contains(file) { Task { await code.save(file) } } }.keyboardShortcut("s")
             }
             CommandGroup(replacing: .help) {
                 Button("Welcome to Architect…") { Preferences.shared.welcome = true }

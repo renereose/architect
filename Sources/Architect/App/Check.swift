@@ -345,9 +345,24 @@ enum Check {
         _ = wait { await code.editor.edit(moved, "more") }
         guard spin({ code.dirty == [moved] }) else { return "an edit after a rename went to the wrong file: \(code.dirty)" }
 
+        // ⌘N: no file until it is saved, and saving asks for the name
+        put("lib/Untitled-1", "someone's")
+        code.addUntitled(in: root + "/lib", root: root)
+        let blank = root + "/lib/Untitled-2"
+        guard code.state(root).active == blank, code.untitled == [blank], disk("lib/Untitled-2") == nil, loaded("lib/Untitled-2") else { return "no untitled tab: \(code.state(root).active ?? "-")" }
+        _ = wait { await code.editor.edit(blank, "fresh") }
+        code.askName = { _ in nil }
+        guard spin({ code.dirty.contains(blank) }), wait({ await code.save(blank) }) == false, code.untitled == [blank], text("lib/Untitled-2") == "fresh" else { return "cancelling the name lost the untitled tab" }
+        code.askName = { _ in URL(fileURLWithPath: root + "/lib/notes.swift") }
+        let named = root + "/lib/notes.swift"
+        guard wait({ await code.save(blank) }) == true, disk("lib/notes.swift") == "fresh", disk("lib/Untitled-2") == nil, disk("lib/Untitled-1") == "someone's" else { return "an untitled tab was not saved under its name" }
+        guard code.untitled.isEmpty, code.state(root).active == named, !code.state(root).open.contains(blank), spin({ code.dirty == [moved] }), text("lib/notes.swift") == "fresh" else { return "the tab did not take the name: \(code.state(root).open) \(code.dirty)" }
+        _ = wait { await code.editor.edit(named, "fresh, again") }
+        guard spin({ code.dirty.contains(named) }), wait({ await code.save(named) }) == true, disk("lib/notes.swift") == "fresh, again" else { return "the second save of a named tab" }
+
         // moved inside the test folder, never to the owner's Trash
         do { try code.trash(root + "/lib", in: root) { try fm.moveItem(at: $0, to: URL(fileURLWithPath: home + "/acts-gone")) } } catch { return "trash: \(error.localizedDescription)" }
-        guard !fm.fileExists(atPath: root + "/lib"), !code.state(root).open.contains(moved), code.dirty.isEmpty, code.state(root).open.count == 2 else { return "trashed files are still open" }
+        guard !fm.fileExists(atPath: root + "/lib"), !code.state(root).open.contains(moved), code.dirty.isEmpty, code.state(root).open.count == 2 else { return "trashed files are still open: \(code.state(root).open)" }
         return nil
     }
 
