@@ -20,10 +20,7 @@ final class Preferences {
         self.file = file
         guard let data = try? Data(contentsOf: file) else { return }
         guard let saved = try? JSONDecoder().decode(Saved.self, from: data) else {
-            // Broken, probably by a hand edit. Put aside, because the next change would write over it.
-            let aside = file.appendingPathExtension("broken")
-            try? FileManager.default.removeItem(at: aside)
-            try? FileManager.default.moveItem(at: file, to: aside)
+            setAside(file)  // broken, probably by a hand edit
             return
         }
         custom = saved.customThemes

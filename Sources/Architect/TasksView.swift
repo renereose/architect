@@ -5,6 +5,8 @@ struct TasksView: View {
     @Binding var project: Project
     @State private var newTitle = ""
     @State private var editing: TaskItem?
+    @State private var deleting: TaskItem?
+    @State private var target: TaskStatus?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -35,6 +37,9 @@ struct TasksView: View {
                 project.tasks[index].detail = detail
             }
         }
+        .confirmationDialog("Delete \u{201C}\(deleting?.title ?? "")\u{201D}?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { task in
+            Button("Delete", role: .destructive) { project.tasks.removeAll { $0.id == task.id } }
+        } message: { _ in Text("This can't be undone.") }
     }
 
     private var trimmedTitle: String {
@@ -54,15 +59,10 @@ struct TasksView: View {
 
     /// Starts a `claude` session in a new terminal with the task as its prompt, then moves the card to In dev.
     private func sendToDev(_ task: TaskItem) {
-        let prompt = task.detail.map { "\(task.title)\n\nThis task is one step of the plan below. Do only this step.\n\n\($0)" } ?? task.title
         guard let index = project.tasks.firstIndex(where: { $0.id == task.id }),
-              terminals.startClaude(in: project, prompt: prompt) != nil else { return }
+              terminals.startClaude(in: project, prompt: task.prompt) != nil else { return }
         project.tasks[index].status = .dev
         project.tasks[index].source = "Sent to claude"
-    }
-
-    private func delete(_ task: TaskItem) {
-        project.tasks.removeAll { $0.id == task.id }
     }
 
     private func tint(_ status: TaskStatus) -> Color {
@@ -92,12 +92,21 @@ struct TasksView: View {
         .padding(8)
         .frame(maxHeight: .infinity, alignment: .top)
         .background(Theme.window, in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.accent, lineWidth: target == status ? 1.5 : 0))
+        // A card carries its task's id as text, so text dragged in from elsewhere matches no task and is refused.
+        .dropDestination(for: String.self) { ids, _ in
+            guard let task = project.tasks.first(where: { ids.contains($0.id.uuidString) }) else { return false }
+            move(task, to: status)
+            return true
+        } isTargeted: { over in
+            if over { target = status } else if target == status { target = nil }
+        }
     }
 
     private func card(for task: TaskItem) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(task.title).font(.system(size: 13)).foregroundStyle(Theme.primary)
-            if let detail = task.detail {
+            if let detail = task.detail, !task.isPlanStep {  // every step of a plan would preview the same lines
                 Text(detail).font(.system(size: 12)).foregroundStyle(Theme.terminalText).lineLimit(3)
             }
             Text(task.source).font(.system(size: 11)).foregroundStyle(Theme.secondary)
@@ -111,6 +120,7 @@ struct TasksView: View {
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.line, lineWidth: 1))
         .contentShape(Rectangle())
         .onTapGesture { editing = task }
+        .draggable(task.id.uuidString)
         .help(task.detail ?? "")
         .contextMenu {
             Button("Edit…") { editing = task }
@@ -119,7 +129,7 @@ struct TasksView: View {
                 Button("Move to \(status.title)") { move(task, to: status) }
             }
             Divider()
-            Button("Delete", role: .destructive) { delete(task) }
+            Button("Delete…", role: .destructive) { deleting = task }
         }
     }
 }

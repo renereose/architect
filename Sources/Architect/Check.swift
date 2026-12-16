@@ -25,6 +25,7 @@ enum Check {
         report("parser: tasks land in inbox, no duplicates, completed moves to done", parser(homePath))
         report("installer: install twice, unrelated content kept, uninstall restores", installer(homePath))
         report("hook command: payload reaches the server, fast, silent, exit 0 without app", hookCommand(homePath))
+        report("projects: an unreadable file is kept, rename and order are saved, what Send to dev asks", projects())
         report("git: state, recent commits, switch, refusal on uncommitted changes, worktree", git(homePath))
         report("mcp: handshake, tool list, add/list/update task, propose decision, errors", mcp(homePath))
         report("code: status parser (M, ?, D, rename, spaces, subfolder), quick-open ranking", code())
@@ -466,6 +467,37 @@ enum Check {
         }
     }
 
+    private static func projects() -> String? {
+        let file = supportDir.appendingPathComponent("projects.json")
+        func text(_ ext: String) -> String? { try? String(contentsOf: file.appendingPathExtension(ext), encoding: .utf8) }
+        return MainActor.assumeIsolated { () -> String? in
+            for broken in ["{first", "{second"] {
+                try? broken.write(to: file, atomically: true, encoding: .utf8)
+                let store = Store()
+                guard store.projects.isEmpty, store.unreadable != nil, !store.isNew else { return "a broken file was not noticed" }
+                store.addProject(at: URL(fileURLWithPath: "/nonexistent/one"))
+            }
+            guard text("broken") == "{first", text("broken-2") == "{second" else { return "a broken file was lost" }
+            let store = Store()
+            guard store.unreadable == nil, store.projects.map(\.name) == ["one"] else { return "a good file was not read" }
+            let one = store.projects[0].id, two = store.addProject(at: URL(fileURLWithPath: "/nonexistent/two"))
+            store.moveProject(two, by: 1); store.moveProject(one, by: -1)  // already at the ends
+            store.moveProject(two, by: -1)
+            store.renameProject(one, to: " Uno "); store.renameProject(two, to: "  ")
+            guard Store().projects.map(\.name) == ["two", "Uno"] else { return "order or name not saved: \(Store().projects.map(\.name))" }
+
+            var task = TaskItem(title: "T", detail: "D")
+            guard task.prompt == "T\n\nD", TaskItem(title: "T").prompt == "T" else { return "a plain description is not sent as it is" }
+            task.agentKey = "s:plan:T"
+            guard task.prompt.hasPrefix("T\n\nThis task is one step of the plan"), task.prompt.hasSuffix("\n\nD") else { return "a plan step lost its wording" }
+            var p = Project(name: "p", path: "/p")
+            guard p.removalWarning(terminals: 0) == "The folder itself is not touched." else { return "warning for an empty project" }
+            p.tasks = [task]; p.decisions = [Decision(title: "a"), Decision(title: "b")]
+            guard p.removalWarning(terminals: 1) == "This deletes its 1 task and 2 decisions. That can't be undone. 1 running terminal will be stopped. The folder itself is not touched." else { return p.removalWarning(terminals: 1) }
+            return nil
+        }
+    }
+
     private static func installer(_ home: String) -> String? {
         let url = URL(fileURLWithPath: home + "/settings.json")
         let original = #"{"model":"x","hooks":{"PostToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"echo mine"}]}],"Stop":[{"hooks":[{"type":"command","command":"echo stop"}]}]}}"#
@@ -538,11 +570,14 @@ enum Check {
         HookInstaller.install(settingsAt: url, command: HookInstaller.command(socket: sock))
         guard let root = (try? JSONSerialization.jsonObject(with: Data(contentsOf: url))) as? [String: Any],
               let g = ((root["hooks"] as? [String: Any])?["SessionStart"] as? [[String: Any]])?.first,
-              let command = (g["hooks"] as? [[String: Any]])?.first?["command"] as? String else { return "no installed command" }
-        func send(_ body: Data) -> (ok: Bool, secs: Double) {
+              let command = (g["hooks"] as? [[String: Any]])?.first?["command"] as? String,
+              let s = ((root["hooks"] as? [String: Any])?["Stop"] as? [[String: Any]])?.first,
+              let stopCommand = (s["hooks"] as? [[String: Any]])?.first?["command"] as? String else { return "no installed command" }
+        func send(_ body: Data, _ command: String = command, terminal: String = "other") -> (ok: Bool, secs: Double) {
             let p = Process(), inp = Pipe(), out = Pipe()
             p.executableURL = URL(fileURLWithPath: "/bin/sh"); p.arguments = ["-c", command]
             p.standardInput = inp; p.standardOutput = out; p.standardError = out
+            p.environment = ProcessInfo.processInfo.environment.merging(["TERM_PROGRAM": terminal]) { $1 }
             let t0 = Date()
             guard (try? p.run()) != nil else { return (false, 0) }
             try? inp.fileHandleForWriting.write(contentsOf: body)
@@ -553,7 +588,9 @@ enum Check {
         }
         let box = Box(), got = DispatchSemaphore(value: 0)
         let server = HookServer(path: sock) { box.set($0); got.signal(); return nil }
+        guard HookServer.owner(of: sock) == nil else { return "a missing socket has an owner" }
         guard server.start() else { return "server did not start" }
+        guard HookServer.owner(of: sock) == getpid() else { return "a second copy would not see the first" }
         let body = Data(#"{"hook_event_name":"SessionStart","session_id":"abc","cwd":"/x"}"#.utf8)
         let live = send(body)
         let arrived = got.wait(timeout: .now() + 2) == .success && box.get()?["session_id"] as? String == "abc"
@@ -562,8 +599,13 @@ enum Check {
         _ = send(Data("{broken".utf8))
         let again = send(body)
         let arrivedAgain = got.wait(timeout: .now() + 2) == .success
+        let stop = Data(#"{"hook_event_name":"Stop","session_id":"abc","cwd":"/x"}"#.utf8)
+        let elsewhere = send(stop, stopCommand), leaked = got.wait(timeout: .now() + 0.5) == .success
+        let here = send(stop, stopCommand, terminal: "Architect"), told = got.wait(timeout: .now() + 2) == .success
+        guard elsewhere.ok, !leaked, here.ok, told, box.get().flatMap(Notices.text) == "Claude finished." else { return "Stop must arrive from our terminals only (leaked \(leaked), told \(told))" }
         server.stop()
         usleep(400_000)
+        guard HookServer.owner(of: sock) == nil else { return "a stopped copy still looks alive" }
         let dead = send(body)
         guard live.ok, arrived else { return "payload did not arrive (exit/silence ok: \(live.ok))" }
         guard live.secs < 1, again.secs < 1, arrivedAgain else { return "slow or dead after bad payloads (\(live.secs)s)" }

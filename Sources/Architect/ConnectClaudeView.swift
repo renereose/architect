@@ -11,7 +11,7 @@ struct ConnectClaudeView: View {
                 Text("Connect projects to Claude Code").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.primary)
             }
             .toggleStyle(.switch).tint(Theme.accent)
-            Text("Claude can then put its plans and follow-ups on the project's board, and propose decisions for you to accept.")
+            Text("Claude can then put its plans and follow-ups on the project's board, and propose decisions for you to accept. You get a notification when it finishes or needs you in one of Architect's terminals.")
                 .foregroundStyle(Theme.terminalText)
             VStack(alignment: .leading, spacing: 6) {
                 Text("What this changes in each project:")

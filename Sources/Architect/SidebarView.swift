@@ -10,6 +10,8 @@ struct SidebarView: View {
     @Binding var tab: ProjectTab
     let addProject: () -> Void
     @State private var removing: Project?
+    @State private var renaming: Project?
+    @State private var newName = ""
     @State private var hovered: Project.ID?
     @AppStorage("sidebar") private var shown = true
     /// Ids of the projects whose terminals are folded away, comma separated.
@@ -48,10 +50,15 @@ struct SidebarView: View {
             }
         }
         .confirmationDialog("Remove \(removing?.name ?? "")?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { project in
-            Button("Remove and stop its terminals", role: .destructive) { remove(project) }
+            Button("Remove", role: .destructive) { remove(project) }
         } message: { project in
-            Text("\(terminals.sessions(of: project.id).count) running terminal(s) in this project will be stopped.")
+            Text(project.removalWarning(terminals: terminals.sessions(of: project.id).count))
         }
+        .alert("Rename project", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } }), presenting: renaming) { project in
+            TextField("Name", text: $newName)
+            Button("Rename") { store.renameProject(project.id, to: newName) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in Text("Only the name in Architect changes, not the folder.") }
     }
 
     private func remove(_ project: Project) {
@@ -113,9 +120,11 @@ struct SidebarView: View {
                 Button("New Terminal") { newTerminal(project) }
                 Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: project.activePath)]) }
                 Divider()
-                Button("Remove from Architect", role: .destructive) {
-                    if sessions.isEmpty { remove(project) } else { removing = project }
-                }
+                Button("Rename…") { newName = project.name; renaming = project }
+                Button("Move Up") { store.moveProject(project.id, by: -1) }.disabled(project.id == store.projects.first?.id)
+                Button("Move Down") { store.moveProject(project.id, by: 1) }.disabled(project.id == store.projects.last?.id)
+                Divider()
+                Button("Remove from Architect…", role: .destructive) { removing = project }
             }
             if !folded { ForEach(sessions) { row($0, project) } }
         }

@@ -3,6 +3,7 @@ import SwiftUI
 struct DecisionsView: View {
     @Binding var project: Project
     @State private var newTitle = ""
+    @State private var deleting: Decision?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -18,13 +19,16 @@ struct DecisionsView: View {
             }
             .overlay { if project.decisions.isEmpty { Text("No decisions yet.").font(.system(size: 13)).foregroundStyle(Theme.secondary) } }
         }
+        .confirmationDialog("Delete \u{201C}\(deleting?.title ?? "")\u{201D}?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { d in
+            Button("Delete", role: .destructive) { project.decisions.removeAll { $0.id == d.id } }
+        } message: { _ in Text("This can't be undone.") }
         .frame(maxWidth: 860)
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func tint(_ status: DecisionStatus) -> Color {
-        switch status { case .proposed: Theme.accent; case .accepted: Theme.green; case .superseded: Theme.secondary }
+        switch status { case .proposed: Theme.accent; case .accepted: Theme.green; case .rejected: Theme.error; case .superseded: Theme.secondary }
     }
 
     private func card(_ decision: Binding<Decision>) -> some View {
@@ -39,15 +43,22 @@ struct DecisionsView: View {
                 .textFieldStyle(.plain).font(.system(size: 13)).foregroundStyle(Theme.terminalText)
             Text(d.source).font(.system(size: 11)).foregroundStyle(Theme.secondary)
             if d.status == .proposed {
-                Button("Accept") { decision.wrappedValue.status = .accepted }.buttonStyle(ArchButton(primary: true)).padding(.top, 2)
+                HStack(spacing: 8) {
+                    Button("Accept") { decision.wrappedValue.status = .accepted }.buttonStyle(ArchButton(primary: true))
+                    Button("Reject") { decision.wrappedValue.status = .rejected }
+                }
+                .padding(.top, 2)
             }
         }
         .padding(.vertical, 12).padding(.horizontal, 14)
         .background(Theme.card, in: RoundedRectangle(cornerRadius: 10))
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.line, lineWidth: 1))
         .contextMenu {
-            Button("Mark superseded") { decision.wrappedValue.status = .superseded }
-            Button("Delete", role: .destructive) { project.decisions.removeAll { $0.id == d.id } }
+            ForEach(DecisionStatus.allCases.filter { $0 != d.status && $0 != .proposed }, id: \.self) { s in
+                Button("Mark \(s.rawValue)") { decision.wrappedValue.status = s }
+            }
+            Divider()
+            Button("Delete…", role: .destructive) { deleting = d }
         }
     }
 

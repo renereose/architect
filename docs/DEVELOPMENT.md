@@ -23,6 +23,8 @@ One binary, four roles, picked in `main.swift`:
 
 Agents reach the app two ways, both through `hooks.sock`: Claude Code hooks and the MCP server. `HookInstaller` sets up both per project folder, never globally.
 
+Only one copy of the app runs per data folder. A second one sees that `hooks.sock` is answered, brings the first forward and exits (`main.swift`).
+
 The code editor is Monaco 0.52.2 in a web view, bundled in `Sources/Architect/Resources/monaco`. Terminals are drawn by SwiftTerm.
 
 ## Themes
@@ -33,7 +35,7 @@ A theme is a `Palette` (`Palette.swift`): 26 named colors and a dark or light fl
 - Terminals and the editor are long-lived views, so they get the palette through `updateNSView`. The editor page receives it as `window.theme` when it loads and through `arch.theme` after that.
 - The terminal's 16 ANSI colors are derived from the palette (`ansi`).
 - A new color needs a `Slot`, a value in every built-in theme, and a row in `ThemeSettingsView.groups`. `--check` fails if one is missing, or if a built-in theme's text is too faint to read.
-- Custom themes are in `settings.json`, with colors as `"#RRGGBB"`. One that leaves colors out gets them from Architect Dark or Light. A file that can't be read is kept as `settings.json.broken`.
+- Custom themes are in `settings.json`, with colors as `"#RRGGBB"`. One that leaves colors out gets them from Architect Dark or Light.
 
 ## First run
 
@@ -41,9 +43,17 @@ The welcome wizard (`WelcomeView.swift`) opens when there is no `projects.json`,
 
 Connecting projects to Claude Code can be switched off there and in Settings. `Store.connectClaude` then takes the hooks and the MCP server out of every project.
 
+## Notifications
+
+Claude Code's `Stop` and `Notification` hooks become macOS notifications (`Notices.swift`): Claude finished, or is waiting for your answer. Clicking one opens that project's terminals.
+
+- The hooks only fire in Architect's own terminals, told apart by `TERM_PROGRAM`.
+- Nothing is shown for the project whose Sessions tab you are looking at.
+- They need an app bundle. Under `swift run` the Dock icon bounces instead.
+
 ## Where data lives
 
-`~/Library/Application Support/Architect/`: projects, tasks and decisions in `projects.json`, everything chosen in Settings in `settings.json`, the two sockets, and `daemon.log`. Interface state such as the open tab is in user defaults, which the packaged app and `swift run` keep separately.
+`~/Library/Application Support/Architect/`: projects, tasks and decisions in `projects.json`, everything chosen in Settings in `settings.json`, the two sockets, and `daemon.log`. A `projects.json` or `settings.json` that can't be read is kept as `….broken`, `….broken-2` and so on, never overwritten. Interface state such as the open tab is in user defaults, which the packaged app and `swift run` keep separately.
 
 ## Testing without touching real data
 
@@ -59,7 +69,7 @@ Set `ARCHITECT_HOME` to a scratch folder. It moves the data and both sockets, so
 ## Things that bite
 
 - **After changing `Daemon.swift`**, stop the old daemon (`pkill -f "Architect --daemon"`). This ends every open terminal. The app starts a new one.
-- **Don't run the packaged app and `swift run` at the same time** on the same data. The last one started takes over `hooks.sock`, and each registers its own path as the MCP server.
+- **The packaged app and `swift run` can't run at the same time** on the same data: the second one exits. Each registers its own path as the MCP server when it starts. Version 0.1.0 does not check, so quit it first.
 - **Packaged resources**: SwiftPM's `Bundle.module` only looks beside the app bundle or in the build folder of the Mac that built it. `CodeEditor.swift` therefore looks in `Contents/Resources` first. Any new resource needs the same, plus a copy line in `scripts/release.sh`.
 - **Plain `http://` pages** open in the packaged app only because of the App Transport Security keys that `release.sh` writes into `Info.plist`.
 
@@ -77,6 +87,5 @@ Builds are for the Mac's own architecture, so Apple silicon only so far.
 ## Known gaps
 
 - Much of the interface has only been tested headlessly. PLAN.md says per milestone what has not been clicked through by hand.
-- "Send to dev" introduces every task description as "one step of the plan below", which reads wrong for a description that is not a plan (`sendToDev` in `TasksView.swift`).
-- Tasks captured from one Claude plan all carry the whole plan as their description, so their cards preview the same three lines.
+- 0.1.0 can't read a `projects.json` that holds a rejected decision, and starts empty. Don't go back to it with the same data.
 - The icon is a placeholder.

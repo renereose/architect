@@ -94,6 +94,14 @@ diagram and browser.
    copies one into a theme of your own and edits its colors. See `docs/DEVELOPMENT.md`.
 15. **Welcome wizard (done; picking folders in it not yet tried by hand).** First run only: theme, connecting to Claude Code
    (can now be switched off, also in Settings), and the first projects. Help > Welcome to Architect opens it again.
+16. **Polish before 0.2.0 (done; dragging cards, the right-click menus and a real notification not yet tried by hand).**
+   - Deleting a task, decision or project asks first and says what is lost. A damaged `projects.json` is kept, and the app says so.
+   - A second copy on the same data steps back instead of taking over.
+   - Cards can be dragged between columns. Proposed decisions can be rejected; they stay listed, so an agent
+     that proposes the same one again is told.
+   - Notifications when Claude finishes or waits for you. See `docs/DEVELOPMENT.md`.
+   - "Send to dev" only mentions a plan for steps that came from one, and those cards no longer preview the whole plan.
+   - Projects can be renamed, and moved up or down.
 
 ## Later
 

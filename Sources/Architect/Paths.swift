@@ -9,3 +9,12 @@ let supportDir: URL = {
     try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
     return url
 }()
+
+/// Moves a file that can't be read out of the way, because the next save would write over it.
+/// Never replaces one that was put aside earlier. Returns where it went.
+@discardableResult
+func setAside(_ file: URL) -> URL? {
+    var aside = file.appendingPathExtension("broken"), n = 2
+    while FileManager.default.fileExists(atPath: aside.path) { aside = file.appendingPathExtension("broken-\(n)"); n += 1 }
+    return (try? FileManager.default.moveItem(at: file, to: aside)) == nil ? nil : aside
+}

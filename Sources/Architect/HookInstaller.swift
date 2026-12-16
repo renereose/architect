@@ -5,10 +5,14 @@ import Foundation
 enum HookInstaller {
     static let marker = "hooks.sock"
     static let mcpPermission = "mcp__\(McpServer.name)"
-    /// Event and tool matcher. SubagentStop and SessionStart are only consumed from milestone 7 on.
-    static let events: [(name: String, matcher: String?)] = [
-        ("PostToolUse", "TodoWrite|TaskCreate|TaskUpdate|ExitPlanMode"), ("SubagentStop", nil), ("SessionStart", nil),
+    /// Event, matcher, and whether it only counts in our own terminals: the last two become notifications (see
+    /// Notices), which the owner does not want for a Claude they run elsewhere.
+    static let events: [(name: String, matcher: String?, ours: Bool)] = [
+        ("PostToolUse", "TodoWrite|TaskCreate|TaskUpdate|ExitPlanMode", false), ("SubagentStop", nil, false), ("SessionStart", nil, false),
+        ("Stop", nil, true), ("Notification", "permission_prompt|elicitation_dialog|agent_needs_input", true),
     ]
+    /// In front of a command: skips it outside our terminals, which the daemon starts with this TERM_PROGRAM.
+    static let onlyOurs = "[ \"$TERM_PROGRAM\" != Architect ] || "
 
     /// Always exits 0 and prints nothing, whether or not the app is listening.
     static func command(socket: String = HookServer.socketPath) -> String {
@@ -68,9 +72,9 @@ enum HookInstaller {
         guard var root = load(url) else { return }
         var hooks = root["hooks"] as? [String: Any] ?? [:]
         if root["hooks"] != nil, root["hooks"] as? [String: Any] == nil { return warn(url) }
-        for (event, matcher) in events {
+        for (event, matcher, ours) in events {
             guard var groups = strip(hooks[event]) else { return warn(url) }
-            var group: [String: Any] = ["hooks": [["type": "command", "command": command]]]
+            var group: [String: Any] = ["hooks": [["type": "command", "command": (ours ? onlyOurs : "") + command]]]
             if let matcher { group["matcher"] = matcher }
             groups.append(group)
             hooks[event] = groups

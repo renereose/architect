@@ -10,6 +10,8 @@ final class Store: ObservableObject {
 
     /// Nothing was ever saved here: this is the first run.
     let isNew: Bool
+    /// Where projects.json went when it could not be read at launch. The window tells the owner.
+    private(set) var unreadable: URL?
     private let fileURL: URL
     private var hookServer: HookServer?
 
@@ -35,6 +37,18 @@ final class Store: ObservableObject {
         projects.removeAll { $0.id == id }
     }
 
+    func renameProject(_ id: Project.ID, to name: String) {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, let i = projects.firstIndex(where: { $0.id == id }) else { return }
+        projects[i].name = name
+    }
+
+    /// Moves a project up (-1) or down (1) in the sidebar.
+    func moveProject(_ id: Project.ID, by step: Int) {
+        guard let i = projects.firstIndex(where: { $0.id == id }), projects.indices.contains(i + step) else { return }
+        projects.swapAt(i, i + step)
+    }
+
     /// Sets up every project for Claude Code, or takes that out of every project again.
     func connectClaude(_ on: Bool) {
         Preferences.shared.connectClaude = on
@@ -58,7 +72,7 @@ final class Store: ObservableObject {
             if payload["architect_mcp"] != nil {  // a tool call waits for its answer
                 return DispatchQueue.main.sync { MainActor.assumeIsolated { self?.mcp(payload) } }
             }
-            Task { @MainActor in self?.ingest(payload) }
+            Task { @MainActor in self?.ingest(payload); self?.notify(payload) }
             return nil
         }
         guard server.start() else { return }
@@ -72,11 +86,13 @@ final class Store: ObservableObject {
     }
 
     private func load() {
-        guard let data = try? Data(contentsOf: fileURL) else { return }
+        guard !isNew else { return }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        if let decoded = try? decoder.decode([Project].self, from: data) {
+        if let data = try? Data(contentsOf: fileURL), let decoded = try? decoder.decode([Project].self, from: data) {
             projects = decoded
+        } else {
+            unreadable = setAside(fileURL)
         }
     }
 

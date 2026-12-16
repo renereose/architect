@@ -51,7 +51,9 @@ extension Store {
         case "propose_decision":
             let title = text("title")
             guard !title.isEmpty else { return reply("A decision needs a title.", error: true) }
-            if projects[i].decisions.contains(where: { $0.title == title }) { return reply("Already recorded; nothing added.") }
+            if let same = projects[i].decisions.first(where: { $0.title == title }) {
+                return reply("Already recorded as \(same.status.rawValue); nothing added.")
+            }
             projects[i].decisions.append(Decision(title: String(title.prefix(300)), rationale: text("rationale"), status: .proposed, source: source))
             return reply("Recorded as proposed. The owner accepts or rejects it in Architect.")
 

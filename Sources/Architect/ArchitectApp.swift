@@ -37,6 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Needed so the window comes to the front when launched with `swift run`.
         NSApp.setActivationPolicy(.regular)
         Preferences.shared.applyAppearance()
+        _ = Notices.shared  // listening before the click on a notice that started the app arrives
         // A test instance stays behind, so it does not catch what the owner is typing elsewhere.
         if ProcessInfo.processInfo.environment["ARCHITECT_HOME"] == nil { NSApp.activate(ignoringOtherApps: true) }
     }

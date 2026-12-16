@@ -11,6 +11,7 @@ struct ContentView: View {
         Binding(get: { UUID(uuidString: selectedProject) }, set: { selectedProject = $0?.uuidString ?? "" })
     }
     @State private var showingImporter = false
+    @State private var showingUnreadable = false
     @Bindable private var preferences = Preferences.shared
     @AppStorage("sidebar") private var sidebar = true
     @AppStorage("sidebarWidth") private var sidebarWidth = 250.0
@@ -28,6 +29,7 @@ struct ContentView: View {
         .task {
             terminals.start(); store.startCapture()
             if store.isNew { preferences.welcome = true }
+            showingUnreadable = store.unreadable != nil  // set here: an alert already on at the first draw never shows
             try? await Task.sleep(for: .seconds(2))
             disk.scan(projects: store.projects)
         }
@@ -35,6 +37,12 @@ struct ContentView: View {
             store.save()  // however it was closed, it does not come back by itself
             if !store.projects.contains(where: { $0.id == selection.wrappedValue }), let first = store.projects.first { selection.wrappedValue = first.id }
         } content: { WelcomeView() }
+        .alert("Your projects could not be read", isPresented: $showingUnreadable, presenting: store.unreadable) { file in
+            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([file]) }
+            Button("OK", role: .cancel) {}
+        } message: { file in
+            Text("The file may be damaged, or written by a newer version of Architect. Nothing was deleted: it is kept as \(file.lastPathComponent), and Architect starts with an empty list.")
+        }
         .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.folder]) { result in
             if case .success(let url) = result {
                 selectedProject = store.addProject(at: url).uuidString

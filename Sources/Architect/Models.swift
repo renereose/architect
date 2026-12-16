@@ -23,15 +23,24 @@ struct TaskItem: Identifiable, Codable, Hashable {
     /// Where the task came from, e.g. "Added by you" or "claude · session name".
     var source: String = "Added by you"
     var createdAt = Date()
-    /// Longer brief, e.g. the full plan a task came from. Used as the prompt for "Send to dev".
+    /// Longer brief, e.g. the full plan a task came from. Part of the prompt for "Send to dev".
     var detail: String?
     /// Set on tasks captured from an agent: identifies the agent's own item (session plus its id or text),
     /// so repeated hook events update the task instead of adding it again.
     var agentKey: String?
+
+    /// One step of a plan Claude wrote: `detail` is then that whole plan, the same for every step of it.
+    var isPlanStep: Bool { agentKey?.contains(":plan:") == true }
+
+    /// What "Send to dev" asks Claude to do.
+    var prompt: String {
+        guard let detail else { return title }
+        return title + (isPlanStep ? "\n\nThis task is one step of the plan below. Do only this step.\n\n" : "\n\n") + detail
+    }
 }
 
-enum DecisionStatus: String, Codable {
-    case proposed, accepted, superseded
+enum DecisionStatus: String, Codable, CaseIterable {
+    case proposed, accepted, rejected, superseded
 }
 
 struct Decision: Identifiable, Codable, Hashable {
@@ -54,6 +63,15 @@ struct Project: Identifiable, Codable, Hashable {
 
     /// Where new terminals, "Send to dev" and the code viewer open.
     var activePath: String { worktree ?? path }
+
+    /// What removing it from Architect takes along.
+    func removalWarning(terminals: Int) -> String {
+        func count(_ n: Int, _ word: String) -> String? { n == 0 ? nil : "\(n) \(word)\(n == 1 ? "" : "s")" }
+        let lost = [count(tasks.count, "task"), count(decisions.count, "decision")].compactMap { $0 }.joined(separator: " and ")
+        return (lost.isEmpty ? "" : "This deletes its \(lost). That can't be undone. ")
+            + (count(terminals, "running terminal").map { "\($0) will be stopped. " } ?? "")
+            + "The folder itself is not touched."
+    }
 
     var openTaskCount: Int {
         tasks.filter { $0.status != .done }.count

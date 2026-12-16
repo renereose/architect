@@ -19,6 +19,14 @@ final class HookServer: @unchecked Sendable {
         self.onEvent = onEvent
     }
 
+    /// The process that already listens at `path`, if any: another copy of the app on the same data.
+    static func owner(of path: String = socketPath) -> pid_t? {
+        guard let fd = DaemonClient.connect(path: path) else { return nil }
+        defer { close(fd) }
+        var pid: pid_t = 0, size = socklen_t(MemoryLayout<pid_t>.size)
+        return getsockopt(fd, SOL_LOCAL, LOCAL_PEERPID, &pid, &size) == 0 ? pid : nil
+    }
+
     @discardableResult
     func start() -> Bool {
         var addr = sockaddr_un()
@@ -27,8 +35,9 @@ final class HookServer: @unchecked Sendable {
         withUnsafeMutableBytes(of: &addr.sun_path) { dst in
             for (i, b) in path.utf8.enumerated() { dst[i] = b }
         }
-        unlink(path)  // a stale file from a crashed run; ponytail: also replaces a live peer's socket, instances are told apart by ARCHITECT_HOME
+        unlink(path)  // a stale file from a crashed run; main.swift does not get here while another copy listens
         let fd = socket(AF_UNIX, SOCK_STREAM, 0)
+        _ = fcntl(fd, F_SETFD, FD_CLOEXEC)  // a child that kept it would look like a running app after we quit
         let bound = withUnsafePointer(to: &addr) {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
         }
