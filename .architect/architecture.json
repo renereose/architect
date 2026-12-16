@@ -1,0 +1,31 @@
+{
+  "nodes": [
+    {"id": "app", "name": "Architect app", "detail": "SwiftUI macOS app, the main window", "match": "Architect"},
+    {"id": "daemon", "name": "Terminal daemon", "detail": "owns the PTY sessions, listens on daemon.sock", "match": "Architect --daemon"},
+    {"id": "claude", "name": "Claude Code", "detail": "coding agent running in a terminal session", "match": "claude"},
+    {"id": "mcp", "name": "MCP server", "detail": "stateless stdio server with task and decision tools", "match": "Architect --mcp"},
+    {"id": "hooks", "name": "Hook server", "detail": "listener inside the app on hooks.sock"},
+    {"id": "store", "name": "App data", "detail": "projects.json and disk.json in Application Support"},
+    {"id": "transcripts", "name": "Claude transcripts", "detail": "session logs in ~/.claude/projects"},
+    {"id": "files", "name": "Project folders", "detail": "source code, .claude settings and the architecture map"},
+    {"id": "editor", "name": "Monaco editor", "detail": "bundled code editor in a WKWebView"},
+    {"id": "git", "name": "Git", "detail": "git CLI for branches, worktrees and status"},
+    {"id": "docker", "name": "Docker", "detail": "docker CLI for containers, logs and disk usage"}
+  ],
+  "edges": [
+    {"from": "app", "to": "daemon", "label": "attach"},
+    {"from": "daemon", "to": "claude", "label": "spawns"},
+    {"from": "claude", "to": "mcp", "label": "stdio"},
+    {"from": "claude", "to": "hooks", "label": "events"},
+    {"from": "mcp", "to": "hooks", "label": "forwards"},
+    {"from": "hooks", "to": "store", "label": "writes"},
+    {"from": "app", "to": "store", "label": "writes"},
+    {"from": "claude", "to": "transcripts", "label": "writes"},
+    {"from": "app", "to": "transcripts", "label": "reads"},
+    {"from": "claude", "to": "files", "label": "edits"},
+    {"from": "app", "to": "files", "label": "edits"},
+    {"from": "app", "to": "editor", "label": "embeds"},
+    {"from": "app", "to": "git", "label": "runs"},
+    {"from": "app", "to": "docker", "label": "runs"}
+  ]
+}

@@ -1,0 +1,88 @@
+import SwiftUI
+
+struct FileTreeView: View {
+    @EnvironmentObject private var code: CodeModel
+    let root: String
+
+    private struct Row: Identifiable {
+        let entry: DirEntry
+        let depth: Int
+        var id: String { entry.path }
+    }
+
+    private func rows(_ dir: String, depth: Int, expanded: Set<String>) -> [Row] {
+        (code.listings[dir] ?? []).flatMap { e -> [Row] in
+            [Row(entry: e, depth: depth)] + (e.isDir && expanded.contains(e.path) ? rows(e.path, depth: depth + 1, expanded: expanded) : [])
+        }
+    }
+
+    var body: some View {
+        let state = code.state(root)
+        let marks = code.marks[root] ?? Marks()
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                Text((root as NSString).lastPathComponent).font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Theme.primary).lineLimit(1).help(root.abbreviatingHome)
+                Spacer(minLength: 4)
+                IconButton("magnifyingglass", "Go to file (⌘P)") { code.quickOpen = true }
+                IconButton("arrow.down.right.and.arrow.up.left", "Collapse all folders") { code.collapseAll(root) }
+                    .disabled(state.expanded.isEmpty)
+            }
+            .padding(.leading, 14).padding(.trailing, 6).frame(height: 34)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(rows(root, depth: 0, expanded: state.expanded)) { row($0, state, marks) }
+                    }
+                    .padding(.horizontal, 6).padding(.bottom, 6)
+                }
+                .onChange(of: state.active) { _, path in if let path { proxy.scrollTo(path) } }
+            }
+        }
+        .panel()
+    }
+
+    private func row(_ row: Row, _ state: CodeModel.State, _ marks: Marks) -> some View {
+        let e = row.entry
+        let rel = relativePath(e.path, in: root)
+        let mark = e.isDir ? nil : marks.files[rel]
+        let tint: Color? = e.isDir ? (marks.dirs.contains(rel) ? Theme.accent : nil) : mark?.color
+        let open = state.expanded.contains(e.path)
+        return HStack(spacing: 0) {
+            ForEach(0..<row.depth, id: \.self) { _ in
+                Rectangle().fill(Theme.line).frame(width: 1).frame(width: 14)
+            }
+            Image(systemName: open ? "chevron.down" : "chevron.right")
+                .font(.system(size: 9, weight: .semibold)).frame(width: 14).foregroundStyle(Theme.secondary).opacity(e.isDir ? 1 : 0)
+            FileIcon(name: e.name, folder: e.isDir, open: open).padding(.trailing, 6)
+            Text(e.name).font(.system(size: 12.5)).foregroundStyle(tint ?? Theme.terminalText).lineLimit(1).truncationMode(.middle)
+            Spacer(minLength: 4)
+            if let mark { Text(mark.letter).font(.system(size: 11, weight: .medium, design: .monospaced)).foregroundStyle(mark.color) }
+        }
+        .padding(.leading, 2).padding(.trailing, 8).frame(height: 24)
+        .hoverRow(selected: e.path == state.active, radius: 5)
+        .onTapGesture { e.isDir ? code.toggle(e.path, in: root) : code.open(e.path, in: root) }
+        .contextMenu { FileMenu(path: e.path, root: root) }
+        .help(rel)
+        .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
+    }
+}
+
+/// What the context menus of a file in the tree and of its tab have in common.
+struct FileMenu: View {
+    let path: String
+    let root: String
+
+    var body: some View {
+        Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) }
+        Button("Open in Default App") { NSWorkspace.shared.open(URL(fileURLWithPath: path)) }
+        Divider()
+        Button("Copy Path") { copy(path) }
+        Button("Copy Relative Path") { copy(relativePath(path, in: root)) }
+    }
+
+    private func copy(_ s: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(s, forType: .string)
+    }
+}

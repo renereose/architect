@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body, #editor { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #0D1117; }
+</style>
+</head>
+<body>
+<div id="editor"></div>
+<script src="vs/loader.js"></script>
+<script>
+  // Console errors go to the app, which prints them on stderr.
+  const post = (kind, text, path = '') => window.webkit.messageHandlers.arch.postMessage({ kind, text: String(text), path });
+  console.error = (...a) => post('error', a.map(String).join(' '));
+  window.addEventListener('error', e => post('error', e.message + ' ' + e.filename + ':' + e.lineno));
+  window.addEventListener('unhandledrejection', e => post('error', 'unhandled rejection: ' + e.reason));
+
+  // ponytail: no web workers are set up, so Monaco's own fallback does that work on the main thread. What would
+  // run on every key press (word suggestions) is off, and so are the language services below; set
+  // MonacoEnvironment.getWorker to bring them back.
+  require.config({ paths: { vs: 'vs' } });
+  require(['vs/editor/editor.main'], () => {
+    monaco.editor.defineTheme('architect', {
+      base: 'vs-dark', inherit: true,
+      rules: [
+        { token: 'comment', foreground: '7D8590', fontStyle: 'italic' },
+        { token: 'keyword', foreground: 'FF7B72' },
+        { token: 'string', foreground: 'A5D6FF' },
+        { token: 'number', foreground: '79C0FF' },
+        { token: 'regexp', foreground: '7EE787' },
+        { token: 'type', foreground: 'FFA657' },
+        { token: 'tag', foreground: '7EE787' },
+        { token: 'attribute.name', foreground: '79C0FF' },
+        { token: 'attribute.value', foreground: 'A5D6FF' },
+        { token: 'string.key.json', foreground: '7EE787' },
+        { token: 'string.value.json', foreground: 'A5D6FF' },
+      ],
+      colors: {
+        'editor.background': '#0D1117',
+        'editor.foreground': '#C9CED8',
+        'editor.lineHighlightBackground': '#161B22',
+        'editor.lineHighlightBorder': '#161B22',
+        'editor.selectionBackground': '#264F78',
+        'editorLineNumber.foreground': '#6E7681',
+        'editorLineNumber.activeForeground': '#C9CED8',
+        'editorGutter.background': '#0D1117',
+        'editorWidget.background': '#161B22',
+        'editorWidget.border': '#21262D',
+        'minimap.background': '#0D1117',
+        'scrollbar.shadow': '#0D1117',
+        'scrollbarSlider.background': '#8B949E33',
+        'scrollbarSlider.hoverBackground': '#8B949E55',
+        'editorStickyScroll.background': '#0D1117',
+        'editorStickyScrollHover.background': '#161B22',
+        'editorIndentGuide.background1': '#21262D',
+        'editorIndentGuide.activeBackground1': '#4A5360',
+        'editorWhitespace.foreground': '#21262D',
+        'focusBorder': '#21262D',
+      },
+    });
+    const ts = monaco.languages.typescript;
+    for (const d of [ts.typescriptDefaults, ts.javascriptDefaults]) {
+      d.setDiagnosticsOptions({ noSemanticValidation: true, noSyntaxValidation: true, noSuggestionDiagnostics: true });
+      d.setModeConfiguration({});
+    }
+    monaco.languages.json.jsonDefaults.setModeConfiguration({});
+    monaco.languages.css.cssDefaults.setModeConfiguration({});
+    monaco.languages.html.htmlDefaults.setModeConfiguration({});
+
+    const editor = monaco.editor.create(document.getElementById('editor'), {
+      model: null, wordBasedSuggestions: 'off', theme: 'architect', automaticLayout: true,
+      minimap: { enabled: true, renderCharacters: false }, fontSize: 12.5, lineHeight: 20, fontFamily: 'ui-monospace, Menlo, monospace',
+      scrollBeyondLastLine: false, links: false, occurrencesHighlight: 'off',
+      smoothScrolling: true, padding: { top: 6, bottom: 12 }, renderLineHighlight: 'all', overviewRulerBorder: false,
+      stickyScroll: { enabled: true }, scrollbar: { verticalScrollbarSize: 10, horizontalScrollbarSize: 10 },
+    });
+    editor.onDidChangeCursorPosition(e => post('cursor', `Ln ${e.position.lineNumber}, Col ${e.position.column}`));
+    editor.onDidChangeModel(() => { const m = editor.getModel(); if (m) { post('language', m.getLanguageId()); post('cursor', 'Ln 1, Col 1'); } });
+    // Cmd +, Cmd -, Cmd 0 change the text size, Option Z wraps long lines.
+    const { KeyMod, KeyCode } = monaco;
+    for (const [key, id] of [[KeyCode.Equal, 'In'], [KeyCode.Minus, 'Out'], [KeyCode.Digit0, 'Reset']])
+      editor.addCommand(KeyMod.CtrlCmd | key, () => editor.trigger('', 'editor.action.fontZoom' + id));
+    let wrap = false;
+    editor.addCommand(KeyMod.Alt | KeyCode.KeyZ, () => editor.updateOptions({ wordWrap: (wrap = !wrap) ? 'on' : 'off' }));
+
+    // savedAt: the version of each model that is on disk. A model at any other version has unsaved edits.
+    const models = {}, views = {}, savedAt = {}, dirty = {}, timers = {};
+    let current = null, quiet = false;
+
+    const changed = path => {
+      const m = models[path];
+      if (quiet || !m) return;
+      const d = m.getAlternativeVersionId() !== savedAt[path];
+      if (d !== !!dirty[path]) { dirty[path] = d; post('dirty', d ? 'yes' : '', path); }
+      clearTimeout(timers[path]);
+      // The app keeps a copy of unsaved text, in case this web process goes away.
+      if (d) timers[path] = setTimeout(() => post('draft', m.getValue(), path), 400);
+    };
+    const markSaved = (path, version) => { savedAt[path] = version; changed(path); };
+
+    // Replaces only the lines that differ, so the cursor, the scroll position and undo survive.
+    const setText = (path, text) => {
+      const m = models[path], a = m.getLinesContent(), b = text.split(/\r\n|\r|\n/);
+      const ends = (text.match(/\n/g) || []).length, crlf = (text.match(/\r\n/g) || []).length;
+      const eol = crlf > ends / 2 ? 1 : 0;
+      if (ends && (m.getEOL() === '\r\n') !== (eol === 1)) m.pushEOL(eol);
+      let s = 0, e = 0;
+      while (s < a.length && s < b.length && a[s] === b[s]) s++;
+      if (s === a.length && s === b.length) return;
+      while (e < a.length - s && e < b.length - s && a[a.length - 1 - e] === b[b.length - 1 - e]) e++;
+      // A range needs a line on both sides: a pure insertion or deletion takes one equal line along.
+      if (s === a.length - e || s === b.length - e) { if (s > 0) s--; else e--; }
+      const last = a.length - e;
+      m.pushStackElement();
+      m.pushEditOperations([], [{ range: new monaco.Range(s + 1, 1, last, m.getLineMaxColumn(last)), text: b.slice(s, b.length - e).join('\n') }], () => null);
+      m.pushStackElement();
+    };
+    const silently = f => { quiet = true; try { f(); } finally { quiet = false; } };
+
+    window.arch = {
+      // Puts the text on disk into the file's model. Refuses, and says so, when that would drop unsaved edits.
+      load(path, text) {
+        if (dirty[path]) return false;
+        silently(() => {
+          if (models[path]) return setText(path, text);
+          models[path] = monaco.editor.createModel(text, undefined, monaco.Uri.file(path));
+          models[path].onDidChangeContent(() => changed(path));
+        });
+        markSaved(path, models[path].getAlternativeVersionId());
+        return true;
+      },
+      // Shows the file, or nothing when it has no model (binary, or still being read), so keys never reach a hidden file.
+      show(path) {
+        if (current === path && models[path] && editor.getModel() === models[path]) return;
+        if (current && models[current]) views[current] = editor.saveViewState();
+        current = models[path] ? path : null;
+        editor.setModel(models[path] || null);
+        if (views[path]) editor.restoreViewState(views[path]);
+      },
+      close(path) {
+        if (!models[path]) return;
+        if (current === path) { editor.setModel(null); current = null; }
+        clearTimeout(timers[path]);
+        models[path].dispose();
+        for (const o of [models, views, savedAt, dirty, timers]) delete o[path];
+      },
+      text(path) { const m = models[path]; return m ? { text: m.getValue(), version: m.getAlternativeVersionId() } : null; },
+      saved(path, version) { if (models[path]) markSaved(path, version); },
+      // Drops the edits for the text on disk; Cmd Z brings them back.
+      revert(path, text) {
+        if (!models[path]) return;
+        silently(() => setText(path, text));
+        markSaved(path, models[path].getAlternativeVersionId());
+      },
+      // Puts unsaved text back after the web process was restarted.
+      edit(path, text) { if (models[path]) setText(path, text); },
+      focus() { editor.focus(); },
+    };
+    post('ready', '');
+  });
+</script>
+</body>
+</html>

@@ -1,0 +1,538 @@
+import AppKit
+import WebKit
+
+/// `Architect --check`: self-test in a throwaway ARCHITECT_HOME with its own daemon and hook server.
+enum Check {
+    // Trimmed from real Claude Code 2.1.347 payloads (TaskCreate, TaskUpdate); __CWD__ is filled in at run time.
+    // TodoWrite and ExitPlanMode are synthetic, built from the hooks documentation.
+    static func payload(_ tool: String, _ input: String, _ response: String = "{}", session: String = "ba51e5ad-2780-4ee7-a86b-08fd54a4b32f", cwd: String) -> [String: Any] {
+        let json = #"{"session_id":"\#(session)","cwd":"\#(cwd)","hook_event_name":"PostToolUse","tool_name":"\#(tool)","tool_input":\#(input),"tool_response":\#(response)}"#
+        return (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any] ?? [:]
+    }
+
+    static func run() -> Never {
+        var home = Array("/tmp/arch-XXXXXX".utf8CString)
+        guard mkdtemp(&home) != nil else { print("FAIL: no temp dir"); exit(1) }
+        let homePath = String(cString: home)
+        setenv("ARCHITECT_HOME", homePath, 1)  // before anything reads supportDir
+        var failed = false
+        func report(_ name: String, _ problem: String?) {
+            print(problem == nil ? "PASS: \(name)" : "FAIL: \(name): \(problem!)")
+            if problem != nil { failed = true }
+        }
+        let daemon = startDaemon()
+        report("terminal: attached, got check-42, killed, session gone", daemon == nil ? "daemon did not start" : terminal())
+        report("parser: tasks land in inbox, no duplicates, completed moves to done", parser(homePath))
+        report("installer: install twice, unrelated content kept, uninstall restores", installer(homePath))
+        report("hook command: payload reaches the server, fast, silent, exit 0 without app", hookCommand(homePath))
+        report("git: state, recent commits, switch, refusal on uncommitted changes, worktree", git(homePath))
+        report("mcp: handshake, tool list, add/list/update task, propose decision, errors", mcp(homePath))
+        report("code: status parser (M, ?, D, rename, spaces, subfolder), quick-open ranking", code())
+        report("code: saving keeps mode, link, byte order mark; refuses over a changed, deleted or read-only file", saving(homePath))
+        report("disk: sizes, labels, enc, docker claiming, folder scan, trash guard", disk(homePath))
+        report("runs: title, tokens once per message id, model, subagent brief/result/name", runs(homePath))
+        report("skills: frontmatter, names, edges by list and mention, no self edge", skills(homePath))
+        report("runtime: ps, lsof and docker parsers, host ports, descendants, container filter", runtime())
+        report("architecture: decode, load, layers with a cycle, status by port, match, command", architecture(homePath))
+        report("browser: address normalising, port, task title, tabs open, close and free their web view", browser())
+        report("drop: escaping, own path kept, copies of temporary, odd-named and HEIC images", drop(homePath))
+        report("quit: daemon exits, its terminals end, socket removed", daemon.map(quit) ?? "daemon did not start")
+        daemon?.terminate()
+        daemon?.waitUntilExit()
+        try? FileManager.default.removeItem(atPath: homePath)
+        exit(failed ? 1 : 0)
+    }
+
+    private static func drop(_ home: String) -> String? {
+        guard DropFiles.escape("/a b/it's (1).png") == #"/a\ b/it\'s\ \(1\).png"#, DropFiles.escape("/ä/x-1_2.png") == "/ä/x-1_2.png" else { return "escape" }
+        // Escaped, a path is one shell word that reads back as itself.
+        let odd = "/a;b&$(c)`d`\"e\"*?.png", p = Process(), out = Pipe()
+        p.executableURL = URL(fileURLWithPath: "/bin/sh"); p.arguments = ["-c", "printf %s " + DropFiles.escape(odd)]; p.standardOutput = out
+        guard (try? p.run()) != nil, String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self) == odd else { return "shell reads the escaped path differently" }
+        let pixel = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 1, pixelsHigh: 1, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        func file(_ dir: String, _ name: String, _ type: NSBitmapImageRep.FileType) -> URL {
+            let u = URL(fileURLWithPath: dir).appendingPathComponent(name)
+            try? pixel.representation(using: type, properties: [:])?.write(to: u)
+            return u
+        }
+        let png = file(home, "a.png", .png), tiff = file(home, "a.tiff", .tiff), bad = file(home, "a\u{1b}[201~\nrm.png", .png)
+        let temp = file(NSTemporaryDirectory(), "arch-check-\(getpid()).png", .png)
+        defer { try? FileManager.default.removeItem(at: temp) }
+        guard DropFiles.usable(png, claude: true) == png.resolvingSymlinksInPath().path else { return "own path not kept" }
+        guard DropFiles.usable(tiff, claude: false)?.hasSuffix("a.tiff") == true, DropFiles.usable(tiff, claude: true)?.hasSuffix(".png") == true else { return "tiff" }
+        for u in [temp, bad] {
+            guard let copy = DropFiles.usable(u, claude: true), copy.contains("architect-drops"), !copy.contains("\u{1b}"),
+                  FileManager.default.contents(atPath: copy) == FileManager.default.contents(atPath: u.path) else { return "no copy of \(u.lastPathComponent)" }
+        }
+        return nil
+    }
+
+    private static func browser() -> String? {
+        let cases: [(String, String?)] = [("localhost:3000", "http://localhost:3000"), ("5173", "http://localhost:5173"),
+            ("127.0.0.1:8080/x", "http://127.0.0.1:8080/x"), ("example.com/a", "https://example.com/a"), ("https://x.dev", "https://x.dev"),
+            ("http://a.b", "http://a.b"), ("  ", nil), ("file:///tmp/a.html", "file:///tmp/a.html")]
+        for (i, want) in cases where BrowserScan.normalize(i)?.absoluteString != want { return "normalize \(i)" }
+        guard BrowserScan.port(of: URL(string: "http://localhost:3000/a")) == 3000, BrowserScan.port(of: URL(string: "https://x.dev")) == nil, BrowserScan.port(of: nil) == nil else { return "port" }
+        guard BrowserScan.taskTitle("TypeError: x\n  at foo") == "Fix: TypeError: x" else { return "title multi-line" }
+        guard BrowserScan.taskTitle("a   b \t c") == "Fix: a b c" else { return "title whitespace" }
+        guard BrowserScan.taskTitle(String(repeating: "x", count: 200)).count == 85 else { return "title long" }
+        let local = URL(string: "http://localhost:3000/a")
+        guard BrowserScan.tabName(title: "T", url: local) == "T", BrowserScan.tabName(title: "", url: local) == "localhost:3000", BrowserScan.tabName(title: "", url: nil) == "New Tab",
+            BrowserScan.tabName(title: "", url: URL(string: "file:///tmp/a.html")) == "a.html", BrowserScan.tabName(title: "", url: URL(string: "about:blank")) == "about:blank" else { return "tab name" }
+        return MainActor.assumeIsolated { browserTabs() }
+    }
+
+    @MainActor private static func browserTabs() -> String? {
+        let model = BrowserModel(store: { _ in .nonPersistent() }), id = UUID()
+        func pages() -> [BrowserPage] { model.tabs(of: id).pages }
+        func spin(_ done: () -> Bool) { for _ in 0..<100 where !done() { autoreleasepool { _ = RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.05)) } } }
+        guard !model.closeActive(in: id), pages().count == 1 else { return "a single blank tab was closed" }
+        weak var view: WKWebView?
+        weak var page: BrowserPage?
+        autoreleasepool {
+            let p = model.newTab(in: id)
+            view = p.view; page = p
+            p.view?.loadHTMLString("<title>Two</title><script>console.log('hi')</script>", baseURL: nil)
+            spin { p.title == "Two" && !p.log.isEmpty }
+        }
+        guard page?.title == "Two", page?.log.first?.text == "hi" else { return "page did not load" }
+        autoreleasepool { _ = model.newTab(in: id); model.activate(pages()[1], in: id) }
+        let third = pages()[2].id
+        autoreleasepool { model.close(pages()[1], in: id) }
+        guard pages().count == 2, model.page(for: id).id == third else { return "neighbour did not take over" }
+        spin { view == nil && page == nil }
+        guard view == nil, page == nil else { return "closed tab still holds its web view" }
+        autoreleasepool { for p in pages() { model.close(p, in: id) } }
+        return pages().count == 1 && pages()[0].url == nil ? nil : "no blank tab left after the last"
+    }
+
+    private static func architecture(_ home: String) -> String? {
+        let fm = FileManager.default, root = home + "/arch-check"
+        try? fm.createDirectory(atPath: root + "/.architect", withIntermediateDirectories: true)
+        guard ArchScan.load(root) == nil else { return "missing file should be nil" }
+        let path = root + "/.architect/architecture.json"
+        fm.createFile(atPath: path, contents: Data("{oops".utf8))
+        guard case .failure(let m)? = ArchScan.load(root), m.text.hasPrefix("architecture.json could not be read: ") else { return "broken file" }
+        let json = #"{"extra":1,"nodes":[{"id":"web","name":"Web","match":"vite","port":8767,"x":1},{"id":"api"},{"id":"db"},{"id":"queue"},{"id":"worker"}],"edges":[{"from":"web","to":"api","label":"HTTPS"},{"from":"api","to":"db"},{"from":"api","to":"queue"},{"from":"queue","to":"worker"},{"from":"worker","to":"db"},{"from":"api","to":"ghost"}]}"#
+        fm.createFile(atPath: path, contents: Data(json.utf8))
+        guard case .success(let f)? = ArchScan.load(root), f.nodes.count == 5, f.nodes[1].name == nil, f.edges?.count == 6 else { return "good file" }
+        let l = ArchScan.layers(f)
+        guard l == [["web"], ["api"], ["queue"], ["worker"], ["db"]] else { return "layers \(l)" }
+        let cyc = ArchFile(nodes: [ArchNode(id: "a"), ArchNode(id: "b")], edges: [ArchEdge(from: "a", to: "b"), ArchEdge(from: "b", to: "a")])
+        guard Array(ArchScan.layers(cyc).joined()).sorted() == ["a", "b"] else { return "cycle \(ArchScan.layers(cyc))" }
+        func card(_ o: RuntimeCard.Origin, _ name: String, _ cmd: String = "", _ ports: [Int] = []) -> RuntimeCard {
+            RuntimeCard(id: name + cmd, origin: o, name: name, command: cmd, meta: "", ports: ports, pid: nil, container: nil, session: nil)
+        }
+        let n = ArchNode(id: "api", match: "uvicorn", port: 8080)
+        guard ArchScan.status(n, [card(.local, "x", "", [8080])])?.name == "x" else { return "by port" }
+        guard ArchScan.status(ArchNode(id: "zzz", match: "API"), [card(.docker, "api")])?.name == "api" else { return "by match" }
+        guard ArchScan.status(n, [card(.terminal, "py", "python -m uvicorn app")])?.name == "py" else { return "by command" }
+        guard ArchScan.status(n, [card(.docker, "other", "node")]) == nil else { return "none" }
+        guard ArchScan.status(ArchNode(id: "db"), [card(.stopped, "db"), card(.docker, "DB")])?.origin == .docker else { return "running preferred" }
+        return nil
+    }
+
+    private static func runtime() -> String? {
+        let ps = RuntimeScan.parsePs("  10     1 /bin/zsh -l\n 11 10 /usr/bin/python3 -m http.server 8765\nbad\n")
+        guard ps.count == 2, ps[1].pid == 11, ps[1].ppid == 10, ps[1].args == "/usr/bin/python3 -m http.server 8765" else { return "ps \(ps)" }
+        let l = RuntimeScan.parseListen("p5\nf3\nn*:5173\nf4\nn127.0.0.1:8080\nf5\nn*:5173\np6\nf3\nn[::1]:3000\n")
+        guard l[5] == [5173, 8080], l[6] == [3000], l.count == 2 else { return "listen \(l)" }
+        guard RuntimeScan.parseCwd("p5\nn/a b/c\np6\nn/d\n") == [5: "/a b/c", 6: "/d"] else { return "cwd" }
+        let hp = RuntimeScan.hostPorts("127.0.0.1:1025->1025/tcp, 0.0.0.0:5432->5432/tcp, [::]:5432->5432/tcp, 6379/tcp")
+        guard hp == [1025, 5432] else { return "hostPorts \(hp)" }
+        let t: [RuntimeScan.Proc] = [(1, 0, "a"), (2, 1, "b"), (3, 2, "c"), (4, 0, "d")]
+        guard Set(RuntimeScan.descendants(of: 1, in: t)) == [2, 3] else { return "descendants" }
+        func j(_ id: String, _ st: String, _ lab: String) -> String {
+            #"{"ID":"\#(id)","Names":"n-\#(id)","State":"\#(st)","Status":"s","Ports":"80->80/tcp","Labels":"\#(lab)"}"#
+        }
+        let out = [j("a", "running", "com.docker.compose.project.working_dir=/p/x,com.docker.compose.service=web"),
+                   j("b", "exited", "com.docker.compose.project.working_dir=/p"), j("c", "running", "com.docker.compose.project.working_dir=/other")].joined(separator: "\n")
+        let c = RuntimeScan.containers(out, roots: ["/p"])
+        guard c.count == 2, c[0].name == "web", c[0].origin == .docker, c[1].origin == .stopped, c[1].name == "n-b", c[0].ports == [80] else { return "containers \(c)" }
+        return nil
+    }
+
+    private static func skills(_ home: String) -> String? {
+        let root = home + "/skills-check", c = root + "/.claude", fm = FileManager.default
+        for d in ["commands/git", "agents", "skills/repo-map"] { try? fm.createDirectory(atPath: c + "/" + d, withIntermediateDirectories: true) }
+        func w(_ p: String, _ t: String) { fm.createFile(atPath: c + "/" + p, contents: Data(t.utf8)) }
+        w("commands/git/sync.md", "Run /work then the reviewer.\n")
+        w("commands/work.md", "Use the planner agent.\n")
+        w("agents/p.md", "---\nname: \"planner\"\ndescription: >\n  Plans\n  things\nmodel: opus\nskills: [repo-map, x]\ntools:\n  - Read\n  - Grep\n---\nI am planner and see planners.\n")
+        w("agents/reviewer.md", "---\nskills: a, repo-map\n---\nAsk `planner` for help. Not re-planner.\n")
+        w("skills/repo-map/SKILL.md", "---\ndescription: Maps\n---\nbody\n")
+        let f = ClaudeScan.frontmatter(try! String(contentsOfFile: c + "/agents/p.md", encoding: .utf8))
+        guard f.fields["name"] == "planner", f.fields["description"] == "Plans things", f.lists["skills"] == ["repo-map", "x"],
+              f.lists["tools"] == ["Read", "Grep"], f.body.contains("I am planner") else { return "frontmatter: \(f)" }
+        let items = ClaudeScan.scan(root), by = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
+        guard items.map(\.id) == ["command:/git:sync", "command:/work", "agent:planner", "agent:reviewer", "skill:repo-map"] else { return "names: \(items.map(\.id))" }
+        guard by["agent:planner"]!.uses == ["skill:repo-map"] else { return "planner uses \(by["agent:planner"]!.uses)" }
+        guard by["agent:reviewer"]!.uses == ["agent:planner", "skill:repo-map"] else { return "reviewer uses \(by["agent:reviewer"]!.uses)" }
+        guard by["command:/git:sync"]!.uses == ["command:/work", "agent:reviewer"] else { return "sync uses \(by["command:/git:sync"]!.uses)" }
+        guard by["command:/work"]!.uses == ["agent:planner"], by["agent:planner"]!.usedBy == ["command:/work", "agent:reviewer"] else { return "work/usedBy" }
+        guard !ClaudeScan.mentions("planner", in: "re-planner planners") else { return "mention" }
+        return nil
+    }
+
+    private static func runs(_ home: String) -> String? {
+        let dir = home + "/runs-check", fm = FileManager.default
+        try? fm.createDirectory(atPath: dir + "/s1/subagents", withIntermediateDirectories: true)
+        func usage(_ i: Int, _ o: Int) -> String { #""usage":{"input_tokens":\#(i),"output_tokens":\#(o),"cache_creation_input_tokens":5,"cache_read_input_tokens":7}"# }
+        let main = [
+            #"{"type":"ai-title","aiTitle":"Fix the thing"}"#,
+            #"{"type":"user","timestamp":"2026-01-01T10:00:00.000Z","message":{"role":"user","content":"Please fix it"}}"#,
+            #"{"type":"assistant","timestamp":"2026-01-01T10:00:05.000Z","message":{"id":"m1","model":"claude-sonnet-5-5",\#(usage(100, 10)),"content":[{"type":"text","text":"On it"}]}}"#,
+            #"{"type":"assistant","timestamp":"2026-01-01T10:00:06.000Z","message":{"id":"m1","model":"claude-sonnet-5-5",\#(usage(100, 20)),"content":[{"type":"tool_use","id":"t1","name":"Task","input":{}}]}}"#,
+            #"{"type":"assistant","timestamp":"2026-01-01T10:01:00.000Z","message":{"id":"m2","model":"claude-sonnet-5-5",\#(usage(50, 5)),"content":[{"type":"text","text":"All done"}]}}"#,
+        ].joined(separator: "\n")
+        let sub = [
+            #"{"type":"user","timestamp":"2026-01-01T10:00:10.000Z","message":{"role":"user","content":"Build the viewer"}}"#,
+            #"{"type":"assistant","timestamp":"2026-01-01T10:00:50.000Z","message":{"id":"a1","model":"claude-fable-5-2",\#(usage(10, 3)),"content":[{"type":"text","text":"Viewer built"}]}}"#,
+        ].joined(separator: "\n")
+        fm.createFile(atPath: dir + "/s1.jsonl", contents: Data(main.utf8))
+        fm.createFile(atPath: dir + "/s1/subagents/agent-x1.jsonl", contents: Data(sub.utf8))
+        fm.createFile(atPath: dir + "/s1/subagents/agent-x1.meta.json", contents: Data(#"{"agentType":"general-purpose","description":"Build viewer","finished":true}"#.utf8))
+        let r = RunsScan.parse(file: dir + "/s1.jsonl")
+        guard r.title == "Fix the thing" else { return "title: \(r.title)" }
+        guard r.main.input == 150, r.main.output == 25, r.main.cacheWrite == 10, r.main.cacheRead == 14 else { return "tokens: \(r.main)" }
+        guard r.main.model == "claude-sonnet-5-5", r.main.brief == "Please fix it", r.main.result == "All done" else { return "main: \(r.main)" }
+        guard let a = r.agents.first, r.agents.count == 1, a.name == "Build viewer", a.brief == "Build the viewer", a.result == "Viewer built", a.finished, a.model == "claude-fable-5-2" else { return "agent: \(r.agents)" }
+        guard RunsScan.modelName("claude-sonnet-5-5") == "Sonnet 5.5", RunsScan.modelName("claude-fable-5-2") == "Fable 5.2", RunsScan.modelName("x") == "x" else { return "modelName" }
+        guard [950, 41_234, 1_250_000].map(RunsScan.tokens) == ["950", "41k", "1.3M"] else { return "tokens fmt" }
+        return nil
+    }
+
+    private static func disk(_ home: String) -> String? {
+        let b = ["385MB", "179.9MB", "0B", "12.3kB", "1.2GB", "N/A", "junk"].map(DiskScan.bytes)
+        guard b == [385_000_000, 179_900_000, 0, 12_300, 1_200_000_000, 0, 0] else { return "bytes: \(b)" }
+        guard DiskScan.labels("a=b,c=d=e,x") == ["a": "b", "c": "d=e"], DiskScan.labels("").isEmpty else { return "labels" }
+        guard DiskScan.enc("/Users/a b/my_proj.x") == "-Users-a-b-my-proj-x" else { return "enc: " + DiskScan.enc("/Users/a b/my_proj.x") }
+
+        let root = home + "/disk-check/Proj_One"
+        let fm = FileManager.default
+        try? fm.createDirectory(atPath: root + "/a/node_modules/b/node_modules", withIntermediateDirectories: true)
+        try? fm.createDirectory(atPath: root + "/.git", withIntermediateDirectories: true)
+        let mb2 = Data(repeating: 7, count: 2_000_000)
+        fm.createFile(atPath: root + "/a/node_modules/b/node_modules/big.bin", contents: mb2)
+        fm.createFile(atPath: root + "/a/node_modules/small.bin", contents: mb2)
+        fm.createFile(atPath: root + "/main.swift", contents: Data("x".utf8))
+        fm.createFile(atPath: root + "/compose.yaml", contents: Data())
+        let rows = DiskScan.folder(root)
+        guard rows.filter({ $0.name.hasSuffix("node_modules") }).map(\.name) == ["a/node_modules"] else { return "folder rows: \(rows.map(\.name))" }
+        guard let nm = rows.first(where: { $0.kind == .folder }), nm.bytes >= 4_000_000, nm.removal == .trash else { return "node_modules size" }
+        guard rows.contains(where: { $0.kind == .other && $0.name == "Other files" }), !rows.contains(where: { $0.kind == .git }) else { return "other/git rows" }
+
+        let json = #"""
+        {"Images":[
+         {"ID":"sha256:aaaaaaaaaaaaaaaa","Repository":"web","Tag":"latest","Size":"385MB","UniqueSize":"384.6MB","SharedSize":"0B","Containers":"1"},
+         {"ID":"sha256:bbbbbbbbbbbbbbbb","Repository":"proj_one-api","Tag":"dev","Size":"100MB","UniqueSize":"50MB","SharedSize":"50MB","Containers":"0"},
+         {"ID":"sha256:cccccccccccccccc","Repository":"postgres","Tag":"16","Size":"400MB","UniqueSize":"400MB","SharedSize":"0B","Containers":"0"}],
+         "Containers":[
+         {"ID":"c1","Names":"web-1","Image":"web:latest","Labels":"com.docker.compose.project=other,com.docker.compose.project.working_dir=\#(root)/sub","Mounts":"abcdefghijklmnop-data-long","Size":"2MB","State":"running"},
+         {"ID":"c2","Names":"stray","Image":"postgres:16","Labels":"","Mounts":"","Size":"1MB","State":"exited"}],
+         "Volumes":[
+         {"Name":"other_pgdata","Labels":"com.docker.compose.project=other","Size":"10MB","Links":"1"},
+         {"Name":"abcdefghijklmnop-data-long-1","Labels":"","Size":"5MB","Links":"0"},
+         {"Name":"proj_one_cache","Labels":"com.docker.compose.project=proj_one","Size":"6MB","Links":"0"},
+         {"Name":"unrelated","Labels":"","Size":"7MB","Links":"0"}],
+         "BuildCache":[{"ID":"x","Size":"1MB","InUse":"false"},{"ID":"y","Size":"2MB","InUse":"false"}]}
+        """#
+        guard let d = DiskScan.parse(Data(json.utf8)) else { return "docker json not parsed" }
+        let c = DiskScan.claim(docker: d, roots: [root])
+        let got = Set(c.claimed.map(\.id)), want: Set = ["container:c1", "image:sha256:aaaaaaaaaaaaaaaa:web:latest", "image:sha256:bbbbbbbbbbbbbbbb:proj_one-api:dev",
+                                                       "volume:other_pgdata", "volume:abcdefghijklmnop-data-long-1", "volume:proj_one_cache"]
+        guard got == want else { return "claimed \(got.symmetricDifference(want))" }
+        guard c.claimed.first(where: { $0.kind == .image && $0.name == "proj_one-api:dev" })?.bytes == 50_000_000 else { return "image uses unique size" }
+        let left = DiskScan.rows(c.rest)
+        guard Set(left.map(\.id)) == ["image:sha256:cccccccccccccccc:postgres:16", "container:c2", "volume:unrelated", "buildCache"],
+              left.first(where: { $0.kind == .buildCache })?.bytes == 3_000_000 else { return "unclaimed rows: \(left.map(\.id))" }
+
+        let h = NSHomeDirectory()
+        let ok = [DiskScan.mayTrash(root + "/a/node_modules", roots: [root]), DiskScan.mayTrash(h + "/.claude/projects/x", roots: [])]
+        let no = [DiskScan.mayTrash(root, roots: [root]), DiskScan.mayTrash(root + "/../x", roots: [root]), DiskScan.mayTrash("/", roots: [root]),
+                  DiskScan.mayTrash(h, roots: [root]), DiskScan.mayTrash(root + "/a/../../x", roots: [root]), DiskScan.mayTrash("rel/x", roots: [root])]
+        guard !ok.contains(false), !no.contains(true) else { return "mayTrash ok=\(ok) refused=\(no)" }
+        return nil
+    }
+
+    private static func code() -> String? {
+        let m = CodeFiles.parseStatus(" M a.swift\0?? new file.txt\0 D gone.md\0R  src/new.txt\0old.txt\0A  src/added.ts\0MM both.md\0")
+        let want: [String: Mark] = ["a.swift": .modified, "new file.txt": .untracked, "gone.md": .deleted,
+                                    "src/new.txt": .modified, "src/added.ts": .added, "both.md": .modified]
+        guard m.files == want else { return "status parsed as \(m.files)" }
+        guard m.dirs == ["src"] else { return "changed folders were \(m.dirs)" }
+        let sub = CodeFiles.parseStatus(" M sub/x.swift\0 M other/y.swift\0", prefix: "sub/")
+        guard sub.files == ["x.swift": .modified] else { return "prefix not applied: \(sub.files)" }
+        let paths = ["src/app/zzz.swift", "docs/app.md", "a/long/dir/main.swift", "main.swift", "README.md"]
+        guard CodeFiles.rank("app", in: paths) == ["docs/app.md", "src/app/zzz.swift"] else { return "name match did not beat directory match" }
+        guard CodeFiles.rank("MAIN", in: paths) == ["main.swift", "a/long/dir/main.swift"] else { return "shorter path did not win" }
+        guard CodeFiles.rank("rdm", in: paths) == ["README.md"], CodeFiles.rank("xyz", in: paths).isEmpty else { return "subsequence matching is off" }
+        guard CodeFiles.rank("", in: paths, limit: 2).count == 2 else { return "limit ignored" }
+        return nil
+    }
+
+    private static func saving(_ home: String) -> String? {
+        let dir = home + "/save", f = dir + "/a.sh", fm = FileManager.default
+        func put(_ s: String) { try? Data(s.utf8).write(to: URL(fileURLWithPath: f)) }
+        func bytes(_ p: String) -> String { fm.contents(atPath: p).map { String(decoding: $0, as: UTF8.self) } ?? "none" }
+        func saved(_ r: Saved) -> Bool { if case .saved(let d?) = r { d == CodeFiles.modified(f) } else { false } }
+        try? fm.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        put("one\r\n")
+        chmod(f, 0o755)
+        guard CodeFiles.read(f) == .text("one\r\n"), saved(CodeFiles.save("two\r\n", to: f, base: "one\r\n")), bytes(f).utf8.elementsEqual("two\r\n".utf8) else { return "plain save" }
+        guard (try? fm.attributesOfItem(atPath: f)[.posixPermissions]) as? Int == 0o755 else { return "lost the executable bit" }
+        put("agent")
+        guard CodeFiles.save("mine", to: f, base: "two\r\n") == .conflict, bytes(f) == "agent" else { return "overwrote a changed file" }
+        guard saved(CodeFiles.save("mine", to: f, base: nil)), bytes(f) == "mine" else { return "keeping mine did not write" }
+        put("caf\u{e9}")  // same letters to String, other bytes
+        guard CodeFiles.save("mine", to: f, base: "cafe\u{301}") == .conflict else { return "missed a change of accents" }
+        try? fm.createSymbolicLink(atPath: dir + "/link", withDestinationPath: f)
+        put("\u{feff}x")
+        guard CodeFiles.read(f) == .text("x"), saved(CodeFiles.save("y", to: dir + "/link", base: "x")), Array(bytes(f).utf8) == [0xEF, 0xBB, 0xBF, 0x79],
+              (try? fm.destinationOfSymbolicLink(atPath: dir + "/link")) == f else { return "byte order mark or link" }
+        chmod(f, 0o444)
+        guard case .failed = CodeFiles.save("z", to: f, base: "y"), bytes(f).hasSuffix("y") else { return "wrote a read-only file" }
+        chmod(f, 0o644)
+        try? fm.removeItem(atPath: f)
+        guard CodeFiles.save("z", to: f, base: "y") == .conflict, !fm.fileExists(atPath: f) else { return "brought a deleted file back unasked" }
+        put("a\0b")
+        return CodeFiles.read(f) == .binary ? nil : "took a file with zero bytes for text"
+    }
+
+    private static func mcp(_ home: String) -> String? {
+        MainActor.assumeIsolated { () -> String? in
+            let store = Store()
+            let dir = home + "/mcp-project"
+            try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+            store.projects = [Project(name: "p", path: dir)]
+            // The stdio server answering one message, with tool calls going straight to the store.
+            func rpc(_ method: String, _ params: [String: Any] = [:], cwd: String = dir) -> [String: Any] {
+                let reply = McpServer.respond(to: ["jsonrpc": "2.0", "id": 1, "method": method, "params": params]) { tool, args in
+                    let data = MainActor.assumeIsolated { store.mcp(["architect_mcp": tool, "cwd": cwd, "client": "check", "args": args]) }
+                    let o = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+                    return (o["text"] as? String ?? "", o["error"] as? Bool ?? true)
+                }
+                return reply?["result"] as? [String: Any] ?? ["rpcError": reply?["error"] ?? "none"]
+            }
+            func call(_ tool: String, _ args: [String: Any], cwd: String = dir) -> (text: String, error: Bool) {
+                let r = rpc("tools/call", ["name": tool, "arguments": args], cwd: cwd)
+                return (((r["content"] as? [[String: Any]])?.first?["text"] as? String) ?? "", r["isError"] as? Bool ?? true)
+            }
+            let hello = rpc("initialize", ["protocolVersion": "2025-06-18", "clientInfo": ["name": "check"]])
+            guard hello["protocolVersion"] as? String == "2025-06-18", (hello["instructions"] as? String)?.contains("add_task") == true
+            else { return "bad initialize result" }
+            guard (rpc("tools/list")["tools"] as? [[String: Any]])?.count == 4 else { return "expected four tools" }
+            if McpServer.respond(to: ["jsonrpc": "2.0", "method": "notifications/initialized"], call: { _, _ in ("", false) }) != nil { return "answered a notification" }
+            if rpc("nope")["rpcError"] == nil { return "unknown method was not an error" }
+
+            if call("add_task", ["title": "  Write the parser  ", "detail": "In src/parser"]).error { return "add_task failed" }
+            _ = call("add_task", ["title": "Write the parser"])
+            guard store.projects[0].tasks.count == 1, let t = store.projects[0].tasks.first, t.status == .inbox,
+                  t.title == "Write the parser", t.detail == "In src/parser", t.source == "From check" else { return "task not filed once, as given" }
+            if !call("add_task", ["title": " "]).error { return "empty title accepted" }
+            let id = String(t.id.uuidString.prefix(8)).lowercased()
+            if !call("list_tasks", [:]).text.contains("\(id) [inbox] Write the parser") { return "list_tasks does not show the task" }
+            if call("update_task", ["id": id, "status": "review"]).error || store.projects[0].tasks[0].status != .review { return "update_task did not move it" }
+            if !call("update_task", ["id": "zzzz", "status": "done"]).error || !call("update_task", ["id": id, "status": "bogus"]).error { return "bad update accepted" }
+            if call("propose_decision", ["title": "Use SQLite", "rationale": "One file"]).error { return "propose_decision failed" }
+            guard store.projects[0].decisions.count == 1, store.projects[0].decisions[0].status == .proposed else { return "decision not proposed" }
+            if !call("add_task", ["title": "x"], cwd: home).error { return "a folder outside every project was accepted" }
+            return nil
+        }
+    }
+
+    private static func git(_ home: String) -> String? {
+        let repo = home + "/repo"
+        try? FileManager.default.createDirectory(atPath: repo, withIntermediateDirectories: true)
+        if Git.state(in: repo) != nil { return "a plain folder was taken for a repository" }
+        let id = ["-c", "user.name=check", "-c", "user.email=check@example.invalid"]
+        if Git.recent(in: repo) != nil { return "recent commits of a plain folder" }
+        Git.run(["init", "-q", "-b", "main"], in: repo)
+        guard Git.recent(in: repo) == Git.Recent() else { return "recent before the first commit" }
+        try? "one".write(toFile: repo + "/a.txt", atomically: true, encoding: .utf8)
+        Git.run(["add", "a.txt"], in: repo)
+        guard Git.run(id + ["commit", "-q", "-m", "one"], in: repo).ok else { return "could not commit" }
+        Git.run(["branch", "feature"], in: repo)
+        Git.run(id + ["commit", "-q", "--allow-empty", "-m", "two"], in: repo)
+        Git.run(["branch", "-q", "--set-upstream-to=feature"], in: repo)
+        guard let recent = Git.recent(in: repo), recent.commits.map(\.subject) == ["two", "one"], recent.commits[0].author == "check",
+              recent.ahead == 1, recent.behind == 0 else { return "recent commits or distance to upstream" }
+        Git.run(["reset", "-q", "--hard", "feature"], in: repo)
+        guard let s = Git.state(in: repo), s.branch == "main", s.branches == ["feature", "main"], s.worktrees.count == 1
+        else { return "wrong state after init" }
+        if let e = Git.switchBranch("feature", in: repo) { return "switch failed: \(e)" }
+        if Git.state(in: repo)?.branch != "feature" { return "branch did not change" }
+        try? "two".write(toFile: repo + "/a.txt", atomically: true, encoding: .utf8)
+        if Git.switchBranch("main", in: repo) == nil { return "switched over uncommitted changes" }
+        if Git.state(in: repo)?.branch != "feature" { return "branch changed despite refusal" }
+        let added = Git.addWorktree(branch: "topic/new", repo: repo)
+        guard let path = added.path else { return "worktree failed: \(added.error ?? "")" }
+        guard path.hasSuffix("/repo.worktrees/topic-new"),
+              Git.state(in: path)?.branch == "topic/new", Git.state(in: repo)?.worktrees.count == 2,
+              Git.mainCheckout(of: path)?.realPath == repo.realPath else { return "wrong state after adding a worktree" }
+        if Git.addWorktree(branch: "--force", repo: repo).path != nil { return "accepted an option as a branch name" }
+        return nil
+    }
+
+    /// Our own daemon, so it can be stopped by pid afterwards.
+    private static func startDaemon() -> Process? {
+        guard let exe = Bundle.main.executablePath else { return nil }
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: exe)
+        p.arguments = ["--daemon"]
+        p.standardInput = FileHandle.nullDevice; p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice
+        guard (try? p.run()) != nil else { return nil }
+        // Wait for this daemon only: ensureRunning() would start a second one if ours is not listening yet,
+        // and whichever lost the race for the socket would be the one we hold, leaving the other running.
+        for _ in 0..<30 {
+            usleep(100_000)
+            if let fd = DaemonClient.connect() { close(fd); return p }
+        }
+        p.terminate()
+        return nil
+    }
+
+    private static func terminal() -> String? {
+        let id = UUID().uuidString
+        let lock = NSLock()
+        var output = [UInt8]()
+        guard let conn = Attached(id: id, project: "check", cwd: "/tmp", cols: 80, rows: 24,
+                                  onData: { lock.lock(); output += $0; lock.unlock() }, onClose: {}) else { return "attach failed" }
+        conn.send(Array("echo check-$((40+2))\n".utf8)[...])
+        let deadline = Date().addingTimeInterval(5)
+        var seen = false
+        while Date() < deadline, !seen {
+            usleep(50_000)
+            lock.lock(); seen = String(decoding: output, as: UTF8.self).contains("check-42"); lock.unlock()
+        }
+        guard seen else { return "check-42 never arrived" }
+        DaemonClient.kill(id)
+        conn.close()
+        guard let after = DaemonClient.list() else { return "list failed" }
+        return after.contains(where: { $0.id == id }) ? "session still listed after kill" : nil
+    }
+
+    private static func quit(_ daemon: Process) -> String? {
+        let id = UUID().uuidString
+        guard let conn = Attached(id: id, project: "check", cwd: "/tmp", cols: 80, rows: 24, onData: { _ in }, onClose: {}) else { return "attach failed" }
+        defer { conn.close() }
+        var shell: Int?
+        for _ in 0..<20 where shell == nil { usleep(50_000); shell = DaemonClient.list()?.first { $0.id == id }?.pid }
+        guard let shell, shell > 0 else { return "no shell" }
+        DaemonClient.quit()
+        for _ in 0..<60 where daemon.isRunning || Darwin.kill(pid_t(shell), 0) == 0 { usleep(50_000) }
+        if daemon.isRunning { return "daemon still running" }
+        if Darwin.kill(pid_t(shell), 0) == 0 { return "shell still running" }
+        return FileManager.default.fileExists(atPath: Daemon.socketPath) ? "socket left behind" : nil
+    }
+
+    private static func parser(_ home: String) -> String? {
+        let dir = home + "/proj"
+        try? FileManager.default.createDirectory(atPath: dir + "/sub", withIntermediateDirectories: true)
+        let cwd = URL(fileURLWithPath: dir).resolvingSymlinksInPath().path
+        return MainActor.assumeIsolated { () -> String? in
+            let store = Store()
+            store.projects = [Project(name: "outer", path: "/nonexistent"), Project(name: "p", path: dir), Project(name: "sub", path: dir + "/sub")]
+            let p = { (tool: String, input: String, response: String) in payload(tool, input, response, cwd: cwd) }
+            let create1 = p("TaskCreate", #"{"subject":"Write the hello world script","description":"Create it.","activeForm":"Writing"}"#, #"{"task":{"id":"1","subject":"Write the hello world script"}}"#)
+            let create2 = p("TaskCreate", #"{"subject":"Run the script to verify output","description":"Run it.","activeForm":"Running"}"#, #"{"task":{"id":"2","subject":"Run the script to verify output"}}"#)
+            let done1 = p("TaskUpdate", #"{"taskId":"1","status":"completed"}"#, #"{"success":true,"taskId":"1","statusChange":{"from":"pending","to":"completed"}}"#)
+            let done2 = p("TaskUpdate", #"{"taskId":"2","status":"completed"}"#, #"{"success":true,"taskId":"2"}"#)
+            [create1, create2, create1, create2].forEach(store.ingest)
+            let tasks = { store.projects[1].tasks }
+            guard tasks().count == 2, tasks().allSatisfy({ $0.status == .inbox }) else { return "expected 2 inbox tasks, got \(tasks().map(\.title))" }
+            guard tasks()[0].source == "From claude · ba51e5ad", tasks()[0].detail == "Create it." else { return "source/detail wrong" }
+            store.ingest(done1)
+            guard tasks()[0].status == .done, tasks()[1].status == .inbox else { return "completed did not move to done" }
+            store.projects[1].tasks[1].status = .dev  // the user moved it: a later completion still finishes it, a re-seen create does not undo it
+            store.ingest(create2)
+            guard tasks()[1].status == .dev, tasks().count == 2 else { return "re-seen item moved or duplicated" }
+            store.ingest(done2)
+            guard tasks()[1].status == .done else { return "completed after user move not done" }
+            // a cwd inside the nested project goes to it, one elsewhere is dropped
+            store.ingest(payload("TaskCreate", #"{"subject":"nested"}"#, #"{"task":{"id":"9"}}"#, cwd: cwd + "/sub/deeper"))
+            store.ingest(payload("TaskCreate", #"{"subject":"elsewhere"}"#, #"{"task":{"id":"9"}}"#, cwd: "/definitely/elsewhere"))
+            guard store.projects[2].tasks.map(\.title) == ["nested"], store.projects[0].tasks.isEmpty, tasks().count == 2 else { return "longest-prefix routing wrong" }
+            // todo lists: completed-on-first-sight skipped, plans split into steps
+            store.ingest(p("TodoWrite", #"{"todos":[{"content":"a","status":"completed"},{"content":"b","status":"pending"}]}"#, "{}"))
+            guard tasks().count == 3, tasks()[2].title == "b" else { return "TodoWrite handling wrong" }
+            let plan = "Plan\\n1. **First** step\\n   - sub\\n2) Second\\nnotes"
+            store.ingest(p("ExitPlanMode", #"{"plan":"\#(plan)"}"#, "{}"))
+            guard tasks().count == 5, tasks()[3].title == "First step", tasks()[4].detail?.contains("notes") == true else { return "plan steps wrong" }
+            store.ingest(p("ExitPlanMode", "{\"plan\":\"## Just prose\\nno steps\"}", "{}"))
+            guard tasks().count == 6, tasks()[5].title == "Just prose" else { return "plan without steps wrong" }
+            return nil
+        }
+    }
+
+    private static func installer(_ home: String) -> String? {
+        let url = URL(fileURLWithPath: home + "/settings.json")
+        let original = #"{"model":"x","hooks":{"PostToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"echo mine"}]}],"Stop":[{"hooks":[{"type":"command","command":"echo stop"}]}]}}"#
+        try? Data(original.utf8).write(to: url)
+        let cmd = HookInstaller.command(socket: home + "/hooks.sock")
+        HookInstaller.install(settingsAt: url, command: cmd)
+        HookInstaller.install(settingsAt: url, command: cmd)
+        let text = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+        guard text.components(separatedBy: "hooks.sock").count - 1 == HookInstaller.events.count else { return "expected one copy per event" }
+        guard text.contains("echo mine"), text.contains("echo stop"), text.contains("\"model\"") else { return "unrelated content lost" }
+        HookInstaller.uninstall(settingsAt: url)
+        let a = try? JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? NSDictionary
+        guard let a, a == (try? JSONSerialization.jsonObject(with: Data(original.utf8))) as? NSDictionary else { return "uninstall did not restore the original" }
+        // not valid JSON: left untouched
+        try? Data("{nope".utf8).write(to: url)
+        HookInstaller.install(settingsAt: url, command: cmd)
+        guard (try? String(contentsOf: url, encoding: .utf8)) == "{nope" else { return "invalid file was modified" }
+        // a file we created is removed again
+        let fresh = URL(fileURLWithPath: home + "/fresh.json")
+        HookInstaller.install(settingsAt: fresh, command: cmd)
+        HookInstaller.uninstall(settingsAt: fresh)
+        return FileManager.default.fileExists(atPath: fresh.path) ? "empty file left behind" : nil
+    }
+
+    private static func hookCommand(_ home: String) -> String? {
+        let sock = supportDir.appendingPathComponent("hooks.sock").path
+        let url = URL(fileURLWithPath: home + "/hookcmd.json")
+        HookInstaller.install(settingsAt: url, command: HookInstaller.command(socket: sock))
+        guard let root = (try? JSONSerialization.jsonObject(with: Data(contentsOf: url))) as? [String: Any],
+              let g = ((root["hooks"] as? [String: Any])?["SessionStart"] as? [[String: Any]])?.first,
+              let command = (g["hooks"] as? [[String: Any]])?.first?["command"] as? String else { return "no installed command" }
+        func send(_ body: Data) -> (ok: Bool, secs: Double) {
+            let p = Process(), inp = Pipe(), out = Pipe()
+            p.executableURL = URL(fileURLWithPath: "/bin/sh"); p.arguments = ["-c", command]
+            p.standardInput = inp; p.standardOutput = out; p.standardError = out
+            let t0 = Date()
+            guard (try? p.run()) != nil else { return (false, 0) }
+            try? inp.fileHandleForWriting.write(contentsOf: body)
+            try? inp.fileHandleForWriting.close()
+            let printed = out.fileHandleForReading.readDataToEndOfFile()
+            p.waitUntilExit()
+            return (p.terminationStatus == 0 && printed.isEmpty, Date().timeIntervalSince(t0))
+        }
+        let box = Box(), got = DispatchSemaphore(value: 0)
+        let server = HookServer(path: sock) { box.set($0); got.signal(); return nil }
+        guard server.start() else { return "server did not start" }
+        let body = Data(#"{"hook_event_name":"SessionStart","session_id":"abc","cwd":"/x"}"#.utf8)
+        let live = send(body)
+        let arrived = got.wait(timeout: .now() + 2) == .success && box.get()?["session_id"] as? String == "abc"
+        // a huge or broken payload must not hang or kill it
+        _ = send(Data(repeating: UInt8(ascii: "x"), count: HookServer.maxBytes + 1000))
+        _ = send(Data("{broken".utf8))
+        let again = send(body)
+        let arrivedAgain = got.wait(timeout: .now() + 2) == .success
+        server.stop()
+        usleep(400_000)
+        let dead = send(body)
+        guard live.ok, arrived else { return "payload did not arrive (exit/silence ok: \(live.ok))" }
+        guard live.secs < 1, again.secs < 1, arrivedAgain else { return "slow or dead after bad payloads (\(live.secs)s)" }
+        guard dead.ok, dead.secs < 1 else { return "without the app: ok=\(dead.ok) \(dead.secs)s" }
+        print(String(format: "  hook command %.2fs with the app, %.2fs without", live.secs, dead.secs))
+        return nil
+    }
+}
+
+private final class Box: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: [String: Any]?
+    func set(_ v: [String: Any]) { lock.lock(); value = v; lock.unlock() }
+    func get() -> [String: Any]? { lock.lock(); defer { lock.unlock() }; return value }
+}

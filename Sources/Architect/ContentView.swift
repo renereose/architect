@@ -1,0 +1,64 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct ContentView: View {
+    @EnvironmentObject private var store: Store
+    @EnvironmentObject private var terminals: Terminals
+    @EnvironmentObject private var disk: DiskModel
+    @AppStorage("selectedProject") private var selectedProject = ""
+    @AppStorage("tab") private var tab: ProjectTab = .tasks
+    private var selection: Binding<Project.ID?> {
+        Binding(get: { UUID(uuidString: selectedProject) }, set: { selectedProject = $0?.uuidString ?? "" })
+    }
+    @State private var showingImporter = false
+    @AppStorage("sidebar") private var sidebar = true
+    @AppStorage("sidebarWidth") private var sidebarWidth = 250.0
+
+    var body: some View {
+        HStack(spacing: 0) {
+            if sidebar {  // not animated: every step would resize the running terminals
+                SidebarView(selection: selection, tab: $tab) { showingImporter = true }.frame(width: sidebarWidth)
+                SidebarHandle(width: $sidebarWidth)
+            }
+            detail
+        }
+        .ignoresSafeArea(edges: .top)  // content runs up beside the traffic lights
+        .background(Theme.window.ignoresSafeArea())
+        .preferredColorScheme(.dark)
+        .task {
+            terminals.start(); store.startCapture()
+            try? await Task.sleep(for: .seconds(2))
+            disk.scan(projects: store.projects)
+        }
+        .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.folder]) { result in
+            if case .success(let url) = result {
+                selectedProject = store.addProject(at: url).uuidString
+            }
+        }
+    }
+
+    @ViewBuilder private var detail: some View {
+        if let id = UUID(uuidString: selectedProject), store.projects.contains(where: { $0.id == id }) {
+            // Looked up by id on every read, so a removed project can never be indexed out of range.
+            ProjectView(project: Binding(
+                get: { store.projects.first { $0.id == id } ?? Project(name: "", path: "") },
+                set: { new in if let i = store.projects.firstIndex(where: { $0.id == id }) { store.projects[i] = new } }
+            ), tab: $tab)
+            .id(id)
+        } else {
+            VStack(spacing: 8) {
+                Image(systemName: "folder").font(.system(size: 28))
+                Text("No project selected").font(.headline)
+                Text("Add a project folder to get started.")
+                HStack {
+                    if !sidebar { Button("Show sidebar") { sidebar = true } }
+                    Button("Add project folder") { showingImporter = true }.buttonStyle(ArchButton(primary: true))
+                }
+                .buttonStyle(ArchButton()).padding(.top, 8)
+            }
+            .foregroundStyle(Theme.secondary)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(WindowDragArea())
+        }
+    }
+}

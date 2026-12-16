@@ -1,0 +1,11 @@
+.build/
+.swiftpm/
+*.xcodeproj
+xcuserdata/
+DerivedData/
+.DS_Store
+dist/
+# Written per machine by HookInstaller
+.claude/settings.local.json
+# Screenshot that shows other projects; docs/DESIGN.md describes it
+docs/style-reference.png

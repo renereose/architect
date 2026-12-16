@@ -1,0 +1,86 @@
+import SwiftUI
+import WebKit
+
+/// The one long-lived web view that runs Monaco, and the calls into it (`window.arch` in index.html). Calls made
+/// before Monaco has loaded wait, and go out in order once it says it is ready.
+@MainActor
+final class EditorWeb: NSObject, ObservableObject, WKScriptMessageHandler, WKNavigationDelegate {
+    let view: WKWebView
+    @Published private(set) var cursor = ""    // "Ln 3, Col 14"
+    @Published private(set) var language = ""
+    var onDirty: (_ path: String, _ dirty: Bool) -> Void = { _, _ in }
+    var onDraft: (_ path: String, _ text: String) -> Void = { _, _ in }
+    /// The web process died and is loading again, with every file gone from it.
+    var onRestart: () -> Void = {}
+    private var ready = false
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+
+    override init() {
+        let config = WKWebViewConfiguration()
+        view = WKWebView(frame: .zero, configuration: config)
+        super.init()
+        config.userContentController.add(self, name: "arch")  // ponytail: retains self for the app's life, which is the point
+        view.navigationDelegate = self
+        load()
+    }
+
+    private func load() {
+        // Packaged app first (Contents/Resources): Bundle.module only looks beside the app or in this Mac's build folder.
+        guard let dir = Bundle.main.url(forResource: "monaco", withExtension: nil)
+            ?? Bundle.module.url(forResource: "monaco", withExtension: nil) else { return }
+        view.loadFileURL(dir.appendingPathComponent("index.html"), allowingReadAccessTo: dir)
+    }
+
+    /// False when the file has unsaved edits, which it then keeps.
+    func load(_ path: String, _ text: String) async -> Bool {
+        await call("return arch.load(path, text)", ["path": path, "text": text]) as? Bool ?? true
+    }
+    func show(_ path: String) async { await call("arch.show(path)", ["path": path]) }
+    func close(_ path: String) async { await call("arch.close(path)", ["path": path]) }
+    func text(_ path: String) async -> (text: String, version: Int)? {
+        guard let r = await call("return arch.text(path)", ["path": path]) as? [String: Any],
+              let text = r["text"] as? String, let version = r["version"] as? Int else { return nil }
+        return (text, version)
+    }
+    func saved(_ path: String, _ version: Int) async { await call("arch.saved(path, version)", ["path": path, "version": version]) }
+    func revert(_ path: String, _ text: String) async { await call("arch.revert(path, text)", ["path": path, "text": text]) }
+    func edit(_ path: String, _ text: String) async { await call("arch.edit(path, text)", ["path": path, "text": text]) }
+    func focus() {
+        view.window?.makeFirstResponder(view)
+        Task { await call("arch.focus()", [:]) }
+    }
+
+    // Fixed scripts, values as arguments: nothing is ever spliced into JavaScript.
+    @discardableResult
+    private func call(_ body: String, _ args: [String: Any]) async -> Any? {
+        if !ready { await withCheckedContinuation { waiting.append($0) } }
+        return try? await view.callAsyncJavaScript(body, arguments: args, in: nil, contentWorld: .page)
+    }
+
+    func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let m = message.body as? [String: String], let kind = m["kind"], let text = m["text"], let path = m["path"] else { return }
+        switch kind {
+        case "ready":
+            ready = true
+            waiting.forEach { $0.resume() }
+            waiting = []
+        case "cursor": cursor = text
+        case "language": language = text
+        case "dirty": onDirty(path, !text.isEmpty)
+        case "draft": onDraft(path, text)
+        default: FileHandle.standardError.write(Data("[monaco] \(text)\n".utf8))
+        }
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        ready = false
+        load()
+        onRestart()
+    }
+}
+
+struct CodeEditor: NSViewRepresentable {
+    let web: EditorWeb
+    func makeNSView(context: Context) -> WKWebView { web.view }
+    func updateNSView(_ view: WKWebView, context: Context) {}
+}

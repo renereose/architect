@@ -1,0 +1,130 @@
+import Foundation
+import Darwin
+
+struct SessionInfo: Decodable, Identifiable, Equatable {
+    let id: String, project: String, cwd: String, title: String, pid: Int
+}
+
+/// Client side of the protocol documented in Daemon.swift. All calls here block; call them off the main actor
+/// (except `Attached.send/resize`, which write a small frame).
+enum DaemonClient {
+    static func connect(path: String = Daemon.socketPath) -> Int32? {
+        let fd = socket(AF_UNIX, SOCK_STREAM, 0)
+        guard fd >= 0 else { return nil }
+        var addr = sockaddr_un()
+        addr.sun_family = sa_family_t(AF_UNIX)
+        withUnsafeMutableBytes(of: &addr.sun_path) { buf in
+            _ = path.withCString { strlcpy(buf.baseAddress!.assumingMemoryBound(to: CChar.self), $0, buf.count) }
+        }
+        let rc = withUnsafePointer(to: &addr) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.connect(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
+        }
+        guard rc == 0 else { close(fd); return nil }
+        var one: Int32 = 1
+        setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, 4)
+        var tv = timeval(tv_sec: 2, tv_usec: 0)
+        setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
+        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
+        return fd
+    }
+
+    /// Connects, or starts `Architect --daemon` detached and retries for ~3 s.
+    @discardableResult
+    static func ensureRunning() -> Bool {
+        if let fd = connect() { close(fd); return true }
+        guard let exe = Bundle.main.executablePath else { return false }
+        let support = (Daemon.socketPath as NSString).deletingLastPathComponent
+        try? FileManager.default.createDirectory(atPath: support, withIntermediateDirectories: true)
+        let log = support + "/daemon.log"
+        if !FileManager.default.fileExists(atPath: log) { FileManager.default.createFile(atPath: log, contents: nil) }
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: exe)
+        p.arguments = ["--daemon"]
+        p.standardInput = FileHandle.nullDevice
+        p.standardOutput = FileHandle.nullDevice
+        if let h = FileHandle(forWritingAtPath: log) { h.seekToEndOfFile(); p.standardError = h }
+        guard (try? p.run()) != nil else { return false }
+        for _ in 0..<30 {
+            usleep(100_000)
+            if let fd = connect() { close(fd); return true }
+        }
+        return false
+    }
+
+    /// One request line, reply read until the daemon closes.
+    private static func request(_ req: [String: Any]) -> [UInt8]? {
+        guard let fd = connect(), let body = try? JSONSerialization.data(withJSONObject: req) else { return nil }
+        defer { close(fd) }
+        guard Daemon.writeAll(fd, [UInt8](body) + [10]) else { return nil }
+        var out = [UInt8](), buf = [UInt8](repeating: 0, count: 65536)
+        while true {
+            let n = read(fd, &buf, buf.count)
+            if n > 0 { out += buf[0..<n] } else if n < 0 && errno == EINTR { continue } else { return n == 0 ? out : nil }
+        }
+    }
+
+    static func list() -> [SessionInfo]? {
+        guard let reply = request(["op": "list"]) else { return nil }
+        return try? JSONDecoder().decode([SessionInfo].self, from: Data(reply))
+    }
+
+    static func kill(_ id: String) { _ = request(["op": "kill", "id": id]) }
+
+    /// Stops the daemon and every terminal in it. Does nothing if none is running.
+    static func quit() { _ = request(["op": "quit"]) }
+}
+
+/// A live `attach` connection: a background thread reads PTY bytes, writes are framed.
+final class Attached: @unchecked Sendable {
+    private let fd: Int32
+    private let lock = NSLock()
+    private var closed = false
+
+    /// `onData` and `onClose` are called on the reader thread.
+    init?(id: String, project: String, cwd: String, cols: Int, rows: Int,
+          onData: @escaping ([UInt8]) -> Void, onClose: @escaping () -> Void) {
+        guard let fd = DaemonClient.connect() ?? (DaemonClient.ensureRunning() ? DaemonClient.connect() : nil) else { return nil }
+        let req: [String: Any] = ["op": "attach", "id": id, "project": project, "cwd": cwd, "cols": cols, "rows": rows]
+        guard let body = try? JSONSerialization.data(withJSONObject: req), Daemon.writeAll(fd, [UInt8](body) + [10]) else {
+            Darwin.close(fd); return nil
+        }
+        var none = timeval()  // the stream may be quiet for a long time: no read timeout
+        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &none, socklen_t(MemoryLayout<timeval>.size))
+        self.fd = fd
+        Thread.detachNewThread { [self] in
+            var buf = [UInt8](repeating: 0, count: 65536)
+            while true {
+                let n = read(fd, &buf, buf.count)
+                if n > 0 { onData(Array(buf[0..<n])) } else if n < 0 && errno == EINTR { continue } else { break }
+            }
+            lock.lock(); closed = true; Darwin.close(fd); lock.unlock()
+            onClose()
+        }
+    }
+
+    private func frame(_ type: UInt8, _ payload: [UInt8]) {
+        let n = UInt32(payload.count)
+        let bytes = [type, UInt8(n >> 24), UInt8(n >> 16 & 0xFF), UInt8(n >> 8 & 0xFF), UInt8(n & 0xFF)] + payload
+        lock.lock(); defer { lock.unlock() }
+        if !closed { _ = Daemon.writeAll(fd, bytes) }
+    }
+
+    func send(_ bytes: ArraySlice<UInt8>) {
+        var rest = bytes
+        while !rest.isEmpty {  // stay far below the daemon's 1 MB frame limit
+            frame(0, Array(rest.prefix(60_000)))
+            rest = rest.dropFirst(60_000)
+        }
+    }
+
+    func resize(cols: Int, rows: Int) {
+        let c = UInt16(clamping: cols), r = UInt16(clamping: rows)
+        frame(1, [UInt8(c >> 8), UInt8(c & 0xFF), UInt8(r >> 8), UInt8(r & 0xFF)])
+    }
+
+    /// Wakes the reader thread, which closes the fd.
+    func close() {
+        lock.lock(); defer { lock.unlock() }
+        if !closed { shutdown(fd, SHUT_RDWR) }
+    }
+}

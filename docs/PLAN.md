@@ -1,0 +1,96 @@
+# Architect: build plan
+
+Design reference (clickable mockup): https://claude.ai/artifact/2TNvMtgoQMd1iswzxRWmmD
+Written spec derived from it: `docs/DESIGN.md` (read this instead of the mockup). Style
+reference for window chrome, sidebar and terminal panes: `docs/style-reference.png` (kept out of
+git, it shows other projects; `DESIGN.md` describes it). How to build, test and release:
+`docs/DEVELOPMENT.md`.
+
+A native macOS app (SwiftUI, macOS 14+). Every project in the sidebar is persistent and has
+its own terminals, task board, decisions log, agent views, runtime status, architecture
+diagram and browser.
+
+## Decisions so far
+
+- Native SwiftUI, built as a Swift package so it runs with `swift run` and opens in Xcode.
+- The app replaces Rex: it embeds its own terminals rather than driving Rex Server.
+- Browser pane uses WebKit (WKWebView). True Chromium comes from driving the installed
+  Chrome over the DevTools protocol, not from embedding it.
+- Agents report to the app through an MCP server they call themselves; hooks are the passive
+  second channel. Both are installed per project folder, never globally.
+- Data lives in `~/Library/Application Support/Architect/` for now.
+
+## Milestones
+
+1. **Shell (done).** Sidebar of projects, add a folder,
+   tabs, working Tasks board and Decisions log, JSON persistence.
+   Clicking a task card opens a sheet to edit its title and description; cards preview the description.
+2. **Terminals (done; typing, split and close not yet checked by hand).** Embed a terminal per session (SwiftTerm via Swift Package Manager is the
+   simple start; libghostty is the alternative). Show a project's active terminals under
+   it in the sidebar. Then move session ownership into a small background daemon so
+   sessions survive quitting the app. "Quit and Stop All Terminals" in the app menu ends them and the daemon too.
+3. **Agent capture (done).** Two channels, both set up for a project when it is added (and for a
+   worktree when it becomes active):
+   - An MCP server (`Architect --mcp`, registered in Claude Code's local scope for the folder and
+     pre-allowed in `.claude/settings.local.json`) with `add_task`, `list_tasks`, `update_task` and
+     `propose_decision`. Its instructions tell the agent to file plan steps and decisions unasked.
+     This is the channel that works in practice.
+   - Claude Code hooks in `.claude/settings.local.json` (PostToolUse on TodoWrite/TaskCreate/
+     TaskUpdate/ExitPlanMode, SubagentStop, SessionStart) posting JSON to the app's socket. Claude
+     Code 2.1.347 ships with its todo tools off, so the task hooks rarely fire; they stay for plans
+     and for the agent-run data milestone 7 needs.
+   "Send to dev" starts a `claude` session in a new terminal with the task as its prompt.
+4. **Git branch and worktree switcher (done; menu actions not yet clicked through by hand).** The header shows the project's current branch; a
+   menu on it switches branch (`git switch`), lists worktrees (`git worktree list`), creates
+   one, and makes a worktree the project's active folder, so new terminals, "Send to dev" and
+   the code viewer open there. Shells out to `git`; refuses to switch over uncommitted changes
+   rather than stashing for you.
+5. **Code editor (done; not yet checked by hand).** A "Code"
+   tab in the VS Code layout: file tree of the active worktree on the left, tabs of open files with
+   syntax highlighting on the right, quick-open by name (⌘P), changed files marked from
+   `git status`, and the open file re-read when it changes on disk. Files can be edited (decided
+   2026-12-15; it was read-only before) and are saved with ⌘S, never by themselves. Agents write to the same files, so
+   a file with unsaved edits is never reloaded and a save never goes over a version it was not based on: a bar over
+   the editor asks which one to keep. Closing a file or quitting with unsaved edits asks too. The editor is
+   Monaco 0.52.2 in a WKWebView, bundled in `Sources/Architect/Resources/monaco` (12 MB), with
+   its language services off (highlighting only).
+6. **Disk usage (done; menus, confirmations and the delete actions not yet tried by hand).** What each project costs in disk space, and where: its folder broken down by
+   the usual culprits (`node_modules`, `.build`, `target`, `dist`, caches, logs), its git
+   worktrees, and its Docker images, volumes, containers and build cache (matched to the project
+   through compose labels, from `docker system df -v`), plus agent transcripts and temp files.
+   A per-project total in the sidebar, a sorted breakdown in a tab, a machine-wide "unclaimed"
+   bucket for Docker data no project owns, and reveal-in-Finder / delete actions that always ask first.
+   Folders go to the Trash, and only when git ignores them; Docker deletes never force.
+   The Disk tab shows only the project's own storage; all Docker data on the machine (unclaimed first, then
+   per project) opens from the sidebar footer.
+7. **Agent runs (done; node selection and the session menu not yet clicked by hand).** Read from
+   Claude Code's session transcripts (polled, no hooks needed): main session, subagents, model per
+   agent, tokens, and the briefs and results passed between them.
+8. **Skills & agents (done; node selection not yet clicked by hand).** Parse `.claude/commands`, `.claude/agents`, `.claude/skills` and
+   draw which command calls which agents and which skills they use.
+9. **Runtime (done; the buttons, dialogs and log sheet not yet clicked by hand, Docker cards only tested on fixtures).** Poll `docker ps` / `docker compose ps` and the processes in the app's own
+   terminals; map listening ports to projects.
+10. **Architecture (done; the Generate button and a real agent-written map not yet tried).** Generate a service graph from compose files, package scripts and
+   imports (an agent writes `.architect/architecture.json`; the app renders it and
+   overlays runtime status).
+11. **Browser (done; typing an address and the send-as-task button not yet tried by hand).** WKWebView tabs per project with its own data store; console capture; "send
+   error to an agent as a task".
+12. **Overview (done; rows not yet clicked by hand).** First tab, a plain status page (the raccoon version was dropped):
+   what needs the owner (proposed decisions, tasks to review, tasks from agents), the Claude sessions of the last
+   10 minutes with their last tool call, task progress, uncommitted files, what is running, and the latest commits.
+   Nothing is stored for it: it reads what the other tabs read, and each row opens the tab it came from.
+13. **Look and comfort pass (done).** Rex-style shell: the sidebar hides (⌘B), resizes by its edge and folds per
+   project; one header row with the tabs, icons only when the window is narrow. Shared controls are in
+   `Controls.swift`, colors in `Theme.swift`. ⌘1 to ⌘9 pick a tab, ⌘T and ⌘D open terminals, ⌘W closes the open
+   file or the focused pane (the terminal keeps running) before the window.
+   - Terminals: images and files dropped on a pane are pasted as paths (`DropFiles.swift`), which Claude Code turns
+     into attachments. Image data without a file, temporary files and HEIC/TIFF are saved as a copy first.
+   - Code: file icons, tab and tree menus, status bar, text zoom (⌘+ ⌘- ⌘0), line wrap (⌥Z).
+   - Browser: forward, stop, progress, running servers in the address bar, ⌘L ⌘R ⌘[ ⌘], a console that filters and
+     hides (⌥⌘J), and page dialogs and file pickers. Tabs per project (⌘T, ⌘W) that share its cookies; new-window links
+     open one, and closing one frees its web view.
+
+## Later
+
+Git worktree per task, review/diff tab, cross-project "needs you" inbox, cost per task,
+saved workflows, ports/env panel, session search, CLAUDE.md editor.

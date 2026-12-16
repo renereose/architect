@@ -1,0 +1,80 @@
+import Foundation
+
+/// Receives Claude Code hook payloads and MCP tool calls (see McpServer) on a Unix socket: one connection per
+/// event, JSON in. Hooks get nothing written back (a SessionStart hook's stdout goes into the agent's context). Closes as soon as it holds a complete object,
+/// so `nc` returns at once instead of waiting for the peer.
+final class HookServer: @unchecked Sendable {
+    static let socketPath = supportDir.appendingPathComponent("hooks.sock").path
+    static let maxBytes = 4_000_000
+
+    private let path: String
+    private let onEvent: @Sendable ([String: Any]) -> Data?
+    private let lock = NSLock()
+    private var stopped = false
+
+    /// `onEvent` runs on a background queue. What it returns is written back before closing: nil for hooks,
+    /// an answer for MCP tool calls.
+    init(path: String = HookServer.socketPath, onEvent: @escaping @Sendable ([String: Any]) -> Data?) {
+        self.path = path
+        self.onEvent = onEvent
+    }
+
+    @discardableResult
+    func start() -> Bool {
+        var addr = sockaddr_un()
+        addr.sun_family = sa_family_t(AF_UNIX)
+        guard path.utf8.count < MemoryLayout.size(ofValue: addr.sun_path) else { return false }
+        withUnsafeMutableBytes(of: &addr.sun_path) { dst in
+            for (i, b) in path.utf8.enumerated() { dst[i] = b }
+        }
+        unlink(path)  // a stale file from a crashed run; ponytail: also replaces a live peer's socket, instances are told apart by ARCHITECT_HOME
+        let fd = socket(AF_UNIX, SOCK_STREAM, 0)
+        let bound = withUnsafePointer(to: &addr) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
+        }
+        guard fd >= 0, bound == 0, chmod(path, 0o600) == 0, listen(fd, 32) == 0 else {
+            if fd >= 0 { close(fd) }
+            fputs("architect: hook server could not listen on \(path)\n", stderr)
+            return false
+        }
+        Thread.detachNewThread { [self] in acceptLoop(fd) }
+        return true
+    }
+
+    func stop() {
+        lock.lock(); stopped = true; lock.unlock()
+    }
+
+    private var isStopped: Bool { lock.lock(); defer { lock.unlock() }; return stopped }
+
+    private func acceptLoop(_ fd: Int32) {
+        while !isStopped {
+            var p = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+            guard poll(&p, 1, 200) > 0 else { continue }  // wakes 5x a second to notice stop()
+            let conn = accept(fd, nil, nil)
+            if conn >= 0 { DispatchQueue.global().async { [self] in handle(conn) } }
+        }
+        close(fd)
+        unlink(path)
+    }
+
+    private func handle(_ fd: Int32) {
+        defer { close(fd) }
+        var tv = timeval(tv_sec: 2, tv_usec: 0)  // a peer that stalls is dropped, never waited on
+        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
+        var data = Data(), buf = [UInt8](repeating: 0, count: 65536)
+        while data.count <= Self.maxBytes {
+            let n = read(fd, &buf, buf.count)
+            if n < 0 && errno == EINTR { continue }
+            if n > 0 { data.append(contentsOf: buf[0..<n]) }
+            // ponytail: only tries to parse when the last byte is "}", so a half-sent object is not re-parsed per chunk
+            if n <= 0 || data.last(where: { $0 != 10 && $0 != 13 && $0 != 32 }) == UInt8(ascii: "}") {
+                if let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                    if let answer = onEvent(obj) { _ = Daemon.writeAll(fd, [UInt8](answer)) }
+                    return
+                }
+                if n <= 0 { return }
+            }
+        }
+    }
+}
