@@ -1,0 +1,18 @@
+# Note: `swift run Architect --check` has not yet run on a hosted runner.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: swift build
+      - name: Self-test
+        run: swift run Architect --check
