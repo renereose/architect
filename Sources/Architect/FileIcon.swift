@@ -7,18 +7,18 @@ struct FileIcon: View {
     var open = false
 
     var body: some View {
-        let (symbol, color) = folder ? (open ? "folder" : "folder.fill", Color(hex: 0x7D8CA3)) : Self.look(name)
+        let (symbol, color) = folder ? (open ? "folder" : "folder.fill", Theme.secondary) : Self.look(name)
         Image(systemName: symbol).font(.system(size: 11)).foregroundStyle(color).frame(width: 16)
     }
 
     private static func look(_ name: String) -> (String, Color) {
-        let gray = Theme.secondary, yellow = Color(hex: 0xE5C76B), teal = Color(hex: 0x56B6C2), purple = Color(hex: 0xC792EA)
+        let gray = Theme.secondary, yellow = Theme.yellow, teal = Theme.teal, purple = Theme.purple
         return switch (name as NSString).pathExtension.lowercased() {
-        case "swift": ("swift", Color(hex: 0xF27A4B))
+        case "swift": ("swift", Theme.orange)
         case "ts", "tsx", "mts", "cts": ("chevron.left.forwardslash.chevron.right", Theme.blue)
         case "js", "jsx", "mjs", "cjs": ("chevron.left.forwardslash.chevron.right", yellow)
         case "py", "rb", "go", "rs", "java", "kt", "c", "h", "cpp", "cs", "php": ("chevron.left.forwardslash.chevron.right", teal)
-        case "html", "xml", "vue", "svelte": ("chevron.left.forwardslash.chevron.right", Color(hex: 0xF27A4B))
+        case "html", "xml", "vue", "svelte": ("chevron.left.forwardslash.chevron.right", Theme.orange)
         case "css", "scss", "less": ("number", Theme.blue)
         case "json", "jsonc": ("curlybraces", yellow)
         case "yml", "yaml", "toml", "ini", "env", "plist", "conf": ("gearshape", purple)

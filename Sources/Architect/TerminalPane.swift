@@ -8,12 +8,14 @@ struct TerminalHost: NSViewRepresentable {
     let project: UUID
     let cwd: String
     let focused: Bool
+    let palette: Palette
 
     func makeNSView(context: Context) -> NSView {
         terminals.view(for: id, project: project, cwd: cwd)
     }
 
     func updateNSView(_ view: NSView, context: Context) {
+        terminals.paint(id, palette)
         guard focused else { return }
         DispatchQueue.main.async {
             if let w = view.window, w.firstResponder !== view { w.makeFirstResponder(view) }
@@ -52,7 +54,7 @@ struct TerminalPane: View {
                 .opacity(focused || hover ? 1 : 0)
             }
             .padding(.leading, 12).padding(.trailing, 6).frame(height: 34)
-            TerminalHost(terminals: terminals, id: id, project: project.id, cwd: cwd, focused: focused)
+            TerminalHost(terminals: terminals, id: id, project: project.id, cwd: cwd, focused: focused, palette: Theme.palette)
                 .id(terminals.epoch[id] ?? 0)
                 .padding(.leading, 10).padding(.bottom, 6)
         }

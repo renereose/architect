@@ -5,7 +5,7 @@ struct RunGraphView: View {
     let run: Run
     @Binding var selected: String?
     private let w: CGFloat = 184, h: CGFloat = 80, gap: CGFloat = 24, vgap: CGFloat = 44
-    private let wire = Color(hex: 0x7D8696)
+    private var wire: Color { Theme.secondary }
 
     var body: some View {
         GeometryReader { geo in

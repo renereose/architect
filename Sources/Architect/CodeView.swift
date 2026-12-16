@@ -18,7 +18,7 @@ struct CodeView: View {
                 CodeTabsView(root: root, tree: $tree)
                 if let a = state.active, let disk = code.conflicts[a] { CodeConflictBar(path: a, disk: disk) }
                 ZStack {
-                    CodeEditor(web: code.editor)
+                    CodeEditor(web: code.editor, palette: Theme.palette)
                     if let a = state.active, case .text? = code.files[a] {} else { notice(state.active) }
                 }
                 if let a = state.active {

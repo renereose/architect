@@ -68,7 +68,7 @@ struct OverviewView: View {
             }
             more(decisions.count, 5, .decisions)
             ForEach(review.prefix(5)) { t in
-                OverviewRow(icon: "eye.fill", tint: Color(hex: 0xC792EA), title: t.title, note: "Review") { tab = .tasks }
+                OverviewRow(icon: "eye.fill", tint: Theme.purple, title: t.title, note: "Review") { tab = .tasks }
             }
             more(review.count, 5, .tasks)
             ForEach(inbox.prefix(5)) { t in

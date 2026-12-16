@@ -40,7 +40,7 @@ struct ArchGraphView: View {
             c1 = CGPoint(x: x, y: s.y); c2 = CGPoint(x: x, y: t.y)
         }
         p.move(to: s); p.addCurve(to: t, control1: c1, control2: c2)
-        let col = Color(hex: 0x7D8696)
+        let col = Theme.secondary
         ctx.stroke(p, with: .color(col), lineWidth: 2)
         let ang = atan2(t.y - c2.y, t.x - c2.x), L: CGFloat = 9
         var ar = Path()
@@ -75,7 +75,7 @@ private struct NodeBox: View {
     }
 
     private var border: Color {
-        switch card?.origin { case .docker: Color(hex: 0x2F5A94); case .terminal, .local: Color(hex: 0x7A5A22); default: Color(hex: 0x4A505C) }
+        switch card?.origin { case .docker: Theme.blue.opacity(0.5); case .terminal, .local: Theme.accent.opacity(0.5); default: Theme.focus }
     }
 
     private var subtitle: String {

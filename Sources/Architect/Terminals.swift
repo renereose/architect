@@ -13,9 +13,21 @@ final class LiveTerminal: TerminalViewDelegate {
     var connect: ((Int, Int) -> Attached?)?
     var onTitle: ((String) -> Void)?
     private var pending: DispatchWorkItem?
+    private var painted: Palette?
     private var size = (cols: 80, rows: 25)  // SwiftTerm's size before the first layout
 
     init(view: TerminalView) { self.view = view }
+
+    /// Text already on screen changes too, except where a program picked an exact color itself.
+    func paint(_ p: Palette) {
+        guard painted != p else { return }
+        painted = p
+        view.nativeBackgroundColor = NSColor(Color(hex: p[.bg]))
+        view.nativeForegroundColor = NSColor(Color(hex: p[.text]))
+        view.caretColor = NSColor(Color(hex: p[.text]))
+        view.selectedTextBackgroundColor = NSColor(Color(hex: p[.selection]))
+        view.installColors(p.ansi.map { SwiftTerm.Color(red8: UInt16($0 >> 16 & 0xFF), green8: UInt16($0 >> 8 & 0xFF), blue8: UInt16($0 & 0xFF)) })
+    }
 
     func attach() {
         pending?.cancel()
@@ -180,11 +192,8 @@ final class Terminals: ObservableObject {
     func view(for id: String, project: UUID, cwd: String, attachNow: Bool = false) -> TerminalView {
         if let l = live[id] { return l.view }
         let view = TerminalView(frame: .zero, font: NSFont.monospacedSystemFont(ofSize: 12, weight: .regular))
-        view.nativeBackgroundColor = NSColor(Theme.bg)
-        view.nativeForegroundColor = NSColor(Theme.terminalText)
-        view.caretColor = NSColor(Theme.terminalText)
-        view.selectedTextBackgroundColor = NSColor(Color(hex: 0x264F78))
         let l = LiveTerminal(view: view)
+        l.paint(Theme.palette)
         view.terminalDelegate = l
         live[id] = l
         l.onTitle = { [weak self] title in
@@ -205,6 +214,8 @@ final class Terminals: ObservableObject {
         if attachNow { l.attach() } else { l.attachSoon(after: 0.3) }
         return view
     }
+
+    func paint(_ id: String, _ palette: Palette) { live[id]?.paint(palette) }
 
     private func connectionClosed(_ id: String, _ l: LiveTerminal) {
         guard live[id] === l else { return }  // we closed it ourselves

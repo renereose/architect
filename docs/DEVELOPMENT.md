@@ -25,9 +25,25 @@ Agents reach the app two ways, both through `hooks.sock`: Claude Code hooks and 
 
 The code editor is Monaco 0.52.2 in a web view, bundled in `Sources/Architect/Resources/monaco`. Terminals are drawn by SwiftTerm.
 
+## Themes
+
+A theme is a `Palette` (`Palette.swift`): 26 named colors and a dark or light flag. Built-in and custom themes are the same type, and the one in use colors the app, the terminals and Monaco.
+
+- In views, use `Theme.…`, never a fixed color. `Preferences` is observable, so views redraw by themselves when the theme changes. `PromptTile` is the one exception: its colors are the same everywhere.
+- Terminals and the editor are long-lived views, so they get the palette through `updateNSView`. The editor page receives it as `window.theme` when it loads and through `arch.theme` after that.
+- The terminal's 16 ANSI colors are derived from the palette (`ansi`).
+- A new color needs a `Slot`, a value in every built-in theme, and a row in `ThemeSettingsView.groups`. `--check` fails if one is missing, or if a built-in theme's text is too faint to read.
+- Custom themes are in `settings.json`, with colors as `"#RRGGBB"`. One that leaves colors out gets them from Architect Dark or Light. A file that can't be read is kept as `settings.json.broken`.
+
+## First run
+
+The welcome wizard (`WelcomeView.swift`) opens when there is no `projects.json`, and from Help > Welcome to Architect. Each step applies its choice at once, so it can be closed anywhere. To see it as a new user does, start with an empty `ARCHITECT_HOME`.
+
+Connecting projects to Claude Code can be switched off there and in Settings. `Store.connectClaude` then takes the hooks and the MCP server out of every project.
+
 ## Where data lives
 
-`~/Library/Application Support/Architect/`: projects, tasks and decisions in `projects.json`, the two sockets, and `daemon.log`. Interface state such as the open tab is in user defaults, which the packaged app and `swift run` keep separately.
+`~/Library/Application Support/Architect/`: projects, tasks and decisions in `projects.json`, everything chosen in Settings in `settings.json`, the two sockets, and `daemon.log`. Interface state such as the open tab is in user defaults, which the packaged app and `swift run` keep separately.
 
 ## Testing without touching real data
 

@@ -3,11 +3,12 @@
 <head>
 <meta charset="utf-8">
 <style>
-  html, body, #editor { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #0D1117; }
+  html, body, #editor { margin: 0; width: 100%; height: 100%; overflow: hidden; background: var(--bg); }
 </style>
 </head>
 <body>
 <div id="editor"></div>
+<script>document.documentElement.style.setProperty('--bg', window.theme.colors.bg);</script>
 <script src="vs/loader.js"></script>
 <script>
   // Console errors go to the app, which prints them on stderr.
@@ -21,44 +22,45 @@
   // MonacoEnvironment.getWorker to bring them back.
   require.config({ paths: { vs: 'vs' } });
   require(['vs/editor/editor.main'], () => {
-    monaco.editor.defineTheme('architect', {
-      base: 'vs-dark', inherit: true,
-      rules: [
-        { token: 'comment', foreground: '7D8590', fontStyle: 'italic' },
-        { token: 'keyword', foreground: 'FF7B72' },
-        { token: 'string', foreground: 'A5D6FF' },
-        { token: 'number', foreground: '79C0FF' },
-        { token: 'regexp', foreground: '7EE787' },
-        { token: 'type', foreground: 'FFA657' },
-        { token: 'tag', foreground: '7EE787' },
-        { token: 'attribute.name', foreground: '79C0FF' },
-        { token: 'attribute.value', foreground: 'A5D6FF' },
-        { token: 'string.key.json', foreground: '7EE787' },
-        { token: 'string.value.json', foreground: 'A5D6FF' },
-      ],
-      colors: {
-        'editor.background': '#0D1117',
-        'editor.foreground': '#C9CED8',
-        'editor.lineHighlightBackground': '#161B22',
-        'editor.lineHighlightBorder': '#161B22',
-        'editor.selectionBackground': '#264F78',
-        'editorLineNumber.foreground': '#6E7681',
-        'editorLineNumber.activeForeground': '#C9CED8',
-        'editorGutter.background': '#0D1117',
-        'editorWidget.background': '#161B22',
-        'editorWidget.border': '#21262D',
-        'minimap.background': '#0D1117',
-        'scrollbar.shadow': '#0D1117',
-        'scrollbarSlider.background': '#8B949E33',
-        'scrollbarSlider.hoverBackground': '#8B949E55',
-        'editorStickyScroll.background': '#0D1117',
-        'editorStickyScrollHover.background': '#161B22',
-        'editorIndentGuide.background1': '#21262D',
-        'editorIndentGuide.activeBackground1': '#4A5360',
-        'editorWhitespace.foreground': '#21262D',
-        'focusBorder': '#21262D',
-      },
-    });
+    // t: {dark, colors}, the app's theme (Palette.swift): colors by slot name, as "#RRGGBB".
+    const applyTheme = t => {
+      const c = t.colors, token = (token, slot, more) => ({ token, foreground: c[slot].slice(1), ...more });
+      document.documentElement.style.setProperty('--bg', c.bg);
+      monaco.editor.defineTheme('architect', {
+        base: t.dark ? 'vs-dark' : 'vs', inherit: true,
+        rules: [
+          token('comment', 'comment', { fontStyle: 'italic' }), token('keyword', 'keyword'), token('string', 'string'),
+          token('number', 'number'), token('regexp', 'tag'), token('type', 'type'), token('tag', 'tag'),
+          token('attribute.name', 'attribute'), token('attribute.value', 'string'),
+          token('string.key.json', 'tag'), token('string.value.json', 'string'),
+        ],
+        colors: {
+          'editor.background': c.bg,
+          'editor.foreground': c.text,
+          'editor.lineHighlightBackground': c.card,
+          'editor.lineHighlightBorder': c.card,
+          'editor.selectionBackground': c.selection,
+          'editorCursor.foreground': c.text,
+          'editorLineNumber.foreground': c.comment,
+          'editorLineNumber.activeForeground': c.text,
+          'editorGutter.background': c.bg,
+          'editorWidget.background': c.card,
+          'editorWidget.border': c.line,
+          'minimap.background': c.bg,
+          'scrollbar.shadow': c.bg,
+          'scrollbarSlider.background': c.secondary + '33',
+          'scrollbarSlider.hoverBackground': c.secondary + '55',
+          'editorStickyScroll.background': c.bg,
+          'editorStickyScrollHover.background': c.card,
+          'editorIndentGuide.background1': c.line,
+          'editorIndentGuide.activeBackground1': c.focus,
+          'editorWhitespace.foreground': c.line,
+          'focusBorder': c.line,
+        },
+      });
+      monaco.editor.setTheme('architect');
+    };
+    applyTheme(window.theme);
     const ts = monaco.languages.typescript;
     for (const d of [ts.typescriptDefaults, ts.javascriptDefaults]) {
       d.setDiagnosticsOptions({ noSemanticValidation: true, noSyntaxValidation: true, noSuggestionDiagnostics: true });
@@ -156,6 +158,7 @@
       // Puts unsaved text back after the web process was restarted.
       edit(path, text) { if (models[path]) setText(path, text); },
       focus() { editor.focus(); },
+      theme: applyTheme,
     };
     post('ready', '');
   });

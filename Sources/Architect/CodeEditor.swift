@@ -13,6 +13,7 @@ final class EditorWeb: NSObject, ObservableObject, WKScriptMessageHandler, WKNav
     /// The web process died and is loading again, with every file gone from it.
     var onRestart: () -> Void = {}
     private var ready = false
+    private var palette: Palette?
     private var waiting: [CheckedContinuation<Void, Never>] = []
 
     override init() {
@@ -21,6 +22,7 @@ final class EditorWeb: NSObject, ObservableObject, WKScriptMessageHandler, WKNav
         super.init()
         config.userContentController.add(self, name: "arch")  // ponytail: retains self for the app's life, which is the point
         view.navigationDelegate = self
+        use(Theme.palette)
         load()
     }
 
@@ -29,6 +31,18 @@ final class EditorWeb: NSObject, ObservableObject, WKScriptMessageHandler, WKNav
         guard let dir = Bundle.main.url(forResource: "monaco", withExtension: nil)
             ?? Bundle.module.url(forResource: "monaco", withExtension: nil) else { return }
         view.loadFileURL(dir.appendingPathComponent("index.html"), allowingReadAccessTo: dir)
+    }
+
+    func use(_ p: Palette) {
+        guard p != palette, let json = try? JSONSerialization.data(withJSONObject: ["dark": p.dark, "colors": p.css]) else { return }
+        palette = p
+        view.underPageBackgroundColor = NSColor(Color(hex: p[.bg]))
+        // The page starts with this theme, also when it is loaded again after a crash. Only slot names and hex
+        // values go into the script, never the theme's name.
+        let scripts = view.configuration.userContentController
+        scripts.removeAllUserScripts()
+        scripts.addUserScript(WKUserScript(source: "window.theme = " + String(decoding: json, as: UTF8.self), injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        if ready { Task { await call("arch.theme(t)", ["t": ["dark": p.dark, "colors": p.css] as [String: Any]]) } }
     }
 
     /// False when the file has unsaved edits, which it then keeps.
@@ -62,6 +76,7 @@ final class EditorWeb: NSObject, ObservableObject, WKScriptMessageHandler, WKNav
         switch kind {
         case "ready":
             ready = true
+            if let p = palette { palette = nil; use(p) }  // it may have changed while the page was loading
             waiting.forEach { $0.resume() }
             waiting = []
         case "cursor": cursor = text
@@ -81,6 +96,7 @@ final class EditorWeb: NSObject, ObservableObject, WKScriptMessageHandler, WKNav
 
 struct CodeEditor: NSViewRepresentable {
     let web: EditorWeb
+    let palette: Palette
     func makeNSView(context: Context) -> WKWebView { web.view }
-    func updateNSView(_ view: WKWebView, context: Context) {}
+    func updateNSView(_ view: WKWebView, context: Context) { web.use(palette) }
 }

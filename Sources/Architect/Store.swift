@@ -8,11 +8,14 @@ final class Store: ObservableObject {
         didSet { save() }
     }
 
+    /// Nothing was ever saved here: this is the first run.
+    let isNew: Bool
     private let fileURL: URL
     private var hookServer: HookServer?
 
     init() {
         fileURL = supportDir.appendingPathComponent("projects.json")
+        isNew = !FileManager.default.fileExists(atPath: fileURL.path)
         load()
     }
 
@@ -23,19 +26,30 @@ final class Store: ObservableObject {
         }
         let project = Project(name: url.lastPathComponent, path: url.path)
         projects.append(project)
-        if hookServer != nil { HookInstaller.install(project: project.path) }
+        installHooks(in: project.path)
         return project.id
     }
 
     func removeProject(_ id: Project.ID) {
-        if hookServer != nil, let p = projects.first(where: { $0.id == id }) {
-            HookInstaller.uninstall(project: p.path)
-            // also every worktree: any of them may have been the active folder at some point
-            Git.state(in: p.path)?.worktrees.forEach { HookInstaller.uninstall(project: $0.path) }
-        }
+        if hookServer != nil, let p = projects.first(where: { $0.id == id }) { uninstallHooks(p) }
         projects.removeAll { $0.id == id }
     }
 
+    /// Sets up every project for Claude Code, or takes that out of every project again.
+    func connectClaude(_ on: Bool) {
+        Preferences.shared.connectClaude = on
+        if on { installAll() } else if hookServer != nil { projects.forEach(uninstallHooks) }
+    }
+
+    private func installAll() {
+        projects.forEach { installHooks(in: $0.path); $0.worktree.map(installHooks) }
+    }
+
+    private func uninstallHooks(_ p: Project) {
+        HookInstaller.uninstall(project: p.path)
+        // also every worktree: any of them may have been the active folder at some point
+        Git.state(in: p.path)?.worktrees.forEach { HookInstaller.uninstall(project: $0.path) }
+    }
 
     /// Starts listening for agent hooks and installs them in every project. Called once at launch.
     func startCapture() {
@@ -49,12 +63,12 @@ final class Store: ObservableObject {
         }
         guard server.start() else { return }
         hookServer = server
-        projects.forEach { HookInstaller.install(project: $0.path); $0.worktree.map { HookInstaller.install(project: $0) } }
+        installAll()
     }
 
-    /// Installs the hooks in a folder that became a project's active worktree.
+    /// Installs the hooks in a project's folder, or one that became its active worktree, unless that is switched off.
     func installHooks(in path: String) {
-        if hookServer != nil { HookInstaller.install(project: path) }
+        if hookServer != nil, Preferences.shared.connectClaude { HookInstaller.install(project: path) }
     }
 
     private func load() {
@@ -66,7 +80,7 @@ final class Store: ObservableObject {
         }
     }
 
-    private func save() {
+    func save() {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]

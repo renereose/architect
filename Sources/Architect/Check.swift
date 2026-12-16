@@ -36,6 +36,7 @@ enum Check {
         report("architecture: decode, load, layers with a cycle, status by port, match, command", architecture(homePath))
         report("browser: address normalising, port, task title, tabs open, close and free their web view", browser())
         report("drop: escaping, own path kept, copies of temporary, odd-named and HEIC images", drop(homePath))
+        report("settings: themes complete and readable, custom ones and choices survive a restart, a broken file is kept aside", themes(homePath))
         report("quit: daemon exits, its terminals end, socket removed", daemon.map(quit) ?? "daemon did not start")
         daemon?.terminate()
         daemon?.waitUntilExit()
@@ -487,6 +488,48 @@ enum Check {
         HookInstaller.install(settingsAt: fresh, command: cmd)
         HookInstaller.uninstall(settingsAt: fresh)
         return FileManager.default.fileExists(atPath: fresh.path) ? "empty file left behind" : nil
+    }
+
+    private static func themes(_ home: String) -> String? {
+        func contrast(_ a: UInt32, _ b: UInt32) -> Double {
+            let l = [Palette.luminance(a), Palette.luminance(b)].sorted()
+            return (l[1] + 0.05) / (l[0] + 0.05)
+        }
+        let shown = ThemeSettingsView.groups.flatMap { $0.slots.map(\.slot) }
+        guard shown.count == Palette.Slot.allCases.count, Set(shown) == Set(Palette.Slot.allCases) else { return "a color is missing from Settings, or there twice" }
+        guard Set(Palette.builtIn.map(\.id)).count == Palette.builtIn.count else { return "two built-in themes share an id" }
+        for p in Palette.builtIn {
+            if let gap = Palette.Slot.allCases.first(where: { p.colors[$0] == nil }) { return "\(p.name) has no \(gap)" }
+            guard p.ansi.count == 16, (Palette.luminance(p[.bg]) < 0.2) == p.dark else { return "\(p.name): terminal colors or dark flag wrong" }
+            for back in [Palette.Slot.window, .bg, .card] {
+                for (text, least) in [(Palette.Slot.primary, 7.0), (.text, 4.5), (.secondary, 4.5)] where contrast(p[text], p[back]) < least {
+                    return "\(p.name): \(text) on \(back) is \(contrast(p[text], p[back]))"
+                }
+            }
+            for tint in [Palette.Slot.accent, .green, .blue, .error, .purple, .yellow, .teal, .orange, .keyword, .string, .number, .type, .tag, .attribute]
+            where contrast(p[tint], p[.bg]) < 3 || contrast(p[tint], p[.card]) < 3 { return "\(p.name): \(tint) is too faint" }
+            if contrast(p[.comment], p[.bg]) < 2.5 { return "\(p.name): comments are too faint: \(contrast(p[.comment], p[.bg]))" }
+        }
+        let file = URL(fileURLWithPath: home + "/check-settings.json")
+        let a = Preferences(file: file)
+        a.edit { $0[.bg] = 0 }
+        guard a.current == .architectDark else { return "a built-in theme was changed" }
+        a.select(.monokaiPro); a.duplicate()
+        a.edit { $0.name = "Mine"; $0[.accent] = 0x123456 }
+        let b = Preferences(file: file)
+        guard b.current == a.current, b.current.name == "Mine", b.current[.accent] == 0x123456, b.current[.bg] == Palette.monokaiPro[.bg], b.custom.count == 1 else { return "a custom theme did not survive" }
+        guard b.connectClaude else { return "connecting Claude Code is not the default" }
+        b.connectClaude = false
+        guard !Preferences(file: file).connectClaude, Preferences(file: file).current == a.current else { return "the Claude Code choice did not survive" }
+        b.deleteCurrent()
+        guard b.current == .architectDark, Preferences(file: file).custom.isEmpty else { return "delete failed" }
+        // a hand-written theme may leave colors out or get one wrong
+        try? ##"{"theme":"x","customThemes":[{"id":"x","name":"Short","dark":false,"colors":{"bg":"#FFEEDD","card":"red","nope":"#000000"}}]}"##.write(to: file, atomically: true, encoding: .utf8)
+        let c = Preferences(file: file).current
+        guard c.name == "Short", c[.bg] == 0xFFEEDD, c[.card] == Palette.architectLight[.card] else { return "missing colors are not filled in" }
+        try? "{oops".write(to: file, atomically: true, encoding: .utf8)
+        guard Preferences(file: file).current == .architectDark, (try? String(contentsOf: file.appendingPathExtension("broken"), encoding: .utf8)) == "{oops" else { return "a broken file was not kept" }
+        return nil
     }
 
     private static func hookCommand(_ home: String) -> String? {

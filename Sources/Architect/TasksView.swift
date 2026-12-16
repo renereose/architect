@@ -70,7 +70,7 @@ struct TasksView: View {
         case .inbox: Theme.blue
         case .ready: Theme.secondary
         case .dev: Theme.accent
-        case .review: Color(hex: 0xC792EA)
+        case .review: Theme.purple
         case .done: Theme.green
         }
     }

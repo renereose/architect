@@ -35,7 +35,7 @@ struct ArchButton: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 12, weight: primary ? .semibold : .medium)).lineLimit(1)
-            .foregroundStyle(primary ? Color(hex: 0x1A1305) : configuration.role == .destructive ? Theme.error : Theme.primary)
+            .foregroundStyle(primary ? Theme.onAccent : configuration.role == .destructive ? Theme.error : Theme.primary)
             .padding(.horizontal, 12).frame(minHeight: 26)
             .background(primary ? Theme.accent : Theme.selected, in: RoundedRectangle(cornerRadius: 6))
             .brightness(configuration.isPressed ? 0.12 : 0)

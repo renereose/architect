@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension ClaudeItem {
-    var color: Color { kind == .command ? Theme.accent : kind == .agent ? Color(hex: 0x6AA9FF) : Theme.green }
+    var color: Color { kind == .command ? Theme.accent : kind == .agent ? Theme.blue : Theme.green }
     var kindLabel: String { kind.rawValue.capitalized }
 }
 
@@ -31,5 +31,5 @@ struct SkillCard: View {
         .contextMenu { Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: item.file)]) } }
     }
 
-    private func line(_ s: String) -> some View { Text(s).font(.system(size: 12)).foregroundStyle(Color(hex: 0x9CC5FF)) }
+    private func line(_ s: String) -> some View { Text(s).font(.system(size: 12)).foregroundStyle(Theme.blue) }
 }

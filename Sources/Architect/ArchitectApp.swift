@@ -36,6 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Needed so the window comes to the front when launched with `swift run`.
         NSApp.setActivationPolicy(.regular)
+        Preferences.shared.applyAppearance()
         // A test instance stays behind, so it does not catch what the owner is typing elsewhere.
         if ProcessInfo.processInfo.environment["ARCHITECT_HOME"] == nil { NSApp.activate(ignoringOtherApps: true) }
     }
@@ -82,6 +83,9 @@ struct ArchitectApp: App {
                 Button("Close", action: close).keyboardShortcut("w")
                 Button("Save") { if let file = openFile, code.dirty.contains(file) { Task { await code.save(file) } } }.keyboardShortcut("s")
             }
+            CommandGroup(replacing: .help) {
+                Button("Welcome to Architect…") { Preferences.shared.welcome = true }
+            }
             CommandGroup(after: .appTermination) {
                 Button("Quit and Stop All Terminals", action: quitAll)
             }
@@ -94,6 +98,14 @@ struct ArchitectApp: App {
                 }
                 Divider()
             }
+        }
+        Settings {
+            TabView {
+                ThemeSettingsView().tabItem { Label("Themes", systemImage: "paintpalette") }
+                ConnectClaudeView().padding(24).frame(width: 720, alignment: .leading).background(Theme.bg)
+                    .tabItem { Label("Claude Code", systemImage: "asterisk") }
+            }
+            .environmentObject(store)
         }
     }
 
@@ -122,7 +134,8 @@ struct ArchitectApp: App {
 
     /// Closes the innermost thing: the open file, the browser tab, the focused terminal pane, else the window.
     private func close() {
-        if let sheet = NSApp.keyWindow, sheet.isSheet { return sheet.performClose(nil) }
+        // A sheet, the color picker or the Settings window closes itself, never a file or pane in the window behind it.
+        if let w = NSApp.keyWindow, w.isSheet || w is NSPanel || w.identifier?.rawValue.contains("Settings") == true { return w.performClose(nil) }
         if let project {
             if let file = openFile { return code.close(file, in: project.activePath) }
             if tab == .browser, browser.closeActive(in: project.id) { return }

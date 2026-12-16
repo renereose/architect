@@ -8,8 +8,8 @@ struct RuntimeCardView: View {
     @State private var logs = false
     @State private var error: String?
 
-    private var border: Color { card.origin == .docker ? Color(hex: 0x2F5A94) : card.origin == .terminal ? Color(hex: 0x7A5A22) : Theme.line }
-    private var tint: Color { card.origin == .docker ? Color(hex: 0x6AA9FF) : card.origin == .terminal ? Theme.accent : Theme.secondary }
+    private var border: Color { card.origin == .docker ? Theme.blue.opacity(0.5) : card.origin == .terminal ? Theme.accent.opacity(0.5) : Theme.line }
+    private var tint: Color { card.origin == .docker ? Theme.blue : card.origin == .terminal ? Theme.accent : Theme.secondary }
     private var isDocker: Bool { card.container != nil }
 
     var body: some View {

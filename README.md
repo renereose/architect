@@ -10,7 +10,7 @@ Needs an Apple silicon Mac with macOS 14 or later.
 2. Move `Architect.app` to Applications **before opening it**. Architect registers its own location with Claude Code, and macOS runs a downloaded app from a temporary one until it is moved.
 3. Open it. The app is not notarized, so macOS blocks it the first time: go to System Settings → Privacy & Security and choose Open Anyway.
 
-Adding a project changes that folder's setup for Claude Code: hooks in `.claude/settings.local.json`, and an MCP server in Claude Code's local scope. Removing the project from Architect takes both out again.
+The first run asks for a theme, whether to connect your projects to Claude Code, and which folders to add. Connecting changes each project folder's setup: hooks in `.claude/settings.local.json`, and an MCP server in Claude Code's local scope. Switching it off in Settings, or removing the project, takes both out again.
 
 Before updating, choose "Quit and Stop All Terminals" in the app menu. Terminals run in a background process that survives quitting, and it would otherwise stay on the old version.
 

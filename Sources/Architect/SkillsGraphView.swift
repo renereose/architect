@@ -40,7 +40,7 @@ struct SkillsGraphView: View {
                             let e = CGPoint(x: b.minX, y: b.midY), d = (e.x - s.x) / 2
                             p.move(to: s); p.addCurve(to: e, control1: CGPoint(x: s.x + d, y: s.y), control2: CGPoint(x: e.x - d, y: e.y))
                         }
-                        ctx.stroke(p, with: .color(hot ? Theme.accent : Color(hex: 0x7D8696)), lineWidth: 1.5)
+                        ctx.stroke(p, with: .color(hot ? Theme.accent : Theme.secondary), lineWidth: 1.5)
                     } }
                 }
                 .frame(width: size.width, height: size.height)

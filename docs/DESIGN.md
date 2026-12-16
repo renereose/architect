@@ -5,7 +5,7 @@ This file is derived from the mockup linked in PLAN.md (one artboard, "App windo
 Mockup = dark, one window, all tabs are states of one interactive artboard. Sample project: `ledger-api`. Only one artboard exists; every tab is a state of it.
 
 Built since, and overriding the spec below: window chrome, sidebar, header, tabs and the Sessions, Code and Browser
-panes follow the style reference (milestone 13 in PLAN.md). Current colors and controls: `Theme.swift`, `Controls.swift`.
+panes follow the style reference (milestone 13 in PLAN.md). Current colors and controls: `Palette.swift`, `Controls.swift`.
 
 ## Tokens
 - Colors (mockup): window bg `#14161a`; sidebar bg / diagram canvas `#101216`; card/panel `#1b1e24`; nested card / inset `#14161a`; terminal & input bg `#0c0d10`; hairline border `#262a32`; selected row `#262a32`; tree guide line `#353a44`; button outline `#4a505c`; connector `#7d8696`.

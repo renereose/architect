@@ -11,6 +11,7 @@ struct ContentView: View {
         Binding(get: { UUID(uuidString: selectedProject) }, set: { selectedProject = $0?.uuidString ?? "" })
     }
     @State private var showingImporter = false
+    @Bindable private var preferences = Preferences.shared
     @AppStorage("sidebar") private var sidebar = true
     @AppStorage("sidebarWidth") private var sidebarWidth = 250.0
 
@@ -24,12 +25,16 @@ struct ContentView: View {
         }
         .ignoresSafeArea(edges: .top)  // content runs up beside the traffic lights
         .background(Theme.window.ignoresSafeArea())
-        .preferredColorScheme(.dark)
         .task {
             terminals.start(); store.startCapture()
+            if store.isNew { preferences.welcome = true }
             try? await Task.sleep(for: .seconds(2))
             disk.scan(projects: store.projects)
         }
+        .sheet(isPresented: $preferences.welcome) {
+            store.save()  // however it was closed, it does not come back by itself
+            if !store.projects.contains(where: { $0.id == selection.wrappedValue }), let first = store.projects.first { selection.wrappedValue = first.id }
+        } content: { WelcomeView() }
         .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.folder]) { result in
             if case .success(let url) = result {
                 selectedProject = store.addProject(at: url).uuidString

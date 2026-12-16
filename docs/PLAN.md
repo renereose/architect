@@ -80,7 +80,7 @@ diagram and browser.
    10 minutes with their last tool call, task progress, uncommitted files, what is running, and the latest commits.
    Nothing is stored for it: it reads what the other tabs read, and each row opens the tab it came from.
 13. **Look and comfort pass (done).** Rex-style shell: the sidebar hides (⌘B), resizes by its edge and folds per
-   project; one header row with the tabs, icons only when the window is narrow. Shared controls are in
+   project; one header row with the tabs as icons, the current one with its name. Shared controls are in
    `Controls.swift`, colors in `Theme.swift`. ⌘1 to ⌘9 pick a tab, ⌘T and ⌘D open terminals, ⌘W closes the open
    file or the focused pane (the terminal keeps running) before the window.
    - Terminals: images and files dropped on a pane are pasted as paths (`DropFiles.swift`), which Claude Code turns
@@ -89,6 +89,11 @@ diagram and browser.
    - Browser: forward, stop, progress, running servers in the address bar, ⌘L ⌘R ⌘[ ⌘], a console that filters and
      hides (⌥⌘J), and page dialogs and file pickers. Tabs per project (⌘T, ⌘W) that share its cookies; new-window links
      open one, and closing one frees its web view.
+14. **Themes (done; the color pickers not yet tried by hand).** One theme colors the app, the terminals and the code editor.
+   Six are built in (Architect Dark and Light, Monokai Pro, Dracula, Nord, Solarized Light); Settings (⌘,) picks one, or
+   copies one into a theme of your own and edits its colors. See `docs/DEVELOPMENT.md`.
+15. **Welcome wizard (done; picking folders in it not yet tried by hand).** First run only: theme, connecting to Claude Code
+   (can now be switched off, also in Settings), and the first projects. Help > Welcome to Architect opens it again.
 
 ## Later
 

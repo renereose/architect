@@ -34,6 +34,13 @@ enum HookInstaller {
     /// folder, kept in ~/.claude.json) through the `claude` CLI. Runs in the background; does nothing when the
     /// registration is already as wanted.
     static func registerMcp(project path: String, add: Bool) {
+        registrations.async { register(path, add) }
+    }
+
+    /// One at a time, in order: every `claude mcp` call rewrites the same ~/.claude.json.
+    private static let registrations = DispatchQueue(label: "architect.mcp-registration")
+
+    private static func register(_ path: String, _ add: Bool) {
         guard let exe = Bundle.main.executablePath else { return }
         let home = ProcessInfo.processInfo.environment["ARCHITECT_HOME"]
         // Reading Claude Code's file only to skip needless work; all writing goes through its CLI.
@@ -53,7 +60,8 @@ enum HookInstaller {
         p.arguments = ["-lc", script]  // a login shell, so `claude` is found even when the app was started from Finder
         p.currentDirectoryURL = URL(fileURLWithPath: path)
         p.standardInput = FileHandle.nullDevice; p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice
-        try? p.run()
+        guard (try? p.run()) != nil else { return }
+        p.waitUntilExit()
     }
 
     static func install(settingsAt url: URL, command: String) {

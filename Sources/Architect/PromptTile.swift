@@ -1,6 +1,7 @@
 import SwiftUI
 
 /// The small rounded icon tile for the program running in a terminal, used in sidebar rows and pane headers.
+/// An app icon of sorts: its colors are the same in every theme.
 struct PromptTile: View {
     /// Foreground process name.
     var title = ""
@@ -10,7 +11,7 @@ struct PromptTile: View {
             switch title {
             case "claude": Image(systemName: "asterisk").font(.system(size: 10, weight: .bold)).foregroundStyle(.white)
             case "node", "npm", "pnpm", "yarn", "bun": Image(systemName: "hexagon.fill").font(.system(size: 9)).foregroundStyle(.white)
-            default: Text(">_").font(.system(size: 8, weight: .bold, design: .monospaced)).foregroundStyle(Theme.green)
+            default: Text(">_").font(.system(size: 8, weight: .bold, design: .monospaced)).foregroundStyle(Color(hex: 0x5FD08A))
             }
         }
         .frame(width: 20, height: 16)
