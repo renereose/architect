@@ -27,7 +27,7 @@ struct CodeTabsView: View {
                     .font(.system(size: 11)).foregroundStyle(Theme.secondary)
                     .lineLimit(1).truncationMode(.head)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).frame(height: 24)
-                    .contextMenu { FileMenu(path: a, root: root) }
+                    .contextMenu { FileMenu(code: code, path: a, root: root) }
             }
         }
     }
@@ -59,7 +59,7 @@ struct CodeTabsView: View {
             Button("Close Others") { for p in state.open where p != path { code.close(p, in: root) } }
             Button("Close All") { for p in state.open { code.close(p, in: root) } }
             Divider()
-            FileMenu(path: path, root: root)
+            FileMenu(code: code, path: path, root: root)
         }
         .help(relativePath(path, in: root))
         .accessibilityAddTraits(active ? [.isButton, .isSelected] : .isButton)

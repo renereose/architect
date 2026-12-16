@@ -38,7 +38,7 @@ struct ArchitectureView: View {
                 let (f, found) = await Task.detached { (ArchScan.load(root), RuntimeScan.snapshot(roots: roots, sessions: mine)) }.value
                 if f != loaded { loaded = f }
                 if found != cards { cards = found }
-                try? await Task.sleep(for: .seconds(3))
+                await pollPause(3)
             }
         }
     }

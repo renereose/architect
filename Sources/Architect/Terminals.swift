@@ -63,17 +63,26 @@ final class LiveTerminal: TerminalViewDelegate {
     func rangeChanged(source: TerminalView, startY: Int, endY: Int) {}
 }
 
+/// Panes of one project that sit on top of each other. The columns stand side by side.
+struct PaneColumn: Identifiable, Equatable {
+    var id = UUID().uuidString
+    var ids: [String]  // session ids, top to bottom
+}
+
 /// Live terminal sessions (owned by the daemon), the view cache, and which sessions each project shows in panes.
 /// Terminal sessions are deliberately not in Store: the daemon is their source of truth.
 @MainActor
 final class Terminals: ObservableObject {
     @Published private(set) var sessions: [SessionInfo] = []
-    /// Project UUID string -> session ids shown as panes. No entry yet means "default to the first session".
-    @Published private(set) var panes: [String: [String]] = [:]
+    /// Project UUID string -> the sessions shown as panes. No entry yet means "default to the first session".
+    @Published private(set) var panes: [String: [PaneColumn]] = [:]
+    /// Where a session goes in a project's panes: in the focused pane's place, to its right, or under it.
+    enum Place { case here, right, below }
     @Published private(set) var focused: String?
     /// Bumped to force the pane for a session to rebuild its view (after a dropped connection).
     @Published private(set) var epoch: [String: Int] = [:]
-    /// What the program in a session calls itself (Claude Code: the session's topic).
+    /// What the program in a session calls itself (Claude Code: the session's topic). Opened terminals only:
+    /// it is ahead of the daemon's `topic`, which comes with the next poll.
     @Published private var titles: [String: String] = [:]
     private var live: [String: LiveTerminal] = [:]
     private var started = false
@@ -95,7 +104,7 @@ final class Terminals: ObservableObject {
             _ = await Task.detached { DaemonClient.ensureRunning() }.value
             while true {
                 await refresh()
-                try? await Task.sleep(for: .seconds(2))  // ponytail: polling, not pushed by the daemon
+                await pollPause(2)  // ponytail: polling, not pushed by the daemon
             }
         }
     }
@@ -106,7 +115,7 @@ final class Terminals: ObservableObject {
 
     /// The name shown for a session: a Claude session's topic once it has one, else the process name.
     func name(_ s: SessionInfo) -> String {
-        s.title == "claude" ? titles[s.id] ?? s.title : s.title
+        s.title == "claude" ? titles[s.id] ?? s.topic ?? s.title : s.title
     }
 
     /// Types dropped files into a terminal as a paste, and focuses it.
@@ -117,10 +126,12 @@ final class Terminals: ObservableObject {
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    func paneIDs(_ project: UUID) -> [String] {
-        if let ids = panes[project.uuidString] { return ids }
-        return sessions(of: project).first.map { [$0.id] } ?? []
+    func columns(_ project: UUID) -> [PaneColumn] {
+        if let columns = panes[project.uuidString] { return columns }
+        return sessions(of: project).first.map { [PaneColumn(id: "first", ids: [$0.id])] } ?? []
     }
+
+    func paneIDs(_ project: UUID) -> [String] { columns(project).flatMap(\.ids) }
 
     /// The pane that has focus in a project: the focused session if it is shown there, else the first pane.
     func focusedPane(_ project: UUID) -> String? {
@@ -132,46 +143,59 @@ final class Terminals: ObservableObject {
 
     /// Shows a session in the focused pane, or in a new pane on the right when `split`.
     func show(_ id: String, in project: UUID, split: Bool = false) {
-        var ids = paneIDs(project)
-        if !ids.contains(id) {
-            if !split, let i = focused.flatMap({ ids.firstIndex(of: $0) }) ?? ids.indices.last { ids[i] = id } else { ids.append(id) }
-        }
-        panes[project.uuidString] = ids
+        guard paneIDs(project).contains(id) else { return put(id, split ? .right : .here, in: project) }
+        panes[project.uuidString] = columns(project)
         focused = id
+    }
+
+    /// Puts a session into the project's panes, relative to the focused one, and focuses it.
+    private func put(_ id: String, _ place: Place, in project: UUID) {
+        var columns = columns(project)
+        let at = focusedPane(project).flatMap { f in columns.indices.compactMap { c in columns[c].ids.firstIndex(of: f).map { (c, $0) } }.first }
+        switch (place, at) {
+        case (.here, let (c, r)?): columns[c].ids[r] = id
+        case (.right, let (c, _)?): columns.insert(PaneColumn(ids: [id]), at: c + 1)
+        case (.below, let (c, r)?): columns[c].ids.insert(id, at: r + 1)
+        case (_, nil): columns.append(PaneColumn(ids: [id]))
+        }
+        panes[project.uuidString] = columns
+        focused = id
+    }
+
+    private func without(_ id: String, _ columns: [PaneColumn]) -> [PaneColumn] {
+        columns.map { PaneColumn(id: $0.id, ids: $0.ids.filter { $0 != id }) }.filter { !$0.ids.isEmpty }
     }
 
     func hide(_ id: String, in project: UUID) {
-        var ids = paneIDs(project)
-        ids.removeAll { $0 == id }
-        panes[project.uuidString] = ids
-        if focused == id { focused = ids.last }
+        let columns = without(id, columns(project))
+        panes[project.uuidString] = columns
+        if focused == id { focused = columns.last?.ids.last }
     }
 
-    /// New shell in the project's folder, as a pane to the right of `after`.
-    func newTerminal(in project: UUID, after: String?) {
+    /// New shell in the project's folder. By default it takes the focused pane's place, and the terminal that was
+    /// there keeps running in the sidebar; `.right` and `.below` split the pane `from` (or the focused one) instead.
+    func newTerminal(in project: UUID, _ place: Place = .here, from: String? = nil) {
         let id = UUID().uuidString
-        var ids = paneIDs(project)
-        ids.insert(id, at: after.flatMap { ids.firstIndex(of: $0) }.map { $0 + 1 } ?? ids.count)
-        panes[project.uuidString] = ids
-        focused = id
+        if let from { focused = from }
+        put(id, place, in: project)
         Task { try? await Task.sleep(for: .milliseconds(400)); await refresh() }
     }
 
     /// Starts `claude` on a prompt in a new terminal in the project's folder. The terminal shows up in the
     /// sidebar; it becomes a pane when picked there. Returns nil if the daemon could not be reached.
     @discardableResult
-    func startClaude(in project: Project, prompt: String) -> String? {
+    func startClaude(in project: Project, prompt: String, with: String = "") -> String? {
         let id = UUID().uuidString
         // The prompt goes through a file: typed straight into the shell, a long plan would overflow the
         // terminal's 1024-byte input line and any quote in it would need escaping.
         let dir = supportDir.appendingPathComponent("prompts", isDirectory: true)
         let file = dir.appendingPathComponent("\(id).txt")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        guard (try? prompt.write(to: file, atomically: true, encoding: .utf8)) != nil else { return nil }
+        let launch = SendWith.launch(with, prompt: prompt, file: file.path)
+        guard (try? launch.text.write(to: file, atomically: true, encoding: .utf8)) != nil else { return nil }
         _ = view(for: id, project: project.id, cwd: project.activePath, attachNow: true)  // attaching creates the session
         guard let conn = live[id]?.conn else { live[id] = nil; return nil }
-        let path = "'" + file.path.replacingOccurrences(of: "'", with: "'\\''") + "'"
-        conn.send(Array("claude \"$(cat \(path); rm -f \(path))\"\n".utf8)[...])  // the file is gone before claude starts
+        conn.send(Array(launch.line.utf8)[...])  // the file is gone before claude starts
         Task { try? await Task.sleep(for: .milliseconds(400)); await refresh() }
         return id
     }
@@ -192,15 +216,17 @@ final class Terminals: ObservableObject {
     func view(for id: String, project: UUID, cwd: String, attachNow: Bool = false) -> TerminalView {
         if let l = live[id] { return l.view }
         let view = TerminalView(frame: .zero, font: NSFont.monospacedSystemFont(ofSize: 12, weight: .regular))
+        // Drawn by the GPU: with the default renderer a Claude session that animates costs a third of a processor core.
+        // Stays on the default where there is no usable GPU.
+        if ProcessInfo.processInfo.environment["ARCHITECT_TERMINAL_CPU"] == nil { try? view.setUseMetal(true) }
         let l = LiveTerminal(view: view)
         l.paint(Theme.palette)
         view.terminalDelegate = l
         live[id] = l
         l.onTitle = { [weak self] title in
-            // Claude Code animates a glyph in front of the topic; without it the title only changes with the topic.
-            let topic = String(title.drop { !$0.isLetter && !$0.isNumber }).trimmingCharacters(in: .whitespaces)
+            guard let topic = Daemon.topic(of: title) else { return }
             DispatchQueue.main.async {
-                if let self, !topic.isEmpty, self.titles[id] != topic { self.titles[id] = topic }
+                if let self, self.titles[id] != topic { self.titles[id] = topic }
             }
         }
         l.connect = { [weak self, weak view, weak l] cols, rows in
@@ -238,7 +264,7 @@ final class Terminals: ObservableObject {
     private func forget(_ id: String) {
         if let l = live.removeValue(forKey: id) { l.conn?.close() }
         titles[id] = nil
-        for key in panes.keys { panes[key]?.removeAll { $0 == id } }
+        for (key, columns) in panes where columns.contains(where: { $0.ids.contains(id) }) { panes[key] = without(id, columns) }
         if focused == id { focused = nil }
     }
 }

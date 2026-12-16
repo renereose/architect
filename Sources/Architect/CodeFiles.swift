@@ -134,6 +134,35 @@ enum CodeFiles {
         return .saved(modified(path))
     }
 
+    /// What is wrong with a typed path inside the project, or nil. It never leads out of it.
+    static func problem(_ name: String) -> String? {
+        let bad = name.split(separator: "/", omittingEmptySubsequences: false).contains { ["", ".", ".."].contains($0) }
+        return bad ? "Type a name, such as notes.md or docs/notes.md." : nil
+    }
+
+    private static func taken(_ path: String) -> String { "\u{201C}\((path as NSString).lastPathComponent)\u{201D} already exists." }
+
+    /// Makes an empty file or a folder, and the folders on the way there. Never replaces anything. Returns why it could not, or nil.
+    static func create(_ path: String, folder: Bool) -> String? {
+        let fm = FileManager.default
+        if (try? fm.attributesOfItem(atPath: path)) != nil { return taken(path) }  // also a link that leads nowhere
+        do {
+            try fm.createDirectory(atPath: folder ? path : (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+            if !folder { try Data().write(to: URL(fileURLWithPath: path), options: .withoutOverwriting) }
+            return nil
+        } catch { return error.localizedDescription }
+    }
+
+    /// Renames a file or folder. The file system itself refuses when the new name is taken, so nothing is ever replaced.
+    static func rename(_ old: String, to new: String) -> String? {
+        if renamex_np(old, new, UInt32(RENAME_EXCL)) == 0 { return nil }
+        if errno == EEXIST { return taken(new) }
+        guard errno == ENOTSUP else { return String(cString: strerror(errno)) + "." }
+        // Some network and USB disks can't refuse by themselves.
+        if (try? FileManager.default.attributesOfItem(atPath: new)) != nil { return taken(new) }
+        return Darwin.rename(old, new) == 0 ? nil : String(cString: strerror(errno)) + "."
+    }
+
     /// Files of the project, relative to `root`.
     static func candidates(in root: String) -> [String] {
         let git = Git.run(["ls-files", "--cached", "--others", "--exclude-standard"], in: root)

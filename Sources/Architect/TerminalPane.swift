@@ -48,7 +48,8 @@ struct TerminalPane: View {
                     .lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 4)
                 HStack(spacing: 0) {
-                    IconButton("rectangle.split.2x1", "Split right (⌘D)") { terminals.newTerminal(in: project.id, after: id) }
+                    IconButton("rectangle.split.2x1", "Split right (⌘D)") { terminals.newTerminal(in: project.id, .right, from: id) }
+                    IconButton("rectangle.split.1x2", "Split down (⇧⌘D)") { terminals.newTerminal(in: project.id, .below, from: id) }
                     IconButton("xmark", "Close pane; the terminal keeps running (⌘W)") { terminals.hide(id, in: project.id) }
                 }
                 .opacity(focused || hover ? 1 : 0)

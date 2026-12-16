@@ -42,7 +42,7 @@ struct BranchMenu: View {
         .task(id: project.activePath) {
             while !Task.isCancelled {
                 await refresh()
-                try? await Task.sleep(for: .seconds(3))  // ponytail: polling, because branches also change from the terminals
+                await pollPause(3)  // ponytail: polling, because branches also change from the terminals
             }
         }
         .alert("Git", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {

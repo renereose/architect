@@ -102,6 +102,16 @@ diagram and browser.
    - Notifications when Claude finishes or waits for you. See `docs/DEVELOPMENT.md`.
    - "Send to dev" only mentions a plan for steps that came from one, and those cards no longer preview the whole plan.
    - Projects can be renamed, and moved up or down.
+17. **Editor, files, panes and energy (done; ⌘N, Return and ⌘⌫ in the file tree, dropping files on the task editor,
+    a real Send to dev with a command, and the GPU-drawn terminal under a live Claude session not yet tried by hand).**
+   - "New task" opens the full task editor: title, description, column, dropped files, delete, and Save and Send to Dev.
+   - "Send to dev with" a slash command or an agent, per board and per task. It lists those of the project, the user
+     folder and enabled plugins. A command gets the task as its text; an agent is started with `claude --agent`.
+   - Code tab: new file, new folder, rename and move to Trash. Nothing is ever replaced, and an open file keeps
+     its unsaved edits when renamed.
+   - A new terminal takes the focused pane's place. Panes split to the right (⌘D) and downwards (⇧⌘D).
+   - Energy: terminals are drawn by the GPU, polling stops while no window can be seen and slows while another
+     app is in front, and the hook server sleeps until an agent calls. See `docs/DEVELOPMENT.md`.
 
 ## Later
 

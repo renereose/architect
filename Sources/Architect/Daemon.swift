@@ -13,8 +13,10 @@ import Darwin
 ///
 ///   {"op":"list"}
 ///       Reply: one JSON line, then close.
-///       [{"id":"…","project":"…","cwd":"…","title":"zsh","pid":123}]
+///       [{"id":"…","project":"…","cwd":"…","title":"zsh","pid":123,"topic":"…"}]
 ///       `title` is the name of the foreground process in that terminal (zsh, npm, claude…).
+///       `topic` is the last window title a program set in it (OSC 0 or 2), without leading symbols such as
+///       Claude Code's animated glyph. Left out until there is one.
 ///
 ///   {"op":"kill","id":"…"}
 ///       Ends the session (SIGHUP to its process group). Reply: "{}\n", then close.
@@ -111,9 +113,13 @@ enum Daemon {
         let id = req["id"] as? String ?? ""
         switch op {
         case "list":
-            lock.lock(); let all = sessions.values.sorted { $0.created < $1.created }; lock.unlock()  // stable order for the sidebar
-            let arr = all.map { s -> [String: Any] in
-                ["id": s.id, "project": s.project, "cwd": s.cwd, "title": s.title(), "pid": Int(s.proc.shellPid)]
+            lock.lock()
+            let all = sessions.values.sorted { $0.created < $1.created }.map { (s: $0, topic: $0.topic) }  // stable order for the sidebar
+            lock.unlock()
+            let arr = all.map { s, topic -> [String: Any] in
+                var d: [String: Any] = ["id": s.id, "project": s.project, "cwd": s.cwd, "title": s.title(), "pid": Int(s.proc.shellPid)]
+                if let topic { d["topic"] = topic }
+                return d
             }
             let data = (try? JSONSerialization.data(withJSONObject: arr)) ?? Data("[]".utf8)
             _ = writeAll(fd, [UInt8](data) + [10])
@@ -150,10 +156,45 @@ enum Daemon {
         }
     }
 
+    /// Claude Code animates a glyph in front of the topic; without it the title only changes with the topic.
+    static func topic(of title: String) -> String? {
+        let topic = String(title.drop { !$0.isLetter && !$0.isNumber }).trimmingCharacters(in: .whitespaces)
+        return topic.isEmpty ? nil : topic
+    }
+
+    /// Finds window titles (ESC ] 0 or 2 ; text, ended by BEL or ESC \) in output that arrives in arbitrary pieces.
+    struct TitleScanner {
+        private var escape = false
+        private var osc: [UInt8]?  // the sequence being read, nil outside one
+
+        /// The last topic completed in `bytes`, if any.
+        mutating func feed(_ bytes: ArraySlice<UInt8>) -> String? {
+            var found: String?
+            for b in bytes {
+                if osc == nil {
+                    if escape, b == 0x5D { osc = [] }
+                } else if b == 0x07 || b == 0x1B {
+                    if let o = osc, o.starts(with: [0x30, 0x3B]) || o.starts(with: [0x32, 0x3B]) {
+                        found = Daemon.topic(of: String(decoding: o.dropFirst(2), as: UTF8.self)) ?? found
+                    }
+                    osc = nil
+                } else if b == 0x18 || b == 0x1A {  // CAN and SUB abort a sequence
+                    osc = nil
+                } else if osc!.count < 4096 {  // other sequences (clipboard, images) can be megabytes
+                    osc!.append(b)
+                }
+                escape = b == 0x1B
+            }
+            return found
+        }
+    }
+
     final class Session: LocalProcessDelegate {
         let id: String, project: String, cwd: String
         let created = Date()
         private(set) var proc: LocalProcess!
+        fileprivate private(set) var topic: String?  // guarded by Daemon.lock: the session's own is held while writing to clients
+        private var titles = TitleScanner()  // only touched on the pty queue
         private let lock = NSLock()
         private var clients: [Int32] = []
         private var replay = [UInt8]()
@@ -226,6 +267,7 @@ enum Daemon {
         }
 
         func dataReceived(slice: ArraySlice<UInt8>) {
+            if let t = titles.feed(slice) { Daemon.lock.lock(); topic = t; Daemon.lock.unlock() }
             lock.lock()
             replay += slice
             if replay.count > 256 * 1024 { replay.removeFirst(replay.count - 256 * 1024) }

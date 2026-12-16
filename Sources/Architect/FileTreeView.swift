@@ -3,6 +3,7 @@ import SwiftUI
 struct FileTreeView: View {
     @EnvironmentObject private var code: CodeModel
     let root: String
+    @FocusState private var focused: Bool
 
     private struct Row: Identifiable {
         let entry: DirEntry
@@ -24,6 +25,8 @@ struct FileTreeView: View {
                 Text((root as NSString).lastPathComponent).font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(Theme.primary).lineLimit(1).help(root.abbreviatingHome)
                 Spacer(minLength: 4)
+                IconButton("doc.badge.plus", "New file (⌘N)") { code.askNew(in: root) }
+                IconButton("folder.badge.plus", "New folder") { code.askNew(folder: true, in: root) }
                 IconButton("magnifyingglass", "Go to file (⌘P)") { code.quickOpen = true }
                 IconButton("arrow.down.right.and.arrow.up.left", "Collapse all folders") { code.collapseAll(root) }
                     .disabled(state.expanded.isEmpty)
@@ -37,6 +40,17 @@ struct FileTreeView: View {
                     .padding(.horizontal, 6).padding(.bottom, 6)
                 }
                 .onChange(of: state.active) { _, path in if let path { proxy.scrollTo(path) } }
+                .focusable().focused($focused).focusEffectDisabled()
+                .onKeyPress(.return) {
+                    guard let path = state.selected else { return .ignored }
+                    code.askRename(path, in: root)
+                    return .handled
+                }
+                .onKeyPress(keys: [.delete, "\u{7F}"]) { press in
+                    guard press.modifiers.contains(.command), let path = state.selected else { return .ignored }
+                    code.askTrash(path, in: root)
+                    return .handled
+                }
             }
         }
         .panel()
@@ -60,9 +74,14 @@ struct FileTreeView: View {
             if let mark { Text(mark.letter).font(.system(size: 11, weight: .medium, design: .monospaced)).foregroundStyle(mark.color) }
         }
         .padding(.leading, 2).padding(.trailing, 8).frame(height: 24)
-        .hoverRow(selected: e.path == state.active, radius: 5)
-        .onTapGesture { e.isDir ? code.toggle(e.path, in: root) : code.open(e.path, in: root) }
-        .contextMenu { FileMenu(path: e.path, root: root) }
+        .hoverRow(selected: e.path == state.selected, radius: 5)
+        .onTapGesture { code.pick(e, in: root); focused = true }
+        .contextMenu {
+            Button("New File…") { code.askNew(in: root, at: e.path) }
+            Button("New Folder…") { code.askNew(folder: true, in: root, at: e.path) }
+            Divider()
+            FileMenu(code: code, path: e.path, root: root)
+        }
         .help(rel)
         .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
     }
@@ -70,6 +89,7 @@ struct FileTreeView: View {
 
 /// What the context menus of a file in the tree and of its tab have in common.
 struct FileMenu: View {
+    let code: CodeModel
     let path: String
     let root: String
 
@@ -79,6 +99,9 @@ struct FileMenu: View {
         Divider()
         Button("Copy Path") { copy(path) }
         Button("Copy Relative Path") { copy(relativePath(path, in: root)) }
+        Divider()
+        Button("Rename…") { code.askRename(path, in: root) }
+        Button("Move to Trash…", role: .destructive) { code.askTrash(path, in: root) }
     }
 
     private func copy(_ s: String) {

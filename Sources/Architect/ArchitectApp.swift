@@ -51,13 +51,14 @@ struct ArchitectApp: App {
     @StateObject private var disk = DiskModel()
     @StateObject private var runs = RunsModel()
     @StateObject private var browser = BrowserModel()
+    @Environment(\.openWindow) private var openWindow
     @AppStorage("tab") private var tab: ProjectTab = .tasks
     @AppStorage("sidebar") private var sidebar = true
     @AppStorage("selectedProject") private var selectedProject = ""
     private var project: Project? { store.projects.first { $0.id.uuidString == selectedProject } }
 
     var body: some Scene {
-        WindowGroup("Architect") {
+        WindowGroup("Architect", id: "main") {
             ContentView()
                 .environmentObject(store)
                 .environmentObject(terminals)
@@ -73,11 +74,15 @@ struct ArchitectApp: App {
         .commands {
             // Menu commands, so the shortcuts work while a terminal or a web view has focus. None is ever disabled:
             // SwiftUI does not refresh that in time, and a key press on a stale disabled item is lost.
-            CommandGroup(after: .newItem) {
+            CommandGroup(replacing: .newItem) {
+                Button("New File…") { if let project, code.askNew(in: project.activePath) { tab = .code } }.keyboardShortcut("n")
+                Button("New Window") { openWindow(id: "main") }.keyboardShortcut("n", modifiers: [.command, .shift])
+                Divider()
                 Button(tab == .browser ? "New Browser Tab" : "New Terminal") {
-                    if tab == .browser, let project { browser.newTab(in: project.id) } else { newTerminal(beside: false) }
+                    if tab == .browser, let project { browser.newTab(in: project.id) } else { newTerminal(.here) }
                 }.keyboardShortcut("t")
-                Button("Split Terminal Right") { newTerminal(beside: true) }.keyboardShortcut("d")
+                Button("Split Terminal Right") { newTerminal(.right) }.keyboardShortcut("d")
+                Button("Split Terminal Down") { newTerminal(.below) }.keyboardShortcut("d", modifiers: [.command, .shift])
                 Button("Go to File…") { if project != nil { tab = .code; code.quickOpen = true } }.keyboardShortcut("p")
             }
             CommandGroup(replacing: .saveItem) {
@@ -112,10 +117,10 @@ struct ArchitectApp: App {
 
     private var openFile: String? { tab == .code ? project.flatMap { code.state($0.activePath).active } : nil }
 
-    private func newTerminal(beside: Bool) {
+    private func newTerminal(_ place: Terminals.Place) {
         guard let project else { return }
         tab = .sessions
-        terminals.newTerminal(in: project.id, after: beside ? terminals.focusedPane(project.id) : nil)
+        terminals.newTerminal(in: project.id, place)
     }
 
     /// Quits the app and the daemon, after asking if that ends any terminal.

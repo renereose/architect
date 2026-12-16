@@ -5,22 +5,29 @@ struct SessionsView: View {
     let project: Project
 
     var body: some View {
-        let ids = terminals.paneIDs(project.id)
+        let columns = terminals.columns(project.id)
+        let count = columns.reduce(0) { $0 + $1.ids.count }
         let focus = terminals.focusedPane(project.id)
         Group {
-            if ids.isEmpty {
+            if columns.isEmpty {
                 VStack(spacing: 12) {
                     Image(systemName: "terminal").font(.system(size: 26)).foregroundStyle(Theme.secondary)
                     Text("No terminal open in this project").font(.system(size: 13)).foregroundStyle(Theme.secondary)
-                    Button("New terminal") { terminals.newTerminal(in: project.id, after: nil) }.buttonStyle(ArchButton(primary: true))
+                    Button("New terminal") { terminals.newTerminal(in: project.id) }.buttonStyle(ArchButton(primary: true))
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity).panel()
             } else {
+                // Columns side by side, each a stack of panes. A column keeps its identity, so no terminal ever moves to another host view.
                 HSplitView {
-                    ForEach(ids, id: \.self) { id in
-                        TerminalPane(project: project, id: id, focused: id == focus, outlined: id == focus && ids.count > 1)
-                            .frame(minWidth: 240)
-                            .padding(.leading, id == ids.first ? 0 : 3).padding(.trailing, id == ids.last ? 0 : 3)
+                    ForEach(columns) { column in
+                        VSplitView {
+                            ForEach(column.ids, id: \.self) { id in
+                                TerminalPane(project: project, id: id, focused: id == focus, outlined: id == focus && count > 1)
+                                    .frame(minWidth: 240, minHeight: 120)
+                                    .padding(.top, id == column.ids.first ? 0 : 3).padding(.bottom, id == column.ids.last ? 0 : 3)
+                            }
+                        }
+                        .padding(.leading, column.id == columns.first?.id ? 0 : 3).padding(.trailing, column.id == columns.last?.id ? 0 : 3)
                     }
                 }
             }

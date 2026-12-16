@@ -21,15 +21,18 @@ enum Check {
             if problem != nil { failed = true }
         }
         let daemon = startDaemon()
-        report("terminal: attached, got check-42, killed, session gone", daemon == nil ? "daemon did not start" : terminal())
+        report("terminal: attached, got check-42, title listed, killed, session gone", daemon == nil ? "daemon did not start" : terminal())
+        report("terminal: window titles found in split output, other sequences skipped", titles())
         report("parser: tasks land in inbox, no duplicates, completed moves to done", parser(homePath))
         report("installer: install twice, unrelated content kept, uninstall restores", installer(homePath))
         report("hook command: payload reaches the server, fast, silent, exit 0 without app", hookCommand(homePath))
-        report("projects: an unreadable file is kept, rename and order are saved, what Send to dev asks", projects())
+        report("projects: an unreadable file is kept, rename and order are saved, what Send to dev asks and starts", projects())
         report("git: state, recent commits, switch, refusal on uncommitted changes, worktree", git(homePath))
         report("mcp: handshake, tool list, add/list/update task, propose decision, errors", mcp(homePath))
         report("code: status parser (M, ?, D, rename, spaces, subfolder), quick-open ranking", code())
         report("code: saving keeps mode, link, byte order mark; refuses over a changed, deleted or read-only file", saving(homePath))
+        report("code: new, rename and trash never replace a file, an open file keeps its unsaved edits under a new name", MainActor.assumeIsolated { fileActions(homePath) })
+        report("panes: a new terminal takes the focused pane's place, splits go right and down, closing leaves the rest", MainActor.assumeIsolated { panes() })
         report("disk: sizes, labels, enc, docker claiming, folder scan, trash guard", disk(homePath))
         report("runs: title, tokens once per message id, model, subagent brief/result/name", runs(homePath))
         report("skills: frontmatter, names, edges by list and mention, no self edge", skills(homePath))
@@ -301,6 +304,71 @@ enum Check {
         return CodeFiles.read(f) == .binary ? nil : "took a file with zero bytes for text"
     }
 
+    /// With the real editor, because what must survive a rename lives in there.
+    @MainActor private static func fileActions(_ home: String) -> String? {
+        let fm = FileManager.default, root = (home + "/acts").realPath, code = CodeModel()
+        func put(_ p: String, _ s: String) { try? fm.createDirectory(atPath: (root + "/" + p as NSString).deletingLastPathComponent, withIntermediateDirectories: true); fm.createFile(atPath: root + "/" + p, contents: Data(s.utf8)) }
+        func disk(_ p: String) -> String? { fm.contents(atPath: root + "/" + p).map { String(decoding: $0, as: UTF8.self) } }
+        func spin(_ done: () -> Bool) -> Bool {
+            // up to 30 s: the first call also waits for the editor to start
+            for _ in 0..<600 where !done() { autoreleasepool { _ = RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.05)) } }
+            return done()
+        }
+        func wait<T>(_ work: @escaping @MainActor () async -> T) -> T? { var r: T?; Task { r = await work() }; _ = spin { r != nil }; return r }
+        func text(_ p: String) -> String? { wait { await code.editor.text(root + "/" + p)?.text ?? "nothing" } }
+        // Asks the editor itself: calls made while it starts are not answered in the order they were made.
+        func loaded(_ p: String) -> Bool { (0..<200).contains { _ in if text(p) != "nothing" { return true }; usleep(50_000); return false } }
+        put("src/a.txt", "one"); put("src/b.txt", "taken")
+
+        for bad in ["", "src/", "/x", "../x", "src/../../x", "."] where code.create(bad, folder: false, in: root) == nil { return "accepted the name \(bad)" }
+        guard code.create("src/a.txt", folder: false, in: root) != nil, code.create("src", folder: true, in: root) != nil, disk("src/a.txt") == "one" else { return "created over something" }
+        guard code.create("src/a.txt/x", folder: false, in: root) != nil else { return "made a file inside a file" }
+        guard code.create("new/deep/k\u{f5}rv.md", folder: false, in: root) == nil, disk("new/deep/k\u{f5}rv.md") == "", code.state(root).active == root + "/new/deep/k\u{f5}rv.md" else { return "a new file was not made and opened" }
+        guard loaded("new/deep/k\u{f5}rv.md"), text("new/deep/ko\u{303}rv.md") == "" else { return "the other spelling of an accent is another file to the editor" }
+        guard code.create("empty", folder: true, in: root) == nil, code.state(root).selected == root + "/empty" else { return "a new folder was not made and selected" }
+
+        let a = root + "/src/a.txt"
+        code.open(a, in: root)
+        guard loaded("src/a.txt"), text("src/a.txt") == "one" else { return "did not open" }
+        _ = wait { await code.editor.edit(a, "one, edited") }
+        guard spin({ code.dirty.contains(a) }), code.unsaved(at: root + "/src") == 1 else { return "an edit was not noticed" }
+        guard code.rename(a, to: root + "/src/b.txt", in: root) != nil, disk("src/b.txt") == "taken", disk("src/a.txt") == "one" else { return "a rename replaced a file" }
+        guard code.rename(a, to: root + "/src/A.swift", in: root) == nil, code.rename(root + "/src/A.swift", to: root + "/src/a.swift", in: root) == nil,
+              code.rename(root + "/src", to: root + "/lib", in: root) == nil else { return "rename refused" }
+        let moved = root + "/lib/a.swift"
+        guard disk("lib/a.swift") == "one", (try? fm.contentsOfDirectory(atPath: root + "/lib").sorted()) == ["a.swift", "b.txt"] else { return "not renamed on disk" }
+        guard code.state(root).open.contains(moved), code.state(root).active == moved, code.dirty == [moved], text("lib/a.swift") == "one, edited", text("src/a.txt") == "nothing" else { return "the open file did not follow: \(code.state(root)) \(code.dirty)" }
+        guard spin({ code.editor.language == "swift" }) else { return "the language is still \(code.editor.language)" }
+        guard wait({ await code.save(moved) }) == true, disk("lib/a.swift") == "one, edited", disk("src/a.txt") == nil, spin({ code.dirty.isEmpty }) else { return "saving after a rename" }
+        // a new file may take the old name
+        guard code.create("src/a.txt", folder: false, in: root) == nil, loaded("src/a.txt"), text("src/a.txt") == "", text("lib/a.swift") == "one, edited" else { return "the old name is not free again" }
+        _ = wait { await code.editor.edit(moved, "more") }
+        guard spin({ code.dirty == [moved] }) else { return "an edit after a rename went to the wrong file: \(code.dirty)" }
+
+        // moved inside the test folder, never to the owner's Trash
+        do { try code.trash(root + "/lib", in: root) { try fm.moveItem(at: $0, to: URL(fileURLWithPath: home + "/acts-gone")) } } catch { return "trash: \(error.localizedDescription)" }
+        guard !fm.fileExists(atPath: root + "/lib"), !code.state(root).open.contains(moved), code.dirty.isEmpty, code.state(root).open.count == 2 else { return "trashed files are still open" }
+        return nil
+    }
+
+    @MainActor private static func panes() -> String? {
+        let t = Terminals(), p = UUID()
+        func new(_ place: Terminals.Place = .here, from: String? = nil) -> String { t.newTerminal(in: p, place, from: from); return t.focused ?? "" }
+        func shown() -> [[String]] { t.columns(p).map(\.ids) }
+        let a = new(), b = new(.right), c = new(.below, from: a)
+        guard shown() == [[a, c], [b]], t.focusedPane(p) == c else { return "splits: \(shown())" }
+        let kept = t.columns(p).map(\.id), d = new()
+        guard shown() == [[a, d], [b]], t.columns(p).map(\.id) == kept else { return "a new terminal did not take the focused pane's place" }
+        t.show(c, in: p)
+        guard shown() == [[a, c], [b]] else { return "showing a hidden terminal: \(shown())" }
+        t.show(d, in: p, split: true); t.show(b, in: p)
+        guard shown() == [[a, c], [d], [b]], t.focusedPane(p) == b else { return "open to the side: \(shown())" }
+        t.hide(d, in: p); t.hide(a, in: p)
+        guard shown() == [[c], [b]] else { return "closing: \(shown())" }
+        t.hide(c, in: p); t.hide(b, in: p)
+        return shown().isEmpty && new() != "" && shown().count == 1 ? nil : "empty and first pane"
+    }
+
     private static func mcp(_ home: String) -> String? {
         MainActor.assumeIsolated { () -> String? in
             let store = Store()
@@ -408,10 +476,30 @@ enum Check {
             lock.lock(); seen = String(decoding: output, as: UTF8.self).contains("check-42"); lock.unlock()
         }
         guard seen else { return "check-42 never arrived" }
+        conn.send(Array("printf '\\033]0;* Topic 42\\007'; sleep 5\n".utf8)[...])  // sleep: the prompt may set a title of its own
+        var topic: String?
+        for _ in 0..<60 where topic != "Topic 42" { usleep(50_000); topic = DaemonClient.list()?.first { $0.id == id }?.topic }
+        guard topic == "Topic 42" else { return "topic is \(topic ?? "missing")" }
         DaemonClient.kill(id)
         conn.close()
         guard let after = DaemonClient.list() else { return "list failed" }
         return after.contains(where: { $0.id == id }) ? "session still listed after kill" : nil
+    }
+
+    private static func titles() -> String? {
+        let cases: [(String, String?)] = [
+            ("a\u{1b}]0;✳ Fix ä “x”\u{07}b", "Fix ä “x”"), ("\u{1b}]2;One\u{1b}\\\u{1b}]0;Two\u{1b}\\", "Two"),
+            ("\u{1b}]0;Kept\u{07}\u{1b}]0;✳ \u{07}", "Kept"), ("\u{1b}]7;file:///x\u{07}\u{1b}[0m]0;no\u{07}", nil),
+            ("\u{1b}]52;c;" + String(repeating: "A", count: 9000) + "\u{07}\u{1b}]0;After\u{07}", "After"), ("\u{1b}]0;open", nil)]
+        for (i, c) in cases.enumerated() {
+            let bytes = Array(c.0.utf8)
+            for size in [1, 3, bytes.count] {
+                var scanner = Daemon.TitleScanner(), last: String?
+                for at in stride(from: 0, to: bytes.count, by: size) { last = scanner.feed(bytes[at..<min(at + size, bytes.count)]) ?? last }
+                if last != c.1 { return "case \(i) in pieces of \(size): \(last ?? "nil")" }
+            }
+        }
+        return nil
     }
 
     private static func quit(_ daemon: Process) -> String? {
@@ -490,6 +578,25 @@ enum Check {
             guard task.prompt == "T\n\nD", TaskItem(title: "T").prompt == "T" else { return "a plain description is not sent as it is" }
             task.agentKey = "s:plan:T"
             guard task.prompt.hasPrefix("T\n\nThis task is one step of the plan"), task.prompt.hasSuffix("\n\nD") else { return "a plan step lost its wording" }
+            // how Send to dev starts Claude
+            guard SendWith.clean(" /work ") == "/work", SendWith.clean("scout-plan-build:work") != nil, SendWith.clean("") == "" else { return "a good command or agent name was refused" }
+            for bad in ["a b", "x';rm", "/", "$(x)", "-p", "/-x"] where SendWith.clean(bad) != nil { return "took \(bad) for a name" }
+            let plain = SendWith.launch("bad name", prompt: "T", file: "/a'b"), cmd = SendWith.launch("/work", prompt: "T\n\nD", file: "/f"), agent = SendWith.launch("rev", prompt: "T", file: "/f")
+            guard plain.line == "claude -- \"$(cat '/a'\\''b'; rm -f '/a'\\''b')\"\n", plain.text == "T" else { return "plain launch: \(plain)" }
+            guard cmd.text == "/work T\n\nD", cmd.line == "claude -- \"$(cat '/f'; rm -f '/f')\"\n" else { return "command launch: \(cmd)" }
+            guard agent.text == "T", agent.line.hasPrefix("claude --agent 'rev' -- \"$(cat ") else { return "agent launch: \(agent)" }
+            let fm = FileManager.default, h = supportDir.path + "/sw-home", r = supportDir.path + "/sw-proj"
+            func w(_ p: String, _ t: String = "x\n") { try? fm.createDirectory(atPath: (p as NSString).deletingLastPathComponent, withIntermediateDirectories: true); fm.createFile(atPath: p, contents: Data(t.utf8)) }
+            w(r + "/.claude/commands/work.md"); w(r + "/.claude/agents/p.md", "---\nname: planner\n---\nx\n"); w(r + "/.claude/skills/s/SKILL.md")
+            w(h + "/.claude/commands/mine.md"); w(h + "/.claude/commands/work.md"); w(h + "/plug/commands/go.md"); w(h + "/plug/agents/a.md"); w(h + "/off/commands/no.md")
+            w(h + "/.claude/settings.json", #"{"enabledPlugins":{"pl@m":true,"off@m":false}}"#)
+            w(h + "/.claude/plugins/installed_plugins.json", #"{"plugins":{"pl@m":[{"installPath":"\#(h)/plug"}],"off@m":[{"installPath":"\#(h)/off"}]}}"#)
+            let found = SendWith.choices(in: r, home: h)
+            guard found.commands == ["/work", "/mine", "/pl:go"], found.agents == ["planner", "pl:a"] else { return "choices: \(found)" }
+            guard SendWith.choices(in: r, home: "/nonexistent").commands == ["/work"] else { return "choices without a home" }
+            store.projects[0].sendWith = "/work"; store.projects[0].tasks = [TaskItem(title: "t", sendWith: "rev")]
+            guard Store().projects[0].sendWith == "/work", Store().projects[0].tasks[0].sendWith == "rev", Store().projects[1].sendWith == nil else { return "the choice was not saved" }
+
             var p = Project(name: "p", path: "/p")
             guard p.removalWarning(terminals: 0) == "The folder itself is not touched." else { return "warning for an empty project" }
             p.tasks = [task]; p.decisions = [Decision(title: "a"), Decision(title: "b")]

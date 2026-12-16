@@ -38,7 +38,7 @@ struct OverviewView: View {
                 if Task.isCancelled { return }
                 now = next
                 // ponytail: re-parses a live transcript on every tick; tail it if sessions get big enough to notice
-                try? await Task.sleep(for: .seconds(4))
+                await pollPause(4)
             }
         }
     }

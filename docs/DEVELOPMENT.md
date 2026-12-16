@@ -51,6 +51,13 @@ Claude Code's `Stop` and `Notification` hooks become macOS notifications (`Notic
 - Nothing is shown for the project whose Sessions tab you are looking at.
 - They need an app bundle. Under `swift run` the Dock icon bounces instead.
 
+## Energy
+
+- **Terminals are drawn by the GPU** (`setUseMetal` in `Terminals.swift`). With SwiftTerm's default renderer a Claude session that animates cost about 19% of a processor core in a release build, with the GPU about 7%, and under 1% while its tab is not showing. Set `ARCHITECT_TERMINAL_CPU=1` to get the default renderer back, to compare or if drawing looks wrong.
+- **Every poll waits with `pollPause`** (`Polling.swift`), never with a plain sleep. It waits three times as long while another app is in front, and for as long as no window can be seen. A new polling loop must use it too.
+- **The hook server blocks in `accept`**: no timer. `stop()` wakes it with a connection of its own.
+- To measure: `top -l 3 -s 5 -pid <pid> -stats pid,cpu` on a release build, and `GIT_TRACE=<file>` to count the git runs. Debug builds cost about twice as much, and print a "Metal FPS" line per second.
+
 ## Where data lives
 
 `~/Library/Application Support/Architect/`: projects, tasks and decisions in `projects.json`, everything chosen in Settings in `settings.json`, the two sockets, and `daemon.log`. A `projects.json` or `settings.json` that can't be read is kept as `….broken`, `….broken-2` and so on, never overwritten. Interface state such as the open tab is in user defaults, which the packaged app and `swift run` keep separately.

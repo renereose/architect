@@ -11,6 +11,7 @@ final class CodeModel: ObservableObject {
     struct State {
         var open: [String] = []  // absolute paths
         var active: String?
+        var selected: String?  // the highlighted row of the tree: the active file, or a folder clicked since
         var expanded: Set<String> = []
     }
 
@@ -18,7 +19,7 @@ final class CodeModel: ObservableObject {
     lazy var editor: EditorWeb = {
         let e = EditorWeb()
         e.onDirty = { [weak self] path, on in
-            guard let self else { return }
+            guard let self, self.files[path] != nil else { return }  // nil: closed or renamed meanwhile
             if on { self.dirty.insert(path); return }
             self.dirty.remove(path)
             self.drafts[path] = nil
@@ -62,22 +63,25 @@ final class CodeModel: ObservableObject {
         var s = state(root)
         if !s.open.contains(path) { s.open.append(path) }
         states[root] = s
-        if files[path] == nil {
-            Task {
-                let r = await Task.detached { (CodeFiles.read(path), CodeFiles.modified(path)) }.value
-                guard files[path] == nil, states.values.contains(where: { $0.open.contains(path) }) else { return }
-                files[path] = r.0
-                dates[path] = r.1
-                if case .text(let t) = r.0 { _ = await editor.load(path, t) }
-                if shown == path { await editor.show(path) }
-            }
-        }
+        if files[path] == nil { fetch(path) }
         reveal(path, in: root)
         activate(path, in: root)
     }
 
+    private func fetch(_ path: String) {
+        Task {
+            let r = await Task.detached { (CodeFiles.read(path), CodeFiles.modified(path)) }.value
+            guard files[path] == nil, states.values.contains(where: { $0.open.contains(path) }) else { return }
+            files[path] = r.0
+            dates[path] = r.1
+            if case .text(let t) = r.0 { _ = await editor.load(path, t) }
+            if shown == path { await editor.show(path) }
+        }
+    }
+
     func activate(_ path: String, in root: String) {
         states[root, default: State()].active = path
+        states[root]?.selected = path
         display(path)
         Task { await reload(path) }
     }
@@ -109,7 +113,7 @@ final class CodeModel: ObservableObject {
         guard let i = s.open.firstIndex(of: path) else { return }
         s.open.remove(at: i)
         let wasActive = s.active == path
-        if wasActive { s.active = s.open.isEmpty ? nil : s.open[min(i, s.open.count - 1)] }
+        if wasActive { s.active = s.open.isEmpty ? nil : s.open[min(i, s.open.count - 1)]; s.selected = s.active }
         states[root] = s
         if !states.values.contains(where: { $0.open.contains(path) }) {
             files[path] = nil
@@ -192,7 +196,74 @@ final class CodeModel: ObservableObject {
         }
     }
 
+    // MARK: creating, renaming, deleting (the questions are in CodeFileActions)
+
+    /// Creates an empty file and opens it, or a folder. `name` is a path inside the project. Returns why it could not, or nil.
+    func create(_ name: String, folder: Bool, in root: String) -> String? {
+        let path = root + "/" + name
+        if let why = CodeFiles.problem(name) ?? CodeFiles.create(path, folder: folder) { return why }
+        if folder {
+            reveal(path, in: root)
+            states[root, default: State()].selected = path
+        } else {
+            open(path, in: root)
+        }
+        Task { await refresh(root) }
+        return nil
+    }
+
+    /// Renames a file or folder on disk and takes along what is open in it: tabs, unsaved edits and their undo history.
+    func rename(_ old: String, to new: String, in root: String) -> String? {
+        func moved(_ p: String) -> String { p == old ? new : p.hasPrefix(old + "/") ? new + p.dropFirst(old.count) : p }
+        guard new != old else { return nil }
+        let open = Set(states.values.flatMap(\.open)), moving = open.filter { moved($0) != $0 }
+        if !saving.isDisjoint(with: moving) { return "It is being saved right now. Try again." }
+        if let tab = moving.map(moved).first(where: open.contains) {  // of a file that was deleted on disk
+            return "A tab for \u{201C}\((tab as NSString).lastPathComponent)\u{201D} is still open. Close it first."
+        }
+        if let why = CodeFiles.rename(old, to: new) { return why }
+        func move<V>(_ d: inout [String: V]) { d = Dictionary(d.map { (moved($0.key), $0.value) }, uniquingKeysWith: { a, _ in a }) }
+        let loaded = moving.filter { files[$0] != nil }
+        move(&files); move(&dates); move(&drafts); move(&conflicts); move(&listings)
+        dirty = Set(dirty.map(moved))
+        shown = shown.map(moved)
+        states = states.mapValues {
+            State(open: $0.open.map(moved), active: $0.active.map(moved), selected: $0.selected.map(moved), expanded: Set($0.expanded.map(moved)))
+        }
+        Task {
+            for path in loaded { await editor.rename(path, to: moved(path)) }
+            if let shown { await editor.show(shown) }
+            await refresh(root)
+        }
+        for path in moving.subtracting(loaded) { fetch(moved(path)) }  // was still being read under its old name
+        return nil
+    }
+
+    /// Files with unsaved edits at a path: the file itself, or those inside the folder.
+    func unsaved(at path: String) -> Int { dirty.filter { $0 == path || $0.hasPrefix(path + "/") }.count }
+
+    /// Moves a file or folder to the Trash and closes its tabs, unsaved or not. The self-test passes its own `discard`.
+    func trash(_ path: String, in root: String,
+               discard: (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }) throws {
+        func inside(_ p: String) -> Bool { p == path || p.hasPrefix(path + "/") }
+        if saving.contains(where: inside) { throw CocoaError(.fileWriteUnknown) }  // the save would bring it back
+        try discard(URL(fileURLWithPath: path))
+        for (key, s) in states {
+            for p in s.open where inside(p) { drop(p, in: key) }
+            states[key]?.expanded = s.expanded.filter { !inside($0) }
+            if let now = states[key]?.selected, inside(now) { states[key]?.selected = states[key]?.active }
+        }
+        Task { await refresh(root) }
+    }
+
     // MARK: folders
+
+    /// A click on a row of the tree.
+    func pick(_ entry: DirEntry, in root: String) {
+        guard entry.isDir else { return open(entry.path, in: root) }
+        states[root, default: State()].selected = entry.path
+        toggle(entry.path, in: root)
+    }
 
     func toggle(_ dir: String, in root: String) {
         if state(root).expanded.contains(dir) {
@@ -229,6 +300,7 @@ final class CodeModel: ObservableObject {
             conflicts[path] = r
         } else if case .text(let t) = r {
             guard await editor.load(path, t) else { conflicts[path] = r; dates[path] = new; return }
+            guard files[path] != nil else { return }  // closed or renamed meanwhile
             files[path] = r
             if shown == path { await editor.show(path) }  // it had no model if it was missing or binary before
         } else {

@@ -28,6 +28,8 @@ struct TaskItem: Identifiable, Codable, Hashable {
     /// Set on tasks captured from an agent: identifies the agent's own item (session plus its id or text),
     /// so repeated hook events update the task instead of adding it again.
     var agentKey: String?
+    /// How "Send to dev" starts Claude on this task (see SendWith). Nil: as the project does.
+    var sendWith: String?
 
     /// One step of a plan Claude wrote: `detail` is then that whole plan, the same for every step of it.
     var isPlanStep: Bool { agentKey?.contains(":plan:") == true }
@@ -58,6 +60,8 @@ struct Project: Identifiable, Codable, Hashable {
     var path: String
     /// The git worktree picked as the active folder; nil means the project's own folder.
     var worktree: String?
+    /// How "Send to dev" starts Claude (see SendWith). Nil: plain Claude.
+    var sendWith: String?
     var tasks: [TaskItem] = []
     var decisions: [Decision] = []
 

@@ -30,7 +30,7 @@ struct RuntimeView: View {
                 let mine = terminals.sessions(of: project.id)
                 let found = await Task.detached { RuntimeScan.snapshot(roots: roots, sessions: mine) }.value
                 if found != cards { cards = found }
-                try? await Task.sleep(for: .seconds(3))
+                await pollPause(3)
             }
         }
     }

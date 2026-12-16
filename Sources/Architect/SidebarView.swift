@@ -78,7 +78,7 @@ struct SidebarView: View {
         selection = project.id
         tab = .sessions
         if collapsed.contains(project.id.uuidString) { toggle(project.id) }
-        terminals.newTerminal(in: project.id, after: nil)
+        terminals.newTerminal(in: project.id)
     }
 
     private func section(_ project: Project) -> some View {

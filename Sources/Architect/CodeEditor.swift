@@ -59,6 +59,7 @@ final class EditorWeb: NSObject, ObservableObject, WKScriptMessageHandler, WKNav
     func saved(_ path: String, _ version: Int) async { await call("arch.saved(path, version)", ["path": path, "version": version]) }
     func revert(_ path: String, _ text: String) async { await call("arch.revert(path, text)", ["path": path, "text": text]) }
     func edit(_ path: String, _ text: String) async { await call("arch.edit(path, text)", ["path": path, "text": text]) }
+    func rename(_ path: String, to: String) async { await call("arch.rename(path, to)", ["path": path, "to": to]) }
     func focus() {
         view.window?.makeFirstResponder(view)
         Task { await call("arch.focus()", [:]) }
@@ -68,6 +69,9 @@ final class EditorWeb: NSObject, ObservableObject, WKScriptMessageHandler, WKNav
     @discardableResult
     private func call(_ body: String, _ args: [String: Any]) async -> Any? {
         if !ready { await withCheckedContinuation { waiting.append($0) } }
+        // Swift takes both ways to write an accented letter as equal, the page does not. The same file can arrive as either.
+        var args = args
+        for key in ["path", "to"] { if let p = args[key] as? String { args[key] = p.decomposedStringWithCanonicalMapping } }
         return try? await view.callAsyncJavaScript(body, arguments: args, in: nil, contentWorld: .page)
     }
 

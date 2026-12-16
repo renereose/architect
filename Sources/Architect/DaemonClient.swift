@@ -3,6 +3,7 @@ import Darwin
 
 struct SessionInfo: Decodable, Identifiable, Equatable {
     let id: String, project: String, cwd: String, title: String, pid: Int
+    let topic: String?
 }
 
 /// Client side of the protocol documented in Daemon.swift. All calls here block; call them off the main actor

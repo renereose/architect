@@ -42,7 +42,7 @@ struct CodeView: View {
         .task(id: root) {
             code.appear(root)
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(3))
+                await pollPause(3)
                 if !Task.isCancelled { await code.refresh(root) }
             }
         }
@@ -61,7 +61,12 @@ struct CodeView: View {
         }
         VStack(spacing: 12) {
             Text(text).font(.system(size: 13)).foregroundStyle(Theme.secondary)
-            if active == nil { Button("Go to file  ⌘P") { code.quickOpen = true } }
+            if active == nil {
+                HStack(spacing: 8) {
+                    Button("Go to file  ⌘P") { code.quickOpen = true }
+                    Button("New file  ⌘N") { code.askNew(in: root) }
+                }
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.bg)
     }

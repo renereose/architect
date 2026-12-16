@@ -88,7 +88,9 @@
 
     // savedAt: the version of each model that is on disk. A model at any other version has unsaved edits.
     const models = {}, views = {}, savedAt = {}, dirty = {}, timers = {};
-    let current = null, quiet = false;
+    let current = null, quiet = false, serial = 0;
+    // Numbered, because a renamed model keeps its first address and a new file may get the old name.
+    const address = path => monaco.Uri.file(path).with({ query: String(++serial) });
 
     const changed = path => {
       const m = models[path];
@@ -97,7 +99,7 @@
       if (d !== !!dirty[path]) { dirty[path] = d; post('dirty', d ? 'yes' : '', path); }
       clearTimeout(timers[path]);
       // The app keeps a copy of unsaved text, in case this web process goes away.
-      if (d) timers[path] = setTimeout(() => post('draft', m.getValue(), path), 400);
+      if (d) timers[path] = setTimeout(() => post('draft', m.getValue(), m.file), 400);
     };
     const markSaved = (path, version) => { savedAt[path] = version; changed(path); };
 
@@ -126,8 +128,9 @@
         if (dirty[path]) return false;
         silently(() => {
           if (models[path]) return setText(path, text);
-          models[path] = monaco.editor.createModel(text, undefined, monaco.Uri.file(path));
-          models[path].onDidChangeContent(() => changed(path));
+          const m = models[path] = monaco.editor.createModel(text, undefined, address(path));
+          m.file = path;
+          m.onDidChangeContent(() => changed(m.file));
         });
         markSaved(path, models[path].getAlternativeVersionId());
         return true;
@@ -146,6 +149,17 @@
         clearTimeout(timers[path]);
         models[path].dispose();
         for (const o of [models, views, savedAt, dirty, timers]) delete o[path];
+      },
+      // Renamed on disk: the same model goes on under the new name, with its unsaved edits and undo history.
+      rename(path, to) {
+        const m = models[path];
+        if (!m) return;
+        m.file = to;
+        for (const o of [models, views, savedAt, dirty, timers]) if (path in o) { o[to] = o[path]; delete o[path]; }
+        const probe = monaco.editor.createModel(m.getLineContent(1), undefined, address(to));  // finds the new name's language
+        monaco.editor.setModelLanguage(m, probe.getLanguageId());
+        probe.dispose();
+        if (current === path) { current = to; post('language', m.getLanguageId()); }
       },
       text(path) { const m = models[path]; return m ? { text: m.getValue(), version: m.getAlternativeVersionId() } : null; },
       saved(path, version) { if (models[path]) markSaved(path, version); },

@@ -28,7 +28,7 @@ struct RunsView: View {
         .task(id: project.id) {
             while !Task.isCancelled {
                 await model.refresh(project)
-                try? await Task.sleep(for: .seconds(3))
+                await pollPause(3)
             }
         }
         .onChange(of: run?.id) { _ in node = nil }

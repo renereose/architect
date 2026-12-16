@@ -52,16 +52,17 @@ final class HookServer: @unchecked Sendable {
 
     func stop() {
         lock.lock(); stopped = true; lock.unlock()
+        if let fd = DaemonClient.connect(path: path) { close(fd) }  // wakes the accept loop, which waits without a timeout
     }
 
     private var isStopped: Bool { lock.lock(); defer { lock.unlock() }; return stopped }
 
     private func acceptLoop(_ fd: Int32) {
-        while !isStopped {
-            var p = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
-            guard poll(&p, 1, 200) > 0 else { continue }  // wakes 5x a second to notice stop()
-            let conn = accept(fd, nil, nil)
+        while true {
+            let conn = accept(fd, nil, nil)  // sleeps until an agent calls: no timer
+            if isStopped { if conn >= 0 { close(conn) }; break }
             if conn >= 0 { DispatchQueue.global().async { [self] in handle(conn) } }
+            else if errno != EINTR { usleep(100_000) }  // out of file descriptors: do not spin
         }
         close(fd)
         unlink(path)

@@ -21,7 +21,7 @@ struct BrowserView: View {
                         model.autoLoaded.insert(project.id)
                         model.page(for: project.id).go(String(p))
                     }
-                    try? await Task.sleep(for: .seconds(3))
+                    await pollPause(3)
                 }
             }
     }

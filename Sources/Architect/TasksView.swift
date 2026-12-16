@@ -3,19 +3,18 @@ import SwiftUI
 struct TasksView: View {
     @EnvironmentObject private var terminals: Terminals
     @Binding var project: Project
-    @State private var newTitle = ""
     @State private var editing: TaskItem?
     @State private var deleting: TaskItem?
     @State private var target: TaskStatus?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                TextField("New task", text: $newTitle)
-                    .archField()
-                    .onSubmit(add)
-                Button("Add", action: add)
-                    .disabled(trimmedTitle.isEmpty)
+            HStack(spacing: 8) {
+                Button("New task") { editing = TaskItem(title: "") }.buttonStyle(ArchButton(primary: true))
+                Spacer()
+                Text("Send to dev with").font(.system(size: 12)).foregroundStyle(Theme.secondary)
+                SendWithMenu(selection: Binding(get: { project.sendWith ?? "" }, set: { project.sendWith = ($0 ?? "").isEmpty ? nil : $0 }),
+                             root: project.activePath)
             }
             // Columns share the width; below 200 points each they scroll sideways.
             GeometryReader { g in
@@ -30,26 +29,25 @@ struct TasksView: View {
         }
         .padding(16)
         .sheet(item: $editing) { task in
-            TaskSheet(task: task) { title, detail in
-                // Looked up again: an agent may have moved the task while the sheet was open.
-                guard let index = project.tasks.firstIndex(where: { $0.id == task.id }) else { return }
-                project.tasks[index].title = title
-                project.tasks[index].detail = detail
-            }
+            TaskSheet(task: task, isNew: !project.tasks.contains { $0.id == task.id }, project: project,
+                      onSave: { save($0, from: task, send: $1) }, onDelete: { project.tasks.removeAll { $0.id == task.id } })
         }
         .confirmationDialog("Delete \u{201C}\(deleting?.title ?? "")\u{201D}?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { task in
             Button("Delete", role: .destructive) { project.tasks.removeAll { $0.id == task.id } }
         } message: { _ in Text("This can't be undone.") }
     }
 
-    private var trimmedTitle: String {
-        newTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    private func add() {
-        guard !trimmedTitle.isEmpty else { return }
-        project.tasks.append(TaskItem(title: trimmedTitle))
-        newTitle = ""
+    private func save(_ edited: TaskItem, from original: TaskItem, send: Bool) {
+        // Looked up again, and only what the sheet changed is written: an agent may have moved the task meanwhile.
+        if let i = project.tasks.firstIndex(where: { $0.id == edited.id }) {
+            project.tasks[i].title = edited.title
+            project.tasks[i].detail = edited.detail
+            project.tasks[i].sendWith = edited.sendWith
+            if edited.status != original.status { project.tasks[i].status = edited.status }
+        } else {
+            project.tasks.append(edited)
+        }
+        if send { sendToDev(edited) }
     }
 
     private func move(_ task: TaskItem, to status: TaskStatus) {
@@ -60,7 +58,7 @@ struct TasksView: View {
     /// Starts a `claude` session in a new terminal with the task as its prompt, then moves the card to In dev.
     private func sendToDev(_ task: TaskItem) {
         guard let index = project.tasks.firstIndex(where: { $0.id == task.id }),
-              terminals.startClaude(in: project, prompt: task.prompt) != nil else { return }
+              terminals.startClaude(in: project, prompt: task.prompt, with: task.sendWith ?? project.sendWith ?? "") != nil else { return }
         project.tasks[index].status = .dev
         project.tasks[index].source = "Sent to claude"
     }
@@ -83,6 +81,10 @@ struct TasksView: View {
                 Text(status.title).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.primary)
                 Text("\(tasks.count)").font(.system(size: 12)).foregroundStyle(Theme.secondary)
                 Spacer()
+                Button { editing = TaskItem(title: "", status: status) } label: {
+                    Image(systemName: "plus").font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.secondary).frame(width: 18, height: 18).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).help("New task in \(status.title)").accessibilityLabel("New task in \(status.title)")
             }
             .padding(.horizontal, 4).padding(.bottom, 2)
             ScrollView(showsIndicators: false) {
@@ -109,7 +111,7 @@ struct TasksView: View {
             if let detail = task.detail, !task.isPlanStep {  // every step of a plan would preview the same lines
                 Text(detail).font(.system(size: 12)).foregroundStyle(Theme.terminalText).lineLimit(3)
             }
-            Text(task.source).font(.system(size: 11)).foregroundStyle(Theme.secondary)
+            Text(task.source + (task.sendWith.map { " · " + SendWith.label($0) } ?? "")).font(.system(size: 11)).foregroundStyle(Theme.secondary)
             if task.status == .inbox || task.status == .ready {
                 Button("Send to dev") { sendToDev(task) }.buttonStyle(ArchButton(primary: true)).padding(.top, 2)
             }

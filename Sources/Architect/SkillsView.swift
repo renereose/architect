@@ -29,7 +29,7 @@ struct SkillsView: View {
             while !Task.isCancelled {
                 let found = await Task.detached { ClaudeScan.scan(root) }.value
                 if found != items { items = found }
-                try? await Task.sleep(for: .seconds(5))
+                await pollPause(5)
             }
         }
     }
