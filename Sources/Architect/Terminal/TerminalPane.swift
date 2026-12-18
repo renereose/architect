@@ -38,11 +38,13 @@ struct TerminalPane: View {
         let info = terminals.sessions.first { $0.id == id }
         let cwd = info?.cwd ?? project.activePath
         let claude = info?.title == "claude"
+        let mark = terminals.mark(id)
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                PromptTile(title: info?.title ?? "")
+                PromptTile(title: info?.title ?? "", mark: mark)
                 Text(info.map(terminals.name) ?? "shell").font(.system(size: 12, weight: .medium))
                     .foregroundStyle(focused ? Theme.primary : Theme.secondary).lineLimit(1).layoutPriority(1)
+                if let mark { WorkStatusMark(mark: mark, label: true) }
                 Text(cwd.abbreviatingHome)
                     .font(.system(size: 11.5)).foregroundStyle(Theme.secondary)
                     .lineLimit(1).truncationMode(.middle)
@@ -72,6 +74,7 @@ struct TerminalPane: View {
             }
         }
         .onHover { hover = $0 }
+        .onAppear { if NSApp.isActive { terminals.seen(id) } }  // in view; coming back to the app is handled by Terminals
         .onDrop(of: DropFiles.types, isTargeted: $dropping) { providers in
             Task { terminals.paste(files: await DropFiles.paths(providers, claude: claude), into: id) }
             return true

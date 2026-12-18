@@ -27,7 +27,8 @@ import Darwin
 ///
 ///   {"op":"attach","id":"…","project":"…","cwd":"…","cols":80,"rows":24}
 ///       Creates the session if `id` is unknown: the user's login shell ($SHELL -l) in `cwd`,
-///       TERM=xterm-256color. `project` and `cwd` are stored and echoed back by `list`.
+///       TERM=xterm-256color, TERM_PROGRAM=Architect, ARCHITECT_TERMINAL_ID=`id` (hooks send it along, see
+///       HookInstaller). `project` and `cwd` are stored and echoed back by `list`.
 ///       The connection then becomes a stream:
 ///         daemon -> client: raw PTY bytes. First a replay of the last <= 256 KB of output,
 ///             then live output. After the replay the daemon sends SIGWINCH to the foreground
@@ -208,6 +209,7 @@ enum Daemon {
             env["TERM"] = "xterm-256color"
             env["COLORTERM"] = "truecolor"
             env["TERM_PROGRAM"] = "Architect"
+            env["ARCHITECT_TERMINAL_ID"] = id  // which terminal a Claude Code hook event comes from
             // Identity of whatever launched the app must not leak into its shells: zsh would "restore" an
             // Apple Terminal session, and `claude` would think it is nested inside another Claude Code.
             for key in ["TERM_PROGRAM_VERSION", "TERM_SESSION_ID", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT"] { env[key] = nil }

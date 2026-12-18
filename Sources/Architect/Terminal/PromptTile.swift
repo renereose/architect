@@ -1,10 +1,12 @@
 import SwiftUI
 
 /// The small rounded icon tile for the program running in a terminal, used in sidebar rows and pane headers.
-/// An app icon of sorts: its colors are the same in every theme.
+/// An app icon of sorts: its colors are the same in every theme. A ring around it in a theme colour says that Claude
+/// in it waits for an answer or finished unseen (see WorkStatusMark, which sits next to it).
 struct PromptTile: View {
     /// Foreground process name.
     var title = ""
+    var mark: WorkMark?
 
     var body: some View {
         Group {
@@ -17,6 +19,13 @@ struct PromptTile: View {
         .frame(width: 20, height: 16)
         .background(RoundedRectangle(cornerRadius: 5).fill(fill))
         .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(.white.opacity(0.12), lineWidth: 1))
+        .overlay {
+            // outside the tile, with a gap: the Claude tile is orange itself
+            if let mark, mark == .needsInput || mark == .done {
+                RoundedRectangle(cornerRadius: 7.5).strokeBorder(WorkStatusMark.color(mark), lineWidth: mark == .needsInput ? 1.5 : 1)
+                    .padding(-2.5).allowsHitTesting(false)
+            }
+        }
     }
 
     private var fill: Color {

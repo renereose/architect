@@ -6,15 +6,22 @@ import Foundation
 enum McpServer {
     static let name = "architect"
 
-    /// Shown to the agent by its client; this is what makes it use the tools without being asked.
+    /// Keeps the board true to what agents are doing. Also told to every session that starts in a project, with the
+    /// open tasks (see Store.sessionStart), so it does not hang on the agent reading these instructions.
+    static let boardRule = """
+        Before you plan or make the first change of any piece of work, call list_tasks. If a task covers the work, \
+        call update_task with status "dev" first; if none does and the work is more than a trivial fix, add it with \
+        add_task and move it to dev. Set it to "review" when the work is ready.
+        """
+
+    /// Shown to the agent by its client; this is what makes it use the tools without being asked. Every connected
+    /// session pays for its length.
     static let instructions = """
         This project is tracked in Architect, its owner's project board. Use these tools without being asked:
+        - \(boardRule)
         - When you write a plan or find follow-up work, file every step or item with add_task, one call each, \
         with enough detail that a fresh session could do it. Do not file steps you are about to do yourself right now.
         - When you make a design or architecture choice the owner should confirm, record it with propose_decision.
-        - When you were started on a task from the board, call update_task with status "review" when the work is \
-        ready to be looked at.
-        - Call list_tasks before planning, so you do not file work that is already on the board.
         """
 
     static let tools: [[String: Any]] = [

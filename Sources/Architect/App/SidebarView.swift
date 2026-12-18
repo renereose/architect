@@ -98,6 +98,7 @@ struct SidebarView: View {
                         Text(project.name).font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(current ? Theme.primary : Theme.secondary).lineLimit(1)
                         if folded { Text("\(sessions.count)").font(.system(size: 11)).foregroundStyle(Theme.secondary).opacity(sessions.isEmpty ? 0 : 1) }
+                        if folded, let r = terminals.rollUp(project.id) { WorkStatusMark(mark: r.mark, count: r.needsInput) }
                         Spacer(minLength: 0)
                         if hovered != project.id, let r = disk.reports[project.id] {
                             Text(ByteCountFormatter.string(fromByteCount: r.total, countStyle: .file))
@@ -133,25 +134,27 @@ struct SidebarView: View {
     private func row(_ s: SessionInfo, _ project: Project) -> some View {
         let selected = selection == project.id && tab == .sessions && terminals.focusedPane(project.id) == s.id
         let name = terminals.name(s)
+        let mark = terminals.mark(s.id)
         return Button {
             selection = project.id
             tab = .sessions
             terminals.show(s.id, in: project.id)
         } label: {
             HStack(spacing: 8) {
-                PromptTile(title: s.title)
+                PromptTile(title: s.title, mark: mark)
                 Text(name).font(.system(size: 12.5)).foregroundStyle(selected ? Theme.primary : Theme.terminalText).lineLimit(1).layoutPriority(1)
                 if name == s.title {  // a named Claude session does not need its folder
                     Text(s.cwd.abbreviatingHome).font(.system(size: 11.5)).foregroundStyle(Theme.secondary)
                         .lineLimit(1).truncationMode(.middle)
                 }
                 Spacer(minLength: 0)
+                if let mark { WorkStatusMark(mark: mark) }
             }
             .padding(.leading, 10).padding(.trailing, 8).frame(height: 30)
             .hoverRow(selected: selected, radius: 8)
         }
         .buttonStyle(.plain)
-        .help(name + "\n" + s.cwd.abbreviatingHome)
+        .help(name + "\n" + s.cwd.abbreviatingHome + (mark.map { "\n" + $0.help } ?? ""))
         .contextMenu {
             Button("Open to the Side") {
                 selection = project.id

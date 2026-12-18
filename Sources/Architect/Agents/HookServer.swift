@@ -1,11 +1,15 @@
 import Foundation
 
 /// Receives Claude Code hook payloads and MCP tool calls (see McpServer) on a Unix socket: one connection per
-/// event, JSON in. Hooks get nothing written back (a SessionStart hook's stdout goes into the agent's context). Closes as soon as it holds a complete object,
-/// so `nc` returns at once instead of waiting for the peer.
+/// event, JSON in. A hook payload comes wrapped as {"architect_terminal": id, "architect_hook": payload} (see
+/// HookInstaller.command) and is handed on as the payload with "architect_terminal" added. Only a SessionStart hook
+/// gets an answer written back, which its command prints into the agent's context. Closes as soon as it holds a
+/// complete object, so `nc` returns at once instead of waiting for the peer.
 final class HookServer: @unchecked Sendable {
     static let socketPath = supportDir.appendingPathComponent("hooks.sock").path
     static let maxBytes = 4_000_000
+    /// Posted on the main queue with each hook payload as its user info, for Terminals.
+    static let received = Notification.Name("ArchitectHookReceived")
 
     private let path: String
     private let onEvent: @Sendable ([String: Any]) -> Data?
@@ -79,7 +83,8 @@ final class HookServer: @unchecked Sendable {
             if n > 0 { data.append(contentsOf: buf[0..<n]) }
             // ponytail: only tries to parse when the last byte is "}", so a half-sent object is not re-parsed per chunk
             if n <= 0 || data.last(where: { $0 != 10 && $0 != 13 && $0 != 32 }) == UInt8(ascii: "}") {
-                if let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                if var obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                    if let hook = obj["architect_hook"] as? [String: Any] { obj = hook.merging(["architect_terminal": obj["architect_terminal"] ?? ""]) { $1 } }
                     if let answer = onEvent(obj) { _ = Daemon.writeAll(fd, [UInt8](answer)) }
                     return
                 }

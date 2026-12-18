@@ -72,8 +72,14 @@ final class Store: ObservableObject {
             if payload["architect_mcp"] != nil {  // a tool call waits for its answer
                 return DispatchQueue.main.sync { MainActor.assumeIsolated { self?.mcp(payload) } }
             }
-            Task { @MainActor in self?.ingest(payload); self?.notify(payload) }
-            return nil
+            // a starting Claude session waits for the board, which its hook prints into its context
+            let answer = payload["hook_event_name"] as? String == "SessionStart"
+                ? DispatchQueue.main.sync { MainActor.assumeIsolated { self?.sessionStart(payload) } } : nil
+            Task { @MainActor in
+                self?.ingest(payload); self?.notify(payload)
+                NotificationCenter.default.post(name: HookServer.received, object: nil, userInfo: payload)  // terminal status
+            }
+            return answer
         }
         guard server.start() else { return }
         hookServer = server

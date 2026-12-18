@@ -32,8 +32,7 @@ extension Store {
             guard filter.isEmpty || TaskStatus(rawValue: filter) != nil else {
                 return reply("Unknown status \"\(filter)\". Use inbox, ready, dev, review or done.", error: true)
             }
-            let lines = projects[i].tasks.filter { filter.isEmpty || $0.status.rawValue == filter }
-                .map { "\(short($0.id)) [\($0.status.rawValue)] \($0.title)" }
+            let lines = projects[i].tasks.filter { filter.isEmpty || $0.status.rawValue == filter }.map(Self.line)
             return reply(lines.isEmpty ? "No tasks." : lines.joined(separator: "\n"))
 
         case "update_task":
@@ -60,5 +59,22 @@ extension Store {
         default:
             return reply("Unknown tool \(tool).", error: true)
         }
+    }
+
+    /// A task as agents see it: short id, column, title.
+    static func line(_ t: TaskItem) -> String { "\(String(t.id.uuidString.prefix(8)).lowercased()) [\(t.status.rawValue)] \(t.title)" }
+
+    /// What a Claude session that starts in a project is told, as its SessionStart hook prints it into its context:
+    /// the open tasks, at most 20 with work in progress first, and the board rule. Nil outside every project.
+    func sessionStart(_ p: [String: Any]) -> Data? {
+        guard let cwd = p["cwd"] as? String, let i = project(forCwd: cwd) else { return nil }
+        let order = ["dev", "ready", "review", "inbox"]
+        func rank(_ t: TaskItem) -> Int { order.firstIndex(of: t.status.rawValue) ?? order.count }
+        let open = projects[i].tasks.enumerated().filter { $0.element.status != .done }
+            .sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map(\.element)
+        var text = open.isEmpty ? "No open tasks on this project's Architect board."
+            : "Open tasks on this project's Architect board (id [column] title):\n" + open.prefix(20).map(Self.line).joined(separator: "\n")
+        if open.count > 20 { text += "\n… and \(open.count - 20) more: list_tasks shows them all." }
+        return Data((text + "\n" + McpServer.boardRule + "\n").utf8)
     }
 }

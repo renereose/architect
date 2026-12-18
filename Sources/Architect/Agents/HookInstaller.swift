@@ -5,18 +5,25 @@ import Foundation
 enum HookInstaller {
     static let marker = "hooks.sock"
     static let mcpPermission = "mcp__\(McpServer.name)"
-    /// Event, matcher, and whether it only counts in our own terminals: the last two become notifications (see
-    /// Notices), which the owner does not want for a Claude they run elsewhere.
+    /// Event, matcher, and whether it only counts in our own terminals. Every event that fires starts a shell, and
+    /// unless `ours` stops it outside our terminals, `cat` and `nc` too. SessionStart hands the agent the board (see
+    /// Store.sessionStart); the `ours` ones set a terminal's status (see WorkState), and Stop and Notification also
+    /// become notifications (see Notices), which the owner does not want for a Claude they run elsewhere.
+    /// Interrupt (Esc, or a refused permission) and StopFailure (an API error) end a turn without Stop.
     static let events: [(name: String, matcher: String?, ours: Bool)] = [
         ("PostToolUse", "TodoWrite|TaskCreate|TaskUpdate|ExitPlanMode", false), ("SubagentStop", nil, false), ("SessionStart", nil, false),
-        ("Stop", nil, true), ("Notification", "permission_prompt|elicitation_dialog|agent_needs_input", true),
+        ("UserPromptSubmit", nil, true), ("Stop", nil, true), ("StopFailure", nil, true), ("Interrupt", nil, true),
+        ("Notification", "permission_prompt|elicitation_dialog|agent_needs_input", true),
     ]
     /// In front of a command: skips it outside our terminals, which the daemon starts with this TERM_PROGRAM.
     static let onlyOurs = "[ \"$TERM_PROGRAM\" != Architect ] || "
 
-    /// Always exits 0 and prints nothing, whether or not the app is listening.
+    /// Sends the payload wrapped with the id of the terminal it runs in (ARCHITECT_TERMINAL_ID, set by the daemon;
+    /// empty elsewhere), see HookServer. Prints what the app answers, which is nothing except for SessionStart. Always
+    /// exits 0, and prints nothing when the app is not listening.
     static func command(socket: String = HookServer.socketPath) -> String {
-        "/usr/bin/nc -U -w 2 '\(socket.replacingOccurrences(of: "'", with: "'\\''"))' >/dev/null 2>&1 || true"
+        "{ printf '{\"architect_terminal\":\"%s\",\"architect_hook\":' \"$ARCHITECT_TERMINAL_ID\"; /bin/cat; printf '}'; } 2>/dev/null"
+            + " | /usr/bin/nc -U -w 2 '\(socket.replacingOccurrences(of: "'", with: "'\\''"))' 2>/dev/null || true"
     }
 
     static func settingsURL(project path: String) -> URL {

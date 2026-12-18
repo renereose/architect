@@ -12,6 +12,9 @@ final class LiveTerminal: TerminalViewDelegate {
     /// would wrap it into garbage.
     var connect: ((Int, Int) -> Attached?)?
     var onTitle: ((String) -> Void)?
+    /// A key typed (or a path dropped) into the terminal. Not for escape sequences: arrow keys, and the mouse and
+    /// focus reports a full-screen program asks for, are no answer to a question.
+    var onInput: (() -> Void)?
     private var pending: DispatchWorkItem?
     private var painted: Palette?
     private var size = (cols: 80, rows: 25)  // SwiftTerm's size before the first layout
@@ -45,7 +48,10 @@ final class LiveTerminal: TerminalViewDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
-    func send(source: TerminalView, data: ArraySlice<UInt8>) { conn?.send(data) }
+    func send(source: TerminalView, data: ArraySlice<UInt8>) {
+        conn?.send(data)
+        if data.first != 0x1B { onInput?() }
+    }
     func sizeChanged(source: TerminalView, newCols: Int, newRows: Int) {
         size = (newCols, newRows)
         if let conn { conn.resize(cols: newCols, rows: newRows) } else { attachSoon() }
@@ -84,6 +90,9 @@ final class Terminals: ObservableObject {
     /// What the program in a session calls itself (Claude Code: the session's topic). Opened terminals only:
     /// it is ahead of the daemon's `topic`, which comes with the next poll.
     @Published private var titles: [String: String] = [:]
+    /// What Claude Code does in each session, from its hooks. Kept here only: after a restart of the app a status
+    /// comes back with the next event.
+    @Published private(set) var work: [String: WorkState] = [:]
     private var live: [String: LiveTerminal] = [:]
     private var started = false
 
@@ -99,6 +108,14 @@ final class Terminals: ObservableObject {
                 DispatchQueue.main.async { self?.focus(id) }
             }
             return e
+        }
+        // Hook events come from Store, which receives them; coming back to the app is looking at what is on screen.
+        NotificationCenter.default.addObserver(forName: HookServer.received, object: nil, queue: .main) { [weak self] n in
+            let payload = n.userInfo as? [String: Any] ?? [:]
+            MainActor.assumeIsolated { self?.hook(payload) }
+        }
+        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.work.keys.filter { self?.inView($0) == true }.forEach { self?.seen($0) } }
         }
         Task {
             _ = await Task.detached { DaemonClient.ensureRunning() }.value
@@ -117,6 +134,44 @@ final class Terminals: ObservableObject {
     func name(_ s: SessionInfo) -> String {
         s.title == "claude" ? titles[s.id] ?? s.topic ?? s.title : s.title
     }
+
+    /// One hook event. It counts only with the id of the terminal it came from, which the daemon puts in every
+    /// terminal's environment and the hook command sends along: Claude sessions in one folder are told apart by it.
+    func hook(_ payload: [String: Any]) {
+        guard let id = payload["architect_terminal"] as? String, !id.isEmpty, var next = WorkState.after(payload, work[id]) else { return }
+        if !next.seen, inView(id) { next.seen = true }
+        if work[id] != next { work[id] = next }
+    }
+
+    /// The owner typed into a terminal that waited for an answer: that was the answer, and Claude carries on.
+    func typed(_ id: String) {
+        if work[id]?.status == .needsInput { work[id] = WorkState(status: .working) }
+    }
+
+    /// The terminal was in view: a finished turn is no longer new, an exited Claude is forgotten.
+    func seen(_ id: String) {
+        guard var w = work[id], !w.seen else { return }
+        w.seen = true
+        work[id] = w.status == .exited ? nil : w
+    }
+
+    func mark(_ id: String) -> WorkMark? { work[id]?.mark }
+
+    /// For a folded project: the most urgent mark among its terminals, and how many wait for an answer.
+    func rollUp(_ project: UUID) -> (mark: WorkMark, needsInput: Int)? {
+        WorkMark.rollUp(sessions(of: project).compactMap { mark($0.id) })
+    }
+
+    /// Shown as a pane of the project on screen, on its Sessions tab, while the app is in front.
+    private func inView(_ id: String) -> Bool {
+        guard NSApp?.isActive == true, UserDefaults.standard.string(forKey: "tab") == ProjectTab.sessions.rawValue,
+              let project = UserDefaults.standard.string(forKey: "selectedProject").flatMap(UUID.init(uuidString:)) else { return false }
+        return paneIDs(project).contains(id)
+    }
+
+    /// What the daemon names a session whose shell is in front again (see Daemon.Session.title).
+    private static let shells: Set<String> = ["zsh", "bash", "fish", "sh", "dash", "ksh", "tcsh", "nu",
+                                              URL(fileURLWithPath: ProcessInfo.processInfo.environment["SHELL"] ?? "zsh").lastPathComponent]
 
     /// Types dropped files into a terminal as a paste, and focuses it.
     func paste(files paths: [String], into id: String) {
@@ -223,6 +278,7 @@ final class Terminals: ObservableObject {
         l.paint(Theme.palette)
         view.terminalDelegate = l
         live[id] = l
+        l.onInput = { [weak self] in self?.typed(id) }
         l.onTitle = { [weak self] title in
             guard let topic = Daemon.topic(of: title) else { return }
             DispatchQueue.main.async {
@@ -255,6 +311,13 @@ final class Terminals: ObservableObject {
         if let eof, !newIDs.contains(eof) { gone.insert(eof) }
         if new != sessions { sessions = new }
         for id in gone { forget(id) }
+        // Claude Code has no hook that is sure to run when it ends (a crash, a kill), so the shell in front again
+        // says it. Not for a few seconds after an event: this list may be older than the Claude that sent it.
+        for s in new where Self.shells.contains(s.title) {
+            if let w = work[s.id], w.status != .exited, Date().timeIntervalSince(w.at) > 3 {
+                work[s.id] = inView(s.id) ? nil : WorkState(status: .exited, seen: false)
+            }
+        }
         if let eof, newIDs.contains(eof) {  // we were dropped but the session lives: re-attach with a fresh view
             live[eof] = nil
             epoch[eof, default: 0] += 1
@@ -264,6 +327,7 @@ final class Terminals: ObservableObject {
     private func forget(_ id: String) {
         if let l = live.removeValue(forKey: id) { l.conn?.close() }
         titles[id] = nil
+        work[id] = nil
         for (key, columns) in panes where columns.contains(where: { $0.ids.contains(id) }) { panes[key] = without(id, columns) }
         if focused == id { focused = nil }
     }

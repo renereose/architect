@@ -26,6 +26,7 @@ enum Check {
         report("parser: tasks land in inbox, no duplicates, completed moves to done", parser(homePath))
         report("installer: install twice, unrelated content kept, uninstall restores", installer(homePath))
         report("hook command: payload reaches the server, fast, silent, exit 0 without app", hookCommand(homePath))
+        report("work status: hooks to statuses per terminal id, roll-up, board at session start, hook upgrade", workStatus(homePath))
         report("projects: an unreadable file is kept, rename and order are saved, what Send to dev asks and starts", projects())
         report("git: state, recent commits, switch, refusal on uncommitted changes, worktree", git(homePath))
         report("mcp: handshake, tool list, add/list/update task, propose decision, errors", mcp(homePath))
