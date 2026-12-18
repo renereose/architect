@@ -44,6 +44,8 @@ class Setting: Identifiable, Hashable {
     /// Choices only: the values as stored, and the names shown for them, in the same order.
     let options: [String]
     let optionTitles: [String]
+    /// Asked in the welcome wizard when set, lowest first; a section's flagged settings share one step. Set with `askedOnFirstRun`.
+    private(set) var firstRun: Int?
     var id: String { key }
 
     fileprivate init(_ key: String, _ kind: Kind, _ value: SettingValue, _ title: String, _ detail: String, section: String?,
@@ -52,6 +54,13 @@ class Setting: Identifiable, Hashable {
         self.section = section ?? String(key.prefix { $0 != "." })
         self.range = range; self.options = options
         optionTitles = titles ?? options.map(Setting.words)
+    }
+
+    /// Asks this setting in the welcome wizard, at `order` among the others: `static let x = bool(...).askedOnFirstRun(40)`.
+    @discardableResult
+    func askedOnFirstRun(_ order: Int) -> Self {
+        firstRun = order
+        return self
     }
 
     static func == (a: Setting, b: Setting) -> Bool { a.key == b.key }

@@ -44,7 +44,7 @@ extension Setting {
 
     static let terminalFontFamily = string("terminal.fontFamily", "", "Font",
         "Name of a monospaced font. Empty uses the system's (SF Mono).")
-    static let terminalFontSize = double("terminal.fontSize", 12, "Font size", "In points.", in: 6...72)
+    static let terminalFontSize = double("terminal.fontSize", 12, "Font size", "In points.", in: 6...72).askedOnFirstRun(10)
     static let terminalLineHeight = double("terminal.lineHeight", 1, "Line height",
         "The height of a line, as a multiple of the font's own.", in: 0.8...3)
     static let terminalCursorShape = choice("terminal.cursorShape", "block", "Cursor",
@@ -69,13 +69,13 @@ extension Setting {
         "Busy output costs far less processor time. Off draws on the processor.")
     static let terminalNewPlacement = choice("terminal.newPlacement", "here", "New terminals open",
         "Where a new terminal goes: in the focused pane, or beside or below it.",
-        options: ["here", "right", "below"], titles: ["In the focused pane", "To the right", "Below"])
+        options: ["here", "right", "below"], titles: ["In the focused pane", "To the right", "Below"]).askedOnFirstRun(11)
 
     // MARK: Editor
 
     static let editorFontFamily = string("editor.fontFamily", "", "Font",
         "A font name, or a CSS list of them. Empty uses the system's monospaced font.")
-    static let editorFontSize = double("editor.fontSize", 12.5, "Font size", "In points.", in: 6...72)
+    static let editorFontSize = double("editor.fontSize", 12.5, "Font size", "In points.", in: 6...72).askedOnFirstRun(20)
     static let editorLineHeight = double("editor.lineHeight", 1.6, "Line height",
         "The height of a line, as a multiple of the font size.", in: 0.8...3)
     static let editorLigatures = bool("editor.ligatures", false, "Ligatures",
@@ -109,9 +109,9 @@ extension Setting {
     // MARK: Notifications
 
     static let notificationsClaudeFinished = bool("notifications.claudeFinished", true, "When Claude finishes",
-        "A notice when Claude Code stops in one of your terminals while you look elsewhere.")
+        "A notice when Claude Code stops in one of your terminals while you look elsewhere.").askedOnFirstRun(30)
     static let notificationsClaudeNeedsInput = bool("notifications.claudeNeedsInput", true, "When Claude needs you",
-        "A notice when Claude Code waits for an answer or a permission.")
+        "A notice when Claude Code waits for an answer or a permission.").askedOnFirstRun(31)
     static let notificationsSound = bool("notifications.sound", true, "Sound", "Notices play the system sound.")
 
     // MARK: Browser
@@ -120,7 +120,7 @@ extension Setting {
     static let browserOpenConsole = bool("browser.openConsole", true, "Show the console",
         "The console and network log start open beside the page.")
     static let browserEngine = string("browser.engine", "builtin", "Browser",
-        "Built-in shows pages inside Architect. A Chromium browser you have (its bundle id) opens each page in that browser's own window, with its own profile: sign-in popups and extensions work. Architect keeps the tabs, address bar and console.")
+        "What shows the Browser tab's pages: the built-in view, or a Chromium browser you have installed.").askedOnFirstRun(50)
 
     // MARK: Keys
 

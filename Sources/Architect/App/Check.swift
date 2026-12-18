@@ -52,6 +52,7 @@ enum Check {
         report("settings schema: defaults, only changes written, unknown keys kept, bad values reported, project overrides, hand edits", settingsSchema(homePath))
         report("updates: versions, release parsing, skip, once a day", updates())
         report("editor settings: options mapping, autosave rules, trim and final newline, size limit, hidden folders, named keys, code commands", codeSettings(homePath))
+        report("settings window: row controls, changes and project overrides, search, shortcut conflicts into the registry and menus, theme files, wizard steps", settingsWindow(homePath))
         report("quit: daemon exits, its terminals end, socket removed", daemon.map(quit) ?? "daemon did not start")
         daemon?.terminate()
         daemon?.waitUntilExit()

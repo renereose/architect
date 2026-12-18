@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The choice to connect projects to Claude Code, and what that changes. Shown in the welcome wizard and in Settings.
+/// The choice to connect projects to Claude Code, and what that changes. Shown in the welcome wizard and in Settings › Agents.
 struct ConnectClaudeView: View {
     @EnvironmentObject private var store: Store
     @State private var found = true

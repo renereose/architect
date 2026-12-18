@@ -38,6 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Needed so the window comes to the front when launched with `swift run`.
         NSApp.setActivationPolicy(.regular)
         Preferences.shared.applyAppearance()
+        ShortcutOverrides.start()
         _ = Notices.shared  // listening before the click on a notice that started the app arrives
         // A test instance stays behind, so it does not catch what the owner is typing elsewhere.
         if ProcessInfo.processInfo.environment["ARCHITECT_HOME"] == nil { NSApp.activate(ignoringOtherApps: true) }
@@ -60,6 +61,10 @@ struct ArchitectApp: App {
     @AppStorage("sidebar") private var sidebar = true
     @AppStorage("selectedProject") private var selectedProject = ""
     private var project: Project? { store.projects.first { $0.id.uuidString == selectedProject } }
+
+    init() {
+        ShortcutOverrides.follow()  // before the menu bar is first built, so it has the saved shortcuts
+    }
 
     var body: some Scene {
         WindowGroup("Architect", id: "main") {
@@ -99,13 +104,9 @@ struct ArchitectApp: App {
             }
         }
         Settings {
-            TabView {
-                ThemeSettingsView().tabItem { Label("Themes", systemImage: "paintpalette") }
-                ConnectClaudeView().padding(24).frame(width: 720, alignment: .leading).background(Theme.bg)
-                    .tabItem { Label("Claude Code", systemImage: "asterisk") }
-            }
-            .environmentObject(store)
+            SettingsView().environmentObject(store)
         }
+        .windowResizability(.contentMinSize)
     }
 
     private var registry: CommandRegistry { .shared }
