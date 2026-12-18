@@ -4,8 +4,15 @@ struct TasksView: View {
     @EnvironmentObject private var terminals: Terminals
     @Binding var project: Project
     @State private var editing: TaskItem?
-    @State private var deleting: TaskItem?
-    @State private var target: TaskStatus?
+    @State private var deleting: [TaskItem] = []
+    @State private var spot: DropSpot?
+    @State private var filter = TaskFilter()
+    /// The selected cards, and the one the arrow keys move from.
+    @State private var selection: Set<UUID> = []
+    @State private var cursor: UUID?
+    @State private var heights: [UUID: CGFloat] = [:]
+    @FocusState private var boardFocus: Bool
+    @FocusState private var searchFocus: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -16,6 +23,7 @@ struct TasksView: View {
                 SendWithMenu(selection: Binding(get: { project.sendWith ?? "" }, set: { project.sendWith = ($0 ?? "").isEmpty ? nil : $0 }),
                              root: project.activePath)
             }
+            filterBar
             // Columns share the width; below 200 points each they scroll sideways.
             GeometryReader { g in
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -26,15 +34,131 @@ struct TasksView: View {
                     }
                 }
             }
+            .focusable().focusEffectDisabled().focused($boardFocus)
+            .onKeyPress(phases: .down) { press in key(press) }
         }
         .padding(16)
         .sheet(item: $editing) { task in
             TaskSheet(task: task, isNew: !project.tasks.contains { $0.id == task.id }, project: project,
                       onSave: { save($0, from: task, send: $1) }, onDelete: { project.tasks.removeAll { $0.id == task.id } })
         }
-        .confirmationDialog("Delete \u{201C}\(deleting?.title ?? "")\u{201D}?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { task in
-            Button("Delete", role: .destructive) { project.tasks.removeAll { $0.id == task.id } }
-        } message: { _ in Text("This can't be undone.") }
+        .confirmationDialog(deleting.count == 1 ? "Delete \u{201C}\(deleting[0].title)\u{201D}?" : "Delete \(deleting.count) tasks?",
+                            isPresented: Binding(get: { !deleting.isEmpty }, set: { if !$0 { deleting = [] } })) {
+            Button("Delete", role: .destructive) {
+                let ids = Set(deleting.map(\.id))
+                project.tasks.removeAll { ids.contains($0.id) }
+                selection.subtract(ids)
+            }
+        } message: { Text("This can't be undone.") }
+    }
+
+    private var filterBar: some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass").font(.system(size: 11)).foregroundStyle(Theme.secondary)
+                TextField("Search tasks", text: $filter.query).textFieldStyle(.plain).font(.system(size: 12)).focused($searchFocus)
+                    .onSubmit { boardFocus = true }.accessibilityLabel("Search tasks")
+            }
+            .padding(.horizontal, 8).frame(width: 220, height: 26)
+            .background(Theme.inset, in: RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(searchFocus ? Theme.accent : Theme.line, lineWidth: 1))
+            Menu {
+                Button("Any label") { filter.label = nil }
+                Divider()
+                ForEach(project.tasks.allLabels, id: \.self) { label in
+                    Button { filter.label = label } label: { Text(filter.label == label ? "\u{2713} \(label)" : label) }
+                }
+            } label: { Text(filter.label ?? "Label") }
+                .menuStyle(.borderlessButton).fixedSize().disabled(project.tasks.allLabels.isEmpty)
+            Menu {
+                Button("Any priority") { filter.priority = nil }
+                Divider()
+                ForEach(TaskPriority.allCases) { p in
+                    Button { filter.priority = p } label: { Text(filter.priority == p ? "\u{2713} \(p.title)" : p.title) }
+                }
+            } label: { Text(filter.priority?.title ?? "Priority") }
+                .menuStyle(.borderlessButton).fixedSize()
+            if filter.isActive {
+                Button("Clear") { filter = TaskFilter() }.buttonStyle(ArchButton()).help("Clear the search and filters")
+            }
+            Spacer()
+            // ⌘F focuses the search field.
+            Button("") { searchFocus = true }.keyboardShortcut("f", modifiers: .command).opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
+        }
+    }
+
+    private func visible(_ status: TaskStatus) -> [TaskItem] { project.tasks.filter { $0.status == status && filter.matches($0) } }
+
+    /// The cards a menu or key acts on: the whole selection when this card is in it, else just this card.
+    private func targets(_ task: TaskItem) -> Set<UUID> { selection.contains(task.id) ? selection : [task.id] }
+
+    private func moveTasks(_ ids: Set<UUID>, to status: TaskStatus, before: UUID? = nil) {
+        project.tasks.move(ids, to: status, before: before)
+    }
+
+    private func click(_ task: TaskItem) {
+        boardFocus = true
+        let flags = NSEvent.modifierFlags
+        if flags.contains(.command) {
+            if selection.contains(task.id) { selection.remove(task.id) } else { selection.insert(task.id) }
+        } else if flags.contains(.shift), let from = cursor {
+            let flat = TaskStatus.allCases.flatMap { visible($0) }.map(\.id)
+            if let a = flat.firstIndex(of: from), let b = flat.firstIndex(of: task.id) { selection = Set(flat[min(a, b)...max(a, b)]) }
+        } else {
+            selection = [task.id]
+        }
+        cursor = task.id
+    }
+
+    private func key(_ press: KeyPress) -> KeyPress.Result {
+        let mods = press.modifiers
+        let cols = TaskStatus.allCases.map { visible($0).map(\.id) }
+        switch press.key {
+        case .upArrow, .downArrow, .leftArrow, .rightArrow:
+            if mods.contains(.option) && mods.contains(.command) && (press.key == .leftArrow || press.key == .rightArrow) {
+                shiftSelected(press.key == .rightArrow ? 1 : -1)
+                return .handled
+            }
+            guard let from = cursor, let c = cols.firstIndex(where: { $0.contains(from) }), let r = cols[c].firstIndex(of: from) else {
+                guard let first = cols.first(where: { !$0.isEmpty })?.first else { return .handled }
+                cursor = first; selection = [first]
+                return .handled
+            }
+            var next: UUID?
+            switch press.key {
+            case .upArrow: next = cols[c][max(0, r - 1)]
+            case .downArrow: next = cols[c][min(cols[c].count - 1, r + 1)]
+            default:
+                let step = press.key == .rightArrow ? 1 : -1
+                var j = c + step
+                while cols.indices.contains(j), cols[j].isEmpty { j += step }
+                if cols.indices.contains(j) { next = cols[j][min(r, cols[j].count - 1)] }
+            }
+            if let next { cursor = next; selection = [next] }
+            return .handled
+        case .return:
+            guard let cursor, let task = project.tasks.first(where: { $0.id == cursor }) else { return .ignored }
+            editing = task
+            return .handled
+        case .delete where mods.contains(.command):
+            deleting = project.tasks.filter { selection.contains($0.id) }
+            return .handled
+        case .escape:
+            selection = []
+            return .handled
+        default:
+            return .ignored
+        }
+    }
+
+    /// ⌥⌘→ and ⌥⌘←: every selected card goes one column on, each column's cards together and in their order.
+    private func shiftSelected(_ delta: Int) {
+        let all = TaskStatus.allCases
+        for (i, status) in all.enumerated() {
+            let ids = Set(project.tasks.filter { $0.status == status && selection.contains($0.id) }.map(\.id))
+            let to = i + delta
+            if !ids.isEmpty, all.indices.contains(to) { moveTasks(ids, to: all[to]) }
+        }
     }
 
     private func save(_ edited: TaskItem, from original: TaskItem, send: Bool) {
@@ -43,16 +167,13 @@ struct TasksView: View {
             project.tasks[i].title = edited.title
             project.tasks[i].detail = edited.detail
             project.tasks[i].sendWith = edited.sendWith
+            project.tasks[i].priority = edited.priority
+            project.tasks[i].labels = edited.labels
             if edited.status != original.status { project.tasks[i].status = edited.status }
         } else {
             project.tasks.append(edited)
         }
         if send { sendToDev(edited) }
-    }
-
-    private func move(_ task: TaskItem, to status: TaskStatus) {
-        guard let index = project.tasks.firstIndex(where: { $0.id == task.id }) else { return }
-        project.tasks[index].status = status
     }
 
     /// Starts a `claude` session in a new terminal with the task as its prompt, then moves the card to In dev.
@@ -74,7 +195,8 @@ struct TasksView: View {
     }
 
     private func column(for status: TaskStatus) -> some View {
-        let tasks = project.tasks.filter { $0.status == status }
+        let tasks = visible(status)
+        let line = Capsule().fill(Theme.accent).frame(height: 2)
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Circle().fill(tint(status)).frame(width: 7, height: 7)
@@ -88,50 +210,44 @@ struct TasksView: View {
             }
             .padding(.horizontal, 4).padding(.bottom, 2)
             ScrollView(showsIndicators: false) {
-                VStack(spacing: 8) { ForEach(tasks) { card(for: $0) } }
+                VStack(spacing: 8) {
+                    ForEach(Array(tasks.enumerated()), id: \.element.id) { i, task in
+                        if spot == DropSpot(status: status, before: task.id) { line }
+                        card(for: task)
+                            .onDrop(of: [.plainText], delegate: TaskDrop(status: status, card: task.id, next: i + 1 < tasks.count ? tasks[i + 1].id : nil,
+                                                                         height: heights[task.id] ?? 60, spot: $spot) { moveTasks($0, to: status, before: $1) })
+                    }
+                    if spot == DropSpot(status: status, before: nil) { line }
+                }
             }
         }
         .padding(8)
         .frame(maxHeight: .infinity, alignment: .top)
         .background(Theme.window, in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.accent, lineWidth: target == status ? 1.5 : 0))
-        // A card carries its task's id as text, so text dragged in from elsewhere matches no task and is refused.
-        .dropDestination(for: String.self) { ids, _ in
-            guard let task = project.tasks.first(where: { ids.contains($0.id.uuidString) }) else { return false }
-            move(task, to: status)
-            return true
-        } isTargeted: { over in
-            if over { target = status } else if target == status { target = nil }
-        }
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.accent.opacity(0.5), lineWidth: spot?.status == status ? 1 : 0))
+        // Over a column's header or gaps a card goes to the end of it.
+        .onDrop(of: [.plainText], delegate: TaskDrop(status: status, spot: $spot) { moveTasks($0, to: status, before: $1) })
     }
 
     private func card(for task: TaskItem) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(task.title).font(.system(size: 13)).foregroundStyle(Theme.primary)
-            if let detail = task.detail, !task.isPlanStep {  // every step of a plan would preview the same lines
-                Text(detail).font(.system(size: 12)).foregroundStyle(Theme.terminalText).lineLimit(3)
+        TaskCard(task: task, selected: selection.contains(task.id), onSend: { sendToDev(task) })
+            .background(GeometryReader { g in Color.clear.onAppear { heights[task.id] = g.size.height }.onChange(of: g.size.height) { heights[task.id] = $0 } })
+            .onTapGesture(count: 2) { editing = task }
+            .onTapGesture { click(task) }
+            // A card in the selection drags all of it; ids as text, so text from elsewhere matches no task.
+            .onDrag {
+                let ids = project.tasks.map(\.id).filter { targets(task).contains($0) }
+                return NSItemProvider(object: ids.map(\.uuidString).joined(separator: ",") as NSString)
             }
-            Text(task.source + (task.sendWith.map { " · " + SendWith.label($0) } ?? "")).font(.system(size: 11)).foregroundStyle(Theme.secondary)
-            if task.status == .inbox || task.status == .ready {
-                Button("Send to dev") { sendToDev(task) }.buttonStyle(ArchButton(primary: true)).padding(.top, 2)
+            .contextMenu {
+                Button("Edit…") { editing = task }
+                if task.status == .inbox || task.status == .ready { Button("Send to dev") { sendToDev(task) } }
+                Divider()
+                ForEach(TaskStatus.allCases) { status in
+                    Button("Move to \(status.title)") { moveTasks(targets(task), to: status) }
+                }
+                Divider()
+                Button("Delete…", role: .destructive) { deleting = project.tasks.filter { targets(task).contains($0.id) } }
             }
-        }
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.line, lineWidth: 1))
-        .contentShape(Rectangle())
-        .onTapGesture { editing = task }
-        .draggable(task.id.uuidString)
-        .help(task.detail ?? "")
-        .contextMenu {
-            Button("Edit…") { editing = task }
-            Divider()
-            ForEach(TaskStatus.allCases) { status in
-                Button("Move to \(status.title)") { move(task, to: status) }
-            }
-            Divider()
-            Button("Delete…", role: .destructive) { deleting = task }
-        }
     }
 }

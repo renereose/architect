@@ -42,6 +42,7 @@ enum Check {
         report("drop: escaping, own path kept, copies of temporary, odd-named and HEIC images", drop(homePath))
         report("settings: themes complete and readable, custom ones and choices survive a restart, a broken file is kept aside", themes(homePath))
         report("commands: shortcut text round trip, unique ids, overrides, palette filter, old ids present", commands())
+        report("board: order, move at an index, old and new JSON, filter, multi move, preview cut", board())
         report("quit: daemon exits, its terminals end, socket removed", daemon.map(quit) ?? "daemon did not start")
         daemon?.terminate()
         daemon?.waitUntilExit()

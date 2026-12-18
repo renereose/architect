@@ -30,6 +30,8 @@ struct TaskItem: Identifiable, Codable, Hashable {
     var agentKey: String?
     /// How "Send to dev" starts Claude on this task (see SendWith). Nil: as the project does.
     var sendWith: String?
+    var priority: TaskPriority = .none
+    var labels: [String] = []
 
     /// One step of a plan Claude wrote: `detail` is then that whole plan, the same for every step of it.
     var isPlanStep: Bool { agentKey?.contains(":plan:") == true }
@@ -38,6 +40,31 @@ struct TaskItem: Identifiable, Codable, Hashable {
     var prompt: String {
         guard let detail else { return title }
         return title + (isPlanStep ? "\n\nThis task is one step of the plan below. Do only this step.\n\n" : "\n\n") + detail
+    }
+}
+
+enum TaskPriority: String, Codable, CaseIterable, Identifiable {
+    case none, low, medium, high, urgent
+
+    var id: String { rawValue }
+    var title: String { self == .none ? "No priority" : rawValue.capitalized }
+}
+
+/// In an extension so the memberwise initializer stays. Every key but the title is optional, so files written before
+/// priority and labels existed (and by agents) still load.
+extension TaskItem {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        title = try c.decode(String.self, forKey: .title)
+        status = try c.decodeIfPresent(TaskStatus.self, forKey: .status) ?? .ready
+        source = try c.decodeIfPresent(String.self, forKey: .source) ?? "Added by you"
+        createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
+        detail = try c.decodeIfPresent(String.self, forKey: .detail)
+        agentKey = try c.decodeIfPresent(String.self, forKey: .agentKey)
+        sendWith = try c.decodeIfPresent(String.self, forKey: .sendWith)
+        priority = try c.decodeIfPresent(TaskPriority.self, forKey: .priority) ?? .none
+        labels = try c.decodeIfPresent([String].self, forKey: .labels) ?? []
     }
 }
 

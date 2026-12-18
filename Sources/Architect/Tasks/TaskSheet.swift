@@ -11,6 +11,8 @@ struct TaskSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var task: TaskItem
     @State private var detail: String
+    @State private var labels: String
+    @State private var preview = false
     @State private var deleting = false
     @State private var dropping = false
     @FocusState private var inTitle: Bool
@@ -19,6 +21,7 @@ struct TaskSheet: View {
         self.isNew = isNew; self.project = project; self.onSave = onSave; self.onDelete = onDelete
         _task = State(initialValue: task)
         _detail = State(initialValue: task.detail ?? "")
+        _labels = State(initialValue: task.labels.joined(separator: ", "))
     }
 
     private var title: String { task.title.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -29,6 +32,7 @@ struct TaskSheet: View {
         t.title = title
         let d = detail.trimmingCharacters(in: .whitespacesAndNewlines)
         t.detail = d.isEmpty ? nil : d
+        t.labels = TaskText.labels(labels)
         onSave(t, send)
         dismiss()
     }
@@ -54,20 +58,46 @@ struct TaskSheet: View {
                 option("Send to dev with") {
                     SendWithMenu(selection: $task.sendWith, root: project.activePath, inherited: project.sendWith ?? "")
                 }
+                option("Priority") {
+                    Picker("Priority", selection: $task.priority) { ForEach(TaskPriority.allCases) { Text($0.title).tag($0) } }.labelsHidden().fixedSize()
+                }
                 Spacer()
+            }
+            option("Labels") {
+                TextField("comma, separated", text: $labels).textFieldStyle(.roundedBorder).font(.system(size: 12)).accessibilityLabel("Labels")
+                let used = TaskText.labels(labels).map { $0.lowercased() }
+                let offered = project.tasks.allLabels.filter { !used.contains($0.lowercased()) }
+                Menu("Existing") {
+                    ForEach(offered, id: \.self) { name in
+                        Button(name) { labels = (TaskText.labels(labels) + [name]).joined(separator: ", ") }
+                    }
+                }
+                .menuStyle(.borderlessButton).fixedSize().disabled(offered.isEmpty)
             }
             HStack(alignment: .firstTextBaseline) {
                 Text("Description").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.secondary)
+                Picker("", selection: $preview) { Text("Edit").tag(false); Text("Preview").tag(true) }
+                    .pickerStyle(.segmented).labelsHidden().fixedSize().accessibilityLabel("Edit or preview the description")
                 Spacer()
                 Text("Drop files or images on this sheet to add their paths.").font(.system(size: 11)).foregroundStyle(Theme.secondary)
             }
-            TextEditor(text: $detail)
-                .font(.system(size: 13)).foregroundStyle(Theme.terminalText)
-                .scrollContentBackground(.hidden)
-                .padding(.horizontal, 5).padding(.vertical, 8)
-                .background(Theme.inset, in: RoundedRectangle(cornerRadius: 7))
+            Group {
+                if preview {
+                    ScrollView {
+                        Text(TaskText.markdown(detail.isEmpty ? "Nothing to preview." : detail)).font(.system(size: 13)).foregroundStyle(Theme.terminalText)
+                            .frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled).padding(10)
+                    }
+                } else {
+                    TextEditor(text: $detail)
+                        .font(.system(size: 13)).foregroundStyle(Theme.terminalText)
+                        .scrollContentBackground(.hidden)
+                        .padding(.horizontal, 5).padding(.vertical, 8)
+                        .accessibilityLabel("Description")
+                }
+            }
+            .frame(maxHeight: .infinity)
+            .background(Theme.inset, in: RoundedRectangle(cornerRadius: 7))
                 .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(dropping ? Theme.accent : Theme.line, lineWidth: 1).allowsHitTesting(false))
-                .accessibilityLabel("Description")
             HStack(spacing: 8) {
                 if !isNew {
                     Button("Delete…", role: .destructive) { deleting = true }.buttonStyle(ArchButton())
@@ -88,7 +118,7 @@ struct TaskSheet: View {
             }
         }
         .padding(18)
-        .frame(width: 720, height: 600)
+        .frame(minWidth: 560, idealWidth: 720, maxWidth: .infinity, minHeight: 440, idealHeight: 600, maxHeight: .infinity)
         .background(Theme.card)
         .onDrop(of: DropFiles.types, isTargeted: $dropping) { attach($0); return true }
         .onAppear { if isNew { inTitle = true } }
