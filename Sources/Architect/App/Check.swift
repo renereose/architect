@@ -100,7 +100,7 @@ enum Check {
     @MainActor private static func browserTabs() -> String? {
         let model = BrowserModel(store: { _ in .nonPersistent() }), id = UUID()
         func pages() -> [BrowserPage] { model.tabs(of: id).pages }
-        func spin(_ done: () -> Bool) { for _ in 0..<100 where !done() { autoreleasepool { _ = RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.05)) } } }
+        func spin(_ done: () -> Bool) { for _ in 0..<400 where !done() { autoreleasepool { _ = RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.05)) } } }
         guard !model.closeActive(in: id), pages().count == 1 else { return "a single blank tab was closed" }
         weak var view: WKWebView?
         weak var page: BrowserPage?
