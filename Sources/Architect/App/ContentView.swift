@@ -40,6 +40,7 @@ struct ContentView: View {
         .background(Theme.window.ignoresSafeArea())
         .task {
             terminals.start(); store.startCapture(); updates.start()
+            PluginManager.shared.start(store: store, terminals: terminals)
             if store.isNew { preferences.welcome = true }
             showingUnreadable = store.unreadable != nil  // set here: an alert already on at the first draw never shows
             try? await Task.sleep(for: .seconds(2))

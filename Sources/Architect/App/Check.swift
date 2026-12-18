@@ -55,6 +55,8 @@ enum Check {
         report("settings window: row controls, changes and project overrides, search, shortcut conflicts into the registry and menus, theme files, wizard steps", settingsWindow(homePath))
         report("terminals: old and new protocol, shell/args/env, folder, busy, names, links, pane moves, zoom, focus, order",
                daemon == nil ? "daemon did not start" : terminals(homePath))
+        report("plugins: manifest, file parsers, sample, trust, grants, layers, turning off, URL and remove guards, install and update from git",
+               MainActor.assumeIsolated { plugins(homePath) })
         report("quit: daemon exits, its terminals end, socket removed", daemon.map(quit) ?? "daemon did not start")
         daemon?.terminate()
         daemon?.waitUntilExit()

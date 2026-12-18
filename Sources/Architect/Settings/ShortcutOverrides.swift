@@ -7,13 +7,16 @@ import Observation
 /// with a modifier, the menu bar's items are given the registry's shortcut here.
 @MainActor enum ShortcutOverrides {
     /// Gives the registry the overrides saved in `keys`, now and after every change, from the window or a hand edit.
-    static func follow() { follow(.shared, .shared) }
+    static func follow() { follow(.shared, .shared) { PluginManager.shared.keys } }
 
-    static func follow(_ prefs: Preferences, _ registry: CommandRegistry) {
+    /// `below` is what sits under the owner's own keys: the shortcuts that plugins bring (see PluginManager.applyKeys,
+    /// which writes the same merge when plugins change).
+    static func follow(_ prefs: Preferences, _ registry: CommandRegistry, below: @escaping () -> [String: String] = { [:] }) {
         let keys = withObservationTracking { prefs[.keys] } onChange: {
-            DispatchQueue.main.async { follow(prefs, registry) }
+            DispatchQueue.main.async { follow(prefs, registry, below: below) }
         }
-        if registry.overrides != keys { registry.setOverrides(keys) }
+        let merged = below().merging(keys) { $1 }
+        if registry.overrides != merged { registry.setOverrides(merged) }
     }
 
     /// Set while the shortcut editor records keys, so a press it is taking does not run a command.

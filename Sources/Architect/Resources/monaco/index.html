@@ -316,5 +316,45 @@
     post('ready', '');
   });
 </script>
+<script>
+  // Languages and snippets from plugins (Plugins/ in the app): plain data, never run as code. A Monarch tokenizer is
+  // JSON with its regular expressions as strings, which Monarch takes as they are. Each call brings the whole list and
+  // first undoes the last one, except the language ids themselves, which Monaco cannot drop.
+  let pluginParts = [];
+  window.archPlugins = list => {
+    pluginParts.forEach(d => d.dispose());
+    pluginParts = [];
+    const L = monaco.languages, known = new Set(L.getLanguages().map(l => l.id));
+    const re = s => typeof s === 'string' ? new RegExp(s) : s;
+    for (const p of list) {
+      for (const lang of p.languages) {
+        try {
+          if (!known.has(lang.id)) { L.register({ id: lang.id, extensions: lang.extensions, filenames: lang.filenames, aliases: lang.aliases }); known.add(lang.id); }
+          if (lang.monarch) pluginParts.push(L.setMonarchTokensProvider(lang.id, lang.monarch));
+          const c = lang.configuration;
+          if (c) {
+            const conf = { ...c, wordPattern: c.wordPattern && re(c.wordPattern) };
+            if (c.indentationRules) conf.indentationRules = Object.fromEntries(Object.entries(c.indentationRules).map(([k, v]) => [k, re(v)]));
+            pluginParts.push(L.setLanguageConfiguration(lang.id, conf));
+          }
+        } catch (e) { console.error(`plugin ${p.name}, language ${lang.id}: ${e.message}`); }
+      }
+      for (const [id, snippets] of Object.entries(p.snippets)) {
+        pluginParts.push(L.registerCompletionItemProvider(id, { provideCompletionItems: (model, at) => {
+          const w = model.getWordUntilPosition(at), range = new monaco.Range(at.lineNumber, w.startColumn, at.lineNumber, w.endColumn);
+          return { suggestions: snippets.map(s => ({ label: s.prefix, detail: s.name, documentation: s.description, range,
+            kind: L.CompletionItemKind.Snippet, insertText: s.body, insertTextRules: L.CompletionItemInsertTextRule.InsertAsSnippet })) };
+        } }));
+      }
+    }
+    // A file opened before its language was known is plain text: it gets the language its name now has.
+    for (const m of monaco.editor.getModels()) {
+      if (m.getLanguageId() !== 'plaintext' || m.isDisposed()) continue;
+      const probe = monaco.editor.createModel('', undefined, m.uri.with({ query: 'plugin-probe' }));
+      if (probe.getLanguageId() !== 'plaintext') monaco.editor.setModelLanguage(m, probe.getLanguageId());
+      probe.dispose();
+    }
+  };
+</script>
 </body>
 </html>

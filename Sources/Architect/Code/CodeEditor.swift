@@ -30,6 +30,16 @@ final class EditorWeb: NSObject, ObservableObject, WKScriptMessageHandler, WKNav
         view.navigationDelegate = self
         use(Theme.palette)
         load()
+        NotificationCenter.default.addObserver(forName: PluginManager.changed, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.sendPlugins() }
+        }
+    }
+
+    /// Plugins' languages and snippets (Plugins/), the whole list each time. Sent before any waiting call once the page
+    /// is ready, so a file opened at launch already gets its plugin's language.
+    private func sendPlugins() {
+        guard ready else { return }
+        view.callAsyncJavaScript("archPlugins(list)", arguments: ["list": PluginManager.shared.editorData], in: nil, in: .page, completionHandler: nil)
     }
 
     private func load() {
@@ -118,6 +128,7 @@ final class EditorWeb: NSObject, ObservableObject, WKScriptMessageHandler, WKNav
         case "ready":
             ready = true
             if let p = palette { palette = nil; use(p) }  // it may have changed while the page was loading
+            sendPlugins()
             waiting.forEach { $0.resume() }
             waiting = []
             Task { if let l = await call("return arch.languages()", [:]) as? [[String]] { languages = l.map { ($0[0], $0[1]) } } }

@@ -12,6 +12,9 @@ struct ThemeSettingsView: View {
         VStack(alignment: .leading, spacing: 20) {
             gallery(Palette.builtIn, heading: nil)
             if !themes.custom.isEmpty { gallery(themes.custom, heading: "Yours") }
+            // A plugin's themes under its title; they cannot be edited, only duplicated.
+            let sources = themes.pluginThemes.compactMap(\.source).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+            ForEach(sources, id: \.self) { source in gallery(themes.pluginThemes.filter { $0.source == source }, heading: source) }
             HStack(spacing: 8) {
                 Button("New Theme", action: themes.duplicate).help("Starts as a copy of the selected theme")
                 Button("Import…", action: importTheme).help("A theme exported from Architect, an iTerm2 .itermcolors file or a Ghostty theme")
@@ -61,7 +64,7 @@ struct ThemeSettingsView: View {
                 HStack {
                     Text(current.name).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.primary)
                     Spacer()
-                    Text("Built in. Make a new theme from it to change colors.").font(.system(size: 12)).foregroundStyle(Theme.secondary)
+                    Text(current.source.map { "From the plugin \($0). Make a new theme from it to change colors." } ?? "Built in. Make a new theme from it to change colors.").font(.system(size: 12)).foregroundStyle(Theme.secondary)
                 }
                 .frame(height: 30)
             }

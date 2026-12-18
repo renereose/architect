@@ -39,6 +39,8 @@ final class SettingsPanes {
                      keywords: "shortcut keys key binding hotkey command", settings: [Setting.keys.key]) { KeyboardPane() },
         SettingsPane(id: "agents.claude", section: "agents", title: "Claude Code", icon: "asterisk",
                      keywords: "claude hooks mcp connect agent") { ConnectClaudeView() },
+        SettingsPane(id: "plugins.list", section: "plugins", title: "Plugins", icon: "puzzlepiece.extension",
+                     keywords: "plugin extension install git url theme command share export") { PluginsSettingsView() },
         SettingsPane(id: "advanced.data", section: "advanced", title: "Data", icon: "folder",
                      keywords: "data folder settings.json reset problems file") { AdvancedPane() },
     ]

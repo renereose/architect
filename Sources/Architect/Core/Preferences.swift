@@ -13,6 +13,11 @@ final class Preferences {
     private struct Saved: Decodable { var theme: String?; var customThemes: [Palette]?; var connectClaude: Bool? }
     private(set) var current = Palette.architectDark
     private(set) var custom: [Palette] = []
+    /// Themes of the plugins that are on, each with its plugin's title in `source`. Set by PluginManager.
+    private(set) var pluginThemes: [Palette] = []
+    /// Plugins' `settings.json` defaults, key to JSON value: below the owner's own values, above the declared defaults.
+    /// Set by PluginManager.
+    var pluginDefaults: [String: Any] = [:]
     /// Whether projects get our Claude Code hooks and MCP server. Changed through `Store.connectClaude`, which installs them.
     /// Not taken from a hand edit while running: that would leave the hooks as they are.
     var connectClaude = true { didSet { save() } }
@@ -34,6 +39,9 @@ final class Preferences {
     /// A hand edit left the file broken: the next save moves it aside instead of writing over it.
     @ObservationIgnored private var brokenOnDisk = false
     @ObservationIgnored private var watch: FileWatch?
+    /// The theme settings.json names when no theme has that id yet (a plugin's, before plugins are read, or while its
+    /// plugin is off). Written back unchanged until the owner picks another, and used once it shows up.
+    @ObservationIgnored private var missingTheme: String?
 
     init(file: URL) {
         self.file = file
@@ -55,7 +63,9 @@ final class Preferences {
         lastData = data
         stored = all
         custom = saved.customThemes ?? []
-        current = (Palette.builtIn + custom).first { $0.id == saved.theme } ?? .architectDark
+        let themes = Palette.builtIn + custom + pluginThemes
+        current = themes.first { $0.id == saved.theme } ?? .architectDark
+        missingTheme = themes.contains { $0.id == saved.theme } ? nil : saved.theme
         return saved
     }
 
@@ -80,6 +90,7 @@ final class Preferences {
 
     func select(_ palette: Palette) {
         current = palette
+        missingTheme = nil
         applyAppearance()
         save()
     }
@@ -89,6 +100,7 @@ final class Preferences {
         var copy = current
         copy.id = UUID().uuidString
         copy.name += " copy"
+        copy.source = nil
         custom.append(copy)
         select(copy)
     }
@@ -119,7 +131,7 @@ final class Preferences {
             brokenOnDisk = false
         }
         var all = stored
-        all["theme"] = current.id
+        all["theme"] = missingTheme ?? current.id
         all["customThemes"] = (try? JSONEncoder().encode(custom)).flatMap { try? JSONSerialization.jsonObject(with: $0) } ?? []
         all["connectClaude"] = connectClaude
         guard let data = Self.json(all) else { return }
@@ -127,8 +139,25 @@ final class Preferences {
         try? data.write(to: file, options: .atomic)
     }
 
+    /// Takes in the plugins' themes. The current one follows a plugin that changed it, and goes back to Architect's
+    /// own when its plugin is turned off; it comes back when the plugin does, unless another was picked meanwhile.
+    func setPluginThemes(_ list: [Palette]) {
+        pluginThemes = list
+        let old = current
+        if let id = missingTheme, let p = list.first(where: { $0.id == id }) {
+            current = p
+            missingTheme = nil
+        } else if let p = list.first(where: { $0.id == current.id }) {
+            current = p
+        } else if current.source != nil {
+            missingTheme = current.id
+            current = current.dark ? .architectDark : .architectLight
+        }
+        if current.dark != old.dark { applyAppearance() }
+    }
+
     /// With JSONEncoder: JSONSerialization writes 1.1 as 1.1000000000000001, in a file people edit by hand.
-    private static func json(_ object: [String: Any]) -> Data? {
+    static func json(_ object: [String: Any]) -> Data? {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         return try? encoder.encode(AnyJSON(value: object))
@@ -151,7 +180,12 @@ final class Preferences {
     func value(_ setting: Setting, project: String? = nil) -> SettingValue {
         if let project, let v = overrides(project).values[setting.key], case .success(let ok) = setting.check(v) { return ok }
         if let v = stored[setting.key], case .success(let ok) = setting.check(v) { return ok }
-        return setting.defaultValue
+        return pluginDefault(setting) ?? setting.defaultValue
+    }
+
+    /// A plugin's default for this setting, when it is a value the setting takes.
+    private func pluginDefault(_ setting: Setting) -> SettingValue? {
+        pluginDefaults[setting.key].flatMap { if case .success(let v) = setting.check($0) { v } else { nil } }
     }
 
     /// By key, for plugins and the Settings window. Nil when no setting has this key.
@@ -178,7 +212,7 @@ final class Preferences {
             }
         }
         if let project { return override(key, checked?.json, project: project) }
-        stored[key] = checked == setting.defaultValue ? nil : checked?.json
+        stored[key] = checked == (pluginDefault(setting) ?? setting.defaultValue) ? nil : checked?.json
         save()
         return nil
     }
@@ -205,6 +239,12 @@ final class Preferences {
         if case .failure(let p) = new.check(new.defaultValue.json) { return "The default of \(new.key) \(p.reason)." }
         declarations.append(new)
         return nil
+    }
+
+    /// Removes what `declare` added under `prefix` (a plugin's name and a dot), when that plugin is turned off.
+    /// The app's own settings stay, and so do the owner's values in settings.json.
+    func undeclare(prefix: String) {
+        declarations.removeAll { $0.key.hasPrefix(prefix) && !Setting.builtIn.contains($0) }
     }
 
     /// What could not be used from settings.json, for the Settings window. Each such setting has its default.
