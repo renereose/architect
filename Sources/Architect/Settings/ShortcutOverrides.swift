@@ -91,7 +91,7 @@ import Observation
     /// editor must not search a terminal.
     static func command(for s: Shortcut, in registry: CommandRegistry, menuBar: Set<String>) -> Command? {
         registry.commands.first {
-            !menuBar.contains($0.id) && $0.source != "code" && !$0.id.hasPrefix("terminal.") && registry.shortcut(for: $0) == s && $0.enabled()
+            !menuBar.contains($0.id) && $0.source != "code" && $0.source != "tasks" && !$0.id.hasPrefix("terminal.") && registry.shortcut(for: $0) == s && $0.enabled()
         }
     }
 

@@ -52,6 +52,7 @@ enum Check {
         report("task model: 0.2.0 file, ids and keys, triage, blocked with a loop, sub-tasks, activity, MCP arguments and errors", taskModel(homePath))
         report("cycles: rollover and its record, upcoming cycles with cooldown, active cycle, Start cycle, progress, MCP arguments, old file",
                MainActor.assumeIsolated { cycles(homePath) })
+        report("task views: groups and order, two levels and keys through them, filters, completed window, saved views and an old file, keys as commands", taskViews())
         report("settings schema: defaults, only changes written, unknown keys kept, bad values reported, project overrides, hand edits", settingsSchema(homePath))
         report("updates: versions, release parsing, skip, once a day", updates())
         report("editor settings: options mapping, autosave rules, trim and final newline, size limit, hidden folders, named keys, code commands", codeSettings(homePath))

@@ -31,7 +31,8 @@ struct TaskFilter: Equatable {
 
     var isActive: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty || label != nil || priority != nil }
 
-    /// The search matches title, description and labels; the menus narrow it further.
+    /// The search matches title, description and labels. The board narrows it with its filter chips (TaskFilters);
+    /// `label` and `priority` are from before those, kept for the board test.
     func matches(_ task: TaskItem) -> Bool { matches(task, id: "") }
 
     /// Also matches the task's id, "ARC-12".

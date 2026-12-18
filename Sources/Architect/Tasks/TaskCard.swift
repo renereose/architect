@@ -11,6 +11,8 @@ struct TaskCard: View {
     let selected: Bool
     /// The card the arrow keys are on.
     var focused = false
+    /// What it shows besides the title, from the display options.
+    var shown = TaskProperty.allCases
     let onSend: () -> Void
     @State private var hover = false
 
@@ -42,7 +44,7 @@ struct TaskCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                Text(ref).font(.system(size: 10.5, design: .monospaced)).foregroundStyle(Theme.secondary).lineLimit(1)
+                if shown.contains(.id) { Text(ref).font(.system(size: 10.5, design: .monospaced)).foregroundStyle(Theme.secondary).lineLimit(1) }
                 if blocked {
                     Image(systemName: "nosign").font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.error)
                         .help("Blocked").accessibilityLabel("Blocked")
@@ -59,14 +61,14 @@ struct TaskCard: View {
                 }
             }
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                if task.priority != .none {
+                if shown.contains(.priority), task.priority != .none {
                     Image(systemName: "flag.fill").font(.system(size: 10)).foregroundStyle(Self.color(task.priority))
                         .help(task.priority.title).accessibilityLabel(task.priority.title)
                 }
                 Text(task.title).font(.system(size: 13)).foregroundStyle(task.status == .canceled ? Theme.secondary : Theme.primary)
                     .strikethrough(task.status == .canceled).frame(maxWidth: .infinity, alignment: .leading)
             }
-            if let detail = task.detail, !task.isPlanStep {  // every step of a plan would preview the same lines
+            if shown.contains(.description), let detail = task.detail, !task.isPlanStep {  // every step of a plan would preview the same lines
                 Text(TaskText.markdown(TaskText.preview(detail))).font(.system(size: 12)).foregroundStyle(Theme.terminalText).lineLimit(3)
             }
             HStack(spacing: 5) {
@@ -74,15 +76,16 @@ struct TaskCard: View {
                     .help(task.source + (task.assignee.map { " · " + TaskItem.assigneeTitle($0) } ?? ""))
                     .accessibilityLabel(task.source)
                 CycleMark(id: task.cycle)
-                if let progress { mark("checklist", "\(progress.done)/\(progress.total)", help: "Sub-tasks done") }
-                if let due { mark("calendar", due.text, help: due.overdue ? "Overdue" : "Due", tint: due.overdue ? Theme.error : Theme.secondary) }
-                if let e = task.estimate { mark("circle.dotted", "\(e)", help: "\(e) point\(e == 1 ? "" : "s")") }
-                ForEach(task.labels.prefix(3), id: \.self) { label in
+                if shown.contains(.assignee), let a = task.assignee { mark("person.crop.circle", TaskItem.assigneeTitle(a), help: "Assignee") }
+                if shown.contains(.subtasks), let progress { mark("checklist", "\(progress.done)/\(progress.total)", help: "Sub-tasks done") }
+                if shown.contains(.dueDate), let due { mark("calendar", due.text, help: due.overdue ? "Overdue" : "Due", tint: due.overdue ? Theme.error : Theme.secondary) }
+                if shown.contains(.estimate), let e = task.estimate { mark("circle.dotted", "\(e)", help: "\(e) point\(e == 1 ? "" : "s")") }
+                ForEach(shown.contains(.labels) ? Array(task.labels.prefix(3)) : [], id: \.self) { label in
                     Text(label).font(.system(size: 10)).foregroundStyle(Theme.secondary).lineLimit(1)
                         .padding(.horizontal, 6).padding(.vertical, 1.5)
                         .background(Theme.selected, in: Capsule())
                 }
-                if task.labels.count > 3 { Text("+\(task.labels.count - 3)").font(.system(size: 10)).foregroundStyle(Theme.secondary) }
+                if shown.contains(.labels), task.labels.count > 3 { Text("+\(task.labels.count - 3)").font(.system(size: 10)).foregroundStyle(Theme.secondary) }
             }
         }
         .padding(10)

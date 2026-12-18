@@ -230,6 +230,10 @@ struct Project: Identifiable, Codable, Hashable {
     var cycles: [Cycle]?
     var milestones: [Milestone]?
     var cycleSettings: CycleSettings?
+    /// The board's own saved views (the built-in ones are not stored), and what the board shows now. Nil in files
+    /// from before views.
+    var taskViews: [SavedTaskView]?
+    var taskBoard: TaskBoardState?
 
     /// Where new terminals, "Send to dev" and the code viewer open.
     var activePath: String { worktree ?? path }

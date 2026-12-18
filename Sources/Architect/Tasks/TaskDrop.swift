@@ -1,14 +1,15 @@
 import SwiftUI
 
-/// Where a dragged card would land: before the card `before`, or at the end of the column when that is nil.
+/// Where a dragged card would land: before the card `before`, or at the end of the group when that is nil. `group` is
+/// the column's id, with the swimlane's in front of it on a board with swimlanes.
 struct DropSpot: Equatable {
-    var status: TaskStatus
+    var group: String
     var before: UUID?
 }
 
-/// Drop target for a card (upper half: before it, lower half: before `next`) or, with no `card`, for the end of a column.
+/// Drop target for a card (upper half: before it, lower half: before `next`) or, with no `card`, for the end of a group.
 struct TaskDrop: DropDelegate {
-    let status: TaskStatus
+    let group: String
     var card: UUID?
     var next: UUID?
     var height: CGFloat = 60
@@ -17,8 +18,8 @@ struct TaskDrop: DropDelegate {
     let perform: (Set<UUID>, UUID?) -> Void
 
     private func spot(_ info: DropInfo) -> DropSpot {
-        guard let card else { return DropSpot(status: status, before: nil) }
-        return DropSpot(status: status, before: info.location.y < height / 2 ? card : next)
+        guard let card else { return DropSpot(group: group, before: nil) }
+        return DropSpot(group: group, before: info.location.y < height / 2 ? card : next)
     }
 
     func validateDrop(info: DropInfo) -> Bool { info.hasItemsConforming(to: [.plainText]) }
@@ -28,7 +29,7 @@ struct TaskDrop: DropDelegate {
         return DropProposal(operation: .move)
     }
 
-    func dropExited(info: DropInfo) { if spot?.status == status { spot = nil } }
+    func dropExited(info: DropInfo) { if spot?.group == group { spot = nil } }
 
     func performDrop(info: DropInfo) -> Bool {
         let before = spot(info).before
