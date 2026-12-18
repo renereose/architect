@@ -49,7 +49,7 @@ struct PluginsSettingsView: View {
             }
             .padding(12).background(Theme.window)
         }
-        .frame(width: 720, height: 560)
+        .frame(maxWidth: .infinity, minHeight: 440)  // fills the Settings pane it is mounted in
         .background(Theme.bg)
         .sheet(isPresented: $installing) { PluginInstallSheet() }
         .sheet(item: $review) { r in PluginReviewSheet(review: r) { review = nil } }
