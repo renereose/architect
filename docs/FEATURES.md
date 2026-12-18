@@ -1,6 +1,6 @@
 # Features
 
-A tour of Architect per tab. Screenshots are in the Monokai Pro theme, with demo data. Tasks, task detail, Overview, Settings and the welcome wizard show the current build; the others are from 0.2.0 and differ in small ways. Back to the [README](../README.md).
+A tour of Architect per tab. Screenshots are of 0.3.0 in the Architect Dark theme, with a demo project. Back to the [README](../README.md).
 
 Tabs are icons in the header; ⌘1 to ⌘9 pick the first nine, in the order Overview, Tasks, Sessions, Code, Browser, Agent runs, Skills & agents, Decisions, Runtime. The sidebar (⌘B) lists projects, folds per project and shows each project's terminals and Claude session topics. Every action is also a command in the command palette (⇧⌘P), and every shortcut can be changed in Settings.
 

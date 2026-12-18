@@ -9,7 +9,7 @@
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-blue?logo=apple)
 ![Apple silicon](https://img.shields.io/badge/Apple%20silicon-arm64-lightgrey)
 ![Swift 5.9](https://img.shields.io/badge/Swift-5.9-orange?logo=swift)
-[![Release v0.2.0](https://img.shields.io/badge/release-v0.2.0-green)](https://github.com/renereose/architect/releases/latest)
+[![Release v0.3.0](https://img.shields.io/badge/release-v0.3.0-green)](https://github.com/renereose/architect/releases/latest)
 [![MIT license](https://img.shields.io/badge/license-MIT-brightgreen)](LICENSE)
 
 <img src="docs/images/tasks.png" alt="The Tasks board in Architect" width="900">
@@ -18,7 +18,7 @@
 
 Architect is a native SwiftUI Mac app. Each project in the sidebar keeps its own terminals, task board, decisions log, code editor, browser, agent runs, runtime status and architecture diagram. Agents running in Claude Code file their plans and follow-ups on the board themselves, through an MCP server and hooks that Architect sets up per project folder. Every action is a command (⇧⌘P) with a shortcut you can change, every setting is in one file, and plugins can add themes, commands and panels.
 
-> **Release status.** The current release is **v0.2.0**; [CHANGELOG.md](CHANGELOG.md) says what is new, including what is built since and not yet released: this page describes that newer state. It is an early version: see the [limitations](#limitations) before relying on it.
+> **Release status.** The current release is **v0.3.0**; [CHANGELOG.md](CHANGELOG.md) says what each version added. It is an early version: see the [limitations](#limitations) before relying on it.
 
 ## Features
 

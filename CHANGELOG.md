@@ -4,6 +4,8 @@ All notable changes are listed here, in the form of [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-18
+
 ### Added
 
 - A command palette on ⇧⌘P. Every action is a command with an id, and every shortcut can be changed.
@@ -63,6 +65,7 @@ First release.
 - Git branches and worktrees, a Monaco code editor, and disk usage.
 - Agent runs, skills and agents, runtime (Docker and ports), architecture map, browser, and overview.
 
-[Unreleased]: https://github.com/renereose/architect/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/renereose/architect/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/renereose/architect/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/renereose/architect/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/renereose/architect/releases/tag/v0.1.0
