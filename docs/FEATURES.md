@@ -1,6 +1,6 @@
 # Features
 
-A tour of Architect per tab. Screenshots are from 0.2.0, in the Monokai Pro theme, with demo data; the Tasks, Settings and task editor screens have changed since. Back to the [README](../README.md).
+A tour of Architect per tab. Screenshots are in the Monokai Pro theme, with demo data. Tasks, task detail, Overview, Settings and the welcome wizard show the current build; the others are from 0.2.0 and differ in small ways. Back to the [README](../README.md).
 
 Tabs are icons in the header; ⌘1 to ⌘9 pick the first nine, in the order Overview, Tasks, Sessions, Code, Browser, Agent runs, Skills & agents, Decisions, Runtime. The sidebar (⌘B) lists projects, folds per project and shows each project's terminals and Claude session topics. Every action is also a command in the command palette (⇧⌘P), and every shortcut can be changed in Settings.
 
@@ -12,11 +12,11 @@ A board modelled on an issue tracker, with ids such as ARC-12. Agents file cards
 
 A task has a priority, labels, an estimate, a due date, a parent and sub-tasks, relations (blocks, related, duplicate), an assignee, and an activity log with comments. A task blocked by an open task is marked, and Send to dev asks before starting it. Click a task to open it in full, or press Space to peek.
 
-The board can be a list or columns, grouped by status, priority, assignee, label, cycle or milestone, with swimlanes. Filter chips, saved views and single-key actions (`c` new, `j` and `k` move, `s` `p` `l` `a` `e` set fields, ⌘K for all actions) work as in Linear. **Cycles** group tasks into waves, or dated sprints that roll unfinished tasks over and keep a record; **milestones** group tasks across cycles. All of it is described in [TASKS.md](TASKS.md), with the tools agents use.
+The board can be a list or columns, grouped by status, priority, assignee, label, cycle or milestone, with swimlanes. Filter chips, saved views and single-key actions (`c` new, `j` and `k` move, `s` `p` `l` `a` `e` set fields, ⌘K for all actions) work as in an issue tracker. **Cycles** group tasks into waves, or dated sprints that roll unfinished tasks over and keep a record; **milestones** group tasks across cycles. All of it is described in [TASKS.md](TASKS.md), with the tools agents use.
 
 **New task** opens the task in full, as a draft: title, description (markdown), column and properties, and files or images dropped in, which become paths Claude reads. Create (⌘↩), or Create and Send to Dev (⇧⌘↩).
 
-![Task editor](images/task-editor.png)
+![Task detail](images/task-editor.png)
 
 **Send to dev** starts a `claude` session in a new terminal with the task as its prompt. **Send to dev with**, per board and per task, starts Claude plain, with a slash command (such as `/work`, with the task as its text) or as an agent. It lists the commands and agents of the project, your user folder and enabled plugins. **Start cycle** sends every Ready, unblocked task of the active cycle to dev, each in its own terminal.
 

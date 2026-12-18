@@ -44,7 +44,7 @@ A tour of every tab is in [docs/FEATURES.md](docs/FEATURES.md), and the task mod
 
 <table>
 <tr>
-<td width="50%"><img src="docs/images/task-editor.png" alt="Task editor"><br><sub><b>Task editor.</b> Title, description, column, dropped files. Create, or Create and Send to Dev (⇧⌘↩).</sub></td>
+<td width="50%"><img src="docs/images/task-editor.png" alt="Task detail"><br><sub><b>Task detail.</b> Description, properties, relations, sub-tasks and activity. Send to Dev from here.</sub></td>
 <td width="50%"><img src="docs/images/overview.png" alt="Overview"><br><sub><b>Overview.</b> A plain status page; each row opens the tab it came from.</sub></td>
 </tr>
 <tr>
