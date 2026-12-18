@@ -129,12 +129,12 @@ struct OverviewView: View {
         let git = now?.git
         let sync = [git.map { $0.ahead > 0 ? "\($0.ahead) to push" : "" }, git.map { $0.behind > 0 ? "\($0.behind) to pull" : "" }]
             .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
-        return OverviewCard(title: "Uncommitted changes", count: files.count, open: { tab = .code }) {
+        return OverviewCard(title: "Uncommitted changes", count: files.count, open: { code.changes.reveal(files.first?.key ?? ""); tab = .code }) {
             if files.isEmpty { quiet(git == nil ? "Not a git repository." : "Everything is committed.") }
             ForEach(files.prefix(8), id: \.key) { path, mark in
                 let gone = mark == .deleted
                 OverviewRow(icon: gone ? "minus.circle" : mark == .modified ? "pencil" : "plus.circle", tint: mark.color, title: path, note: gone ? "Deleted" : "") {
-                    if !gone { code.open(project.activePath + "/" + path, in: project.activePath) }
+                    code.changes.reveal(path)  // the Changes panel, with this file's diff
                     tab = .code
                 }
             }

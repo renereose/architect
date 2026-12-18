@@ -157,15 +157,36 @@
       editor.setSelection(range);
       editor.revealRangeInCenter(range);
     };
-    let diffEditor = null, diffOriginal = null;
+    let diffEditor = null, diffOriginal = null, diffTemp = null;  // diffTemp: the right side of `compare`, a model of its own
     const endDiff = () => {
       if (!diffEditor) return;
       diffEditor.setModel(null);
       diffEditor.dispose();
       diffOriginal.dispose();
-      diffEditor = diffOriginal = null;
+      if (diffTemp) diffTemp.dispose();
+      diffEditor = diffOriginal = diffTemp = null;
       document.getElementById('diff').style.display = 'none';
       document.getElementById('editor').style.display = 'block';
+    };
+    // The changes panel's diff. `cur` is the change the app is told about (index into getLineChanges), `moving` is set
+    // while this page moves the cursor itself.
+    let cur = 0, moving = false;
+    const lineChanges = () => (diffEditor && diffEditor.getLineChanges()) || [];
+    const report = i => {
+      cur = i;
+      const c = lineChanges(), ch = c[i];
+      post('change', ch ? [i, c.length, ch.originalStartLineNumber, ch.originalEndLineNumber, ch.modifiedStartLineNumber, ch.modifiedEndLineNumber].join('|') : '0|0|0|0|0|0');
+    };
+    const goChange = i => {
+      const c = lineChanges();
+      if (!c.length) return report(0);
+      i = ((i % c.length) + c.length) % c.length;  // wraps round
+      const line = Math.max(c[i].modifiedStartLineNumber, 1), mod = diffEditor.getModifiedEditor();
+      moving = true;
+      mod.setPosition({ lineNumber: line, column: 1 });
+      mod.revealLineInCenter(line);
+      moving = false;
+      report(i);
     };
     const silently = f => { quiet = true; try { f(); } finally { quiet = false; } };
 
@@ -245,6 +266,41 @@
         return true;
       },
       endDiff,
+      // Two texts for the changes panel, read-only, side by side or inline. Nothing of it is a tab or a model of the
+      // editor. `name` only decides the language. `at` is the change to start on.
+      compare(name, left, right, inline, at) {
+        endDiff();
+        const uri = tag => monaco.Uri.file(name).with({ query: tag + (++serial) });
+        diffOriginal = monaco.editor.createModel(left, undefined, uri('old'));
+        diffTemp = monaco.editor.createModel(right, undefined, uri('new'));
+        diffEditor = monaco.editor.createDiffEditor(document.getElementById('diff'), {
+          theme: 'architect', automaticLayout: true, readOnly: true, originalEditable: false, renderSideBySide: !inline,
+          useInlineViewWhenSpaceIsLimited: false, ignoreTrimWhitespace: false, enableSplitViewResizing: true,
+          minimap: { enabled: false }, fontSize: 12.5, lineHeight: 20, fontFamily: 'ui-monospace, Menlo, monospace',
+          scrollBeyondLastLine: false, padding: { top: 6, bottom: 12 }, overviewRulerBorder: false,
+        });
+        const mine = diffEditor;
+        mine.setModel({ original: diffOriginal, modified: diffTemp });
+        const mod = mine.getModifiedEditor();
+        mod.onDidChangeCursorPosition(() => {
+          if (moving) return;
+          const line = mod.getPosition().lineNumber, c = lineChanges();
+          let i = 0;
+          c.forEach((ch, k) => { if (Math.max(ch.modifiedStartLineNumber, 1) <= line) i = k; });
+          if (i !== cur) report(i);
+        });
+        for (const e of [mod, mine.getOriginalEditor()]) {
+          e.addCommand(KeyCode.F7, () => goChange(cur + 1));
+          e.addCommand(KeyMod.Shift | KeyCode.F7, () => goChange(cur - 1));
+        }
+        let first = true;
+        mine.onDidUpdateDiff(() => { if (mine !== diffEditor) return; if (first) { first = false; goChange(at); } else report(cur); });
+        document.getElementById('editor').style.display = 'none';
+        document.getElementById('diff').style.display = 'block';
+        report(0);
+      },
+      setInline(on) { if (diffEditor) diffEditor.updateOptions({ renderSideBySide: !on }); },
+      step(by) { goChange(cur + by); },
       theme: applyTheme,
     };
     post('ready', '');

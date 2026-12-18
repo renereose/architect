@@ -29,6 +29,7 @@ enum Check {
         report("work status: hooks to statuses per terminal id, roll-up, board at session start, hook upgrade", workStatus(homePath))
         report("projects: an unreadable file is kept, rename and order are saved, what Send to dev asks and starts", projects())
         report("git: state, recent commits, switch, refusal on uncommitted changes, worktree", git(homePath))
+        report("changes: numstat and status parsers, one-hunk patches staged and reverted, commits, stage all, branch point", changes(homePath))
         report("mcp: handshake, tool list, add/list/update task, propose decision, errors", mcp(homePath))
         report("code: status parser (M, ?, D, rename, spaces, subfolder), quick-open ranking", code())
         report("code editor: search output parsers and real searches, git hunks and HEAD, go to line, preview and reordered tabs",

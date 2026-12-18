@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 /// Everything the Code tab remembers, in memory only: per project folder the open files, the active one
@@ -58,12 +59,21 @@ final class CodeModel: ObservableObject {
             if self.conflicts.removeValue(forKey: path) != nil { self.dates[path] = nil }
         }
         e.onDraft = { [weak self] path, text in if self?.dirty.contains(path) == true { self?.drafts[path] = text } }
-        e.onRestart = { [weak self] in self?.restore() }
+        e.onRestart = { [weak self] in self?.changes.leave(); self?.restore() }
+        e.onCompare = { [weak self] report in self?.changes.reached(report) }
         e.onCommand = { [weak self] name in
             if name == "gotoLine" { self?.gotoLine = true } else if name == "search" { self?.showSearch() }
         }
         return e
     }()
+    /// The Changes panel. Its changes make this model announce one too, so the Code tab redraws.
+    lazy var changes: CodeChangesModel = {
+        let m = CodeChangesModel()
+        m.code = self
+        changesLink = m.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }
+        return m
+    }()
+    private var changesLink: AnyCancellable?
     @Published private(set) var states: [String: State] = [:]  // keyed by the project's active folder
     @Published private(set) var marks: [String: Marks] = [:]
     @Published private(set) var listings: [String: [DirEntry]] = [:]  // keyed by folder path
@@ -158,6 +168,7 @@ final class CodeModel: ObservableObject {
     func moveTab(_ path: String, onto target: String, in root: String) { states[root]?.move(path, onto: target) }
 
     private func display(_ path: String?) {
+        changes.leave()  // a diff of the changes panel is not any file's tab
         if diffing != nil && diffing != path { diffing = nil }  // the page closes it by itself
         shown = path
         Task { if shown == path { await editor.show(path ?? "") } }
@@ -394,6 +405,7 @@ final class CodeModel: ObservableObject {
         if FileManager.default.fileExists(atPath: path, isDirectory: &isDir), isDir.boolValue, !state(root).expanded.contains(path) { toggle(path, in: root) }
         states[root, default: State()].selected = path
         searching = false
+        changes.open = false
         UserDefaults.standard.set(true, forKey: "codeTree")
     }
 
@@ -454,6 +466,7 @@ final class CodeModel: ObservableObject {
     /// ⇧⌘F: the search panel in place of the tree, with the cursor in the query field.
     func showSearch() {
         searching = true
+        changes.open = false
         searchFocus += 1
         UserDefaults.standard.set(true, forKey: "codeTree")
     }

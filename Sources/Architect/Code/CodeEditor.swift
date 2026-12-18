@@ -14,6 +14,8 @@ final class EditorWeb: NSObject, ObservableObject, WKScriptMessageHandler, WKNav
     var onRestart: () -> Void = {}
     /// A key the page hands to the app: "gotoLine" or "search".
     var onCommand: (_ name: String) -> Void = { _ in }
+    /// The changes panel's diff moved to another change: "index|count|origStart|origEnd|modStart|modEnd".
+    var onCompare: (_ report: String) -> Void = { _ in }
     private var ready = false
     private var palette: Palette?
     private var waiting: [CheckedContinuation<Void, Never>] = []
@@ -75,6 +77,13 @@ final class EditorWeb: NSObject, ObservableObject, WKScriptMessageHandler, WKNav
     func diff(_ path: String, head: String) async -> Bool {
         await call("return arch.diff(path, head)", ["path": path, "head": head]) as? Bool ?? false
     }
+    /// Two texts, read-only, for the changes panel; `at` is the change to start on. No tab and no model of the editor is made.
+    func compare(name: String, left: String, right: String, inline: Bool, at: Int) async {
+        await call("arch.compare(name, left, right, inline, at)", ["name": name, "left": left, "right": right, "inline": inline, "at": at])
+    }
+    func setInline(_ on: Bool) async { await call("arch.setInline(on)", ["on": on]) }
+    /// Moves to the next (1) or previous (-1) change of the changes panel's diff.
+    func step(_ by: Int) async { await call("arch.step(by)", ["by": by]) }
     func endDiff() async { await call("arch.endDiff()", [:]) }
     func focus() {
         view.window?.makeFirstResponder(view)
@@ -102,6 +111,7 @@ final class EditorWeb: NSObject, ObservableObject, WKScriptMessageHandler, WKNav
         case "cursor": cursor = text
         case "language": language = text
         case "command": onCommand(text)
+        case "change": onCompare(text)
         case "dirty": onDirty(path, !text.isEmpty)
         case "draft": onDraft(path, text)
         default: FileHandle.standardError.write(Data("[monaco] \(text)\n".utf8))

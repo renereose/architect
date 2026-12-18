@@ -12,22 +12,31 @@ struct CodeView: View {
         let state = code.state(root)
         HSplitView {
             if tree {
-                Group {
-                    if code.searching { CodeSearchView(search: code.search, root: root) } else { FileTreeView(root: root) }
+                VStack(spacing: 0) {
+                    CodeSideSwitch(changes: code.changes, count: (code.marks[root] ?? Marks()).files.count)
+                    Group {
+                        if code.changes.open { CodeChangesView(changes: code.changes, root: root) }
+                        else if code.searching { CodeSearchView(search: code.search, root: root) }
+                        else { FileTreeView(root: root) }
+                    }
                 }
                 .frame(minWidth: 220, idealWidth: 250, maxWidth: 480).padding(.trailing, 3)
             }
             VStack(spacing: 0) {
                 CodeTabsView(root: root, tree: $tree)
                 if let a = state.active, let disk = code.conflicts[a] { CodeConflictBar(path: a, disk: disk) }
-                if let a = state.active, code.diffing == a || (code.marks[root]?.files[relativePath(a, in: root)] == .modified && code.files[a] != nil) {
+                if let c = code.changes.shown {
+                    CodeChangesBar(changes: code.changes, change: c)
+                } else if let a = state.active, code.diffing == a || (code.marks[root]?.files[relativePath(a, in: root)] == .modified && code.files[a] != nil) {
                     CodeGitBar(path: a, root: root)
                 }
                 ZStack {
                     CodeEditor(web: code.editor, palette: Theme.palette)
-                    if let a = state.active, case .text? = code.files[a] {} else { notice(state.active) }
+                    if code.changes.shown != nil {
+                        if let n = code.changes.notice { message(n) }
+                    } else if let a = state.active, case .text? = code.files[a] {} else { notice(state.active) }
                 }
-                if let a = state.active {
+                if let a = state.active, code.changes.shown == nil {
                     CodeStatusBar(web: code.editor, changed: (code.marks[root] ?? Marks()).files.count, unsaved: code.dirty.contains(a))
                 }
             }
@@ -57,10 +66,16 @@ struct CodeView: View {
         }
         .task(id: root) {
             code.appear(root)
+            if code.changes.open { await code.changes.refresh(root) }
             while !Task.isCancelled {
                 await pollPause(3)
-                if !Task.isCancelled { await code.refresh(root) }
+                if Task.isCancelled { break }
+                await code.refresh(root)
+                if code.changes.open { await code.changes.refresh(root) }  // the one poll: no timer of its own
             }
+        }
+        .onChange(of: code.changes.open) {
+            if code.changes.open { Task { await code.changes.refresh(root) } } else { code.changes.leave() }
         }
         .onDisappear { code.quickOpen = false; code.gotoLine = false }
         .alert("Could not save the file", isPresented: Binding(get: { code.problem != nil }, set: { if !$0 { code.problem = nil } })) {
@@ -73,12 +88,18 @@ struct CodeView: View {
     private var shortcuts: some View {
         Group {
             Button("Search in Files") { code.showSearch() }.keyboardShortcut("f", modifiers: [.command, .shift])
+            Button("Show Changes") { code.changes.showPanel() }.keyboardShortcut("g", modifiers: [.control, .shift])
             Button("Go to Line") { if state(root).active != nil { code.gotoLine = true } }.keyboardShortcut("g", modifiers: .control)
         }
         .opacity(0).frame(width: 0, height: 0).allowsHitTesting(false)
     }
 
     private func state(_ root: String) -> CodeModel.State { code.state(root) }
+
+    private func message(_ text: String) -> some View {
+        Text(text).font(.system(size: 13)).foregroundStyle(Theme.secondary)
+            .frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.bg)
+    }
 
     @ViewBuilder private func notice(_ active: String?) -> some View {
         let text: String = switch active.flatMap({ code.files[$0] }) {

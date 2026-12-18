@@ -41,6 +41,13 @@ enum Git {
     /// Runs `git -C dir args`. `out` is stdout on success and stderr on failure.
     @discardableResult
     static func run(_ args: [String], in dir: String) -> (ok: Bool, out: String) {
+        let r = raw(args, in: dir)
+        return (r.ok, (r.ok ? r.out : r.err).trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    /// Like `run`, but nothing is trimmed (a patch must end in its newline and keep blank context lines), both
+    /// streams are returned, and `input` is what git reads on stdin (a patch, a commit message).
+    static func raw(_ args: [String], in dir: String, input: String? = nil) -> (ok: Bool, out: String, err: String) {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/git")
         p.arguments = ["-C", dir] + args
@@ -48,14 +55,23 @@ enum Git {
         p.standardOutput = out
         p.standardError = err
         p.standardInput = FileHandle.nullDevice
-        guard (try? p.run()) != nil else { return (false, "git could not be started") }
+        // Stdin comes from a temporary file, not a pipe: git quitting early would turn a pipe write into SIGPIPE for the app.
+        var temp: String?
+        if let input {
+            let t = NSTemporaryDirectory() + "architect-git-" + UUID().uuidString
+            guard FileManager.default.createFile(atPath: t, contents: Data(input.utf8), attributes: [.posixPermissions: 0o600]),
+                  let f = FileHandle(forReadingAtPath: t) else { return (false, "", "could not hand the text to git") }
+            temp = t
+            p.standardInput = f
+        }
+        defer { if let temp { try? FileManager.default.removeItem(atPath: temp) } }
+        guard (try? p.run()) != nil else { return (false, "", "git could not be started") }
         // ponytail: reads stdout to the end before stderr; fine for these small outputs, would stall on a
         // command that writes more than a pipe buffer (64 KB) of errors first.
         let o = out.fileHandleForReading.readDataToEndOfFile()
         let e = err.fileHandleForReading.readDataToEndOfFile()
         p.waitUntilExit()
-        let ok = p.terminationStatus == 0
-        return (ok, String(decoding: ok ? o : e, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
+        return (p.terminationStatus == 0, String(decoding: o, as: UTF8.self), String(decoding: e, as: UTF8.self))
     }
 
     /// One changed stretch of an open file against HEAD, for the editor's gutter. `line` is 1-based and at least 1.
@@ -113,6 +129,61 @@ enum Git {
     static func revert(_ path: String, in dir: String) -> String? {
         let r = run(["checkout", "HEAD", "--", path], in: dir)
         return r.ok ? nil : r.out
+    }
+
+    // MARK: review: stage, unstage, discard, apply a patch, commit
+
+    /// A file or its old version as git has it: `rev` is a commit ("HEAD") or "" for the index. `path` is relative to `dir`.
+    static func blob(_ rev: String, _ path: String, in dir: String) -> Loaded {
+        let p = Process(), out = Pipe()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+        p.arguments = ["-C", dir, "show", rev + ":./" + path]
+        p.standardOutput = out
+        p.standardError = FileHandle.nullDevice
+        p.standardInput = FileHandle.nullDevice
+        guard (try? p.run()) != nil else { return .missing }
+        let data = out.fileHandleForReading.readDataToEndOfFile()
+        p.waitUntilExit()
+        guard p.terminationStatus == 0 else { return .missing }
+        if data.count > CodeFiles.maxBytes { return .tooLarge }
+        guard !data.contains(0), let text = String(data: data, encoding: .utf8) else { return .binary }
+        return .text(text)
+    }
+
+    /// Adds the paths (relative to `dir`) to the index, deletions included. Returns why it could not, or nil.
+    static func stage(_ paths: [String], in dir: String) -> String? { fail(raw(["add", "-A", "--"] + paths, in: dir)) }
+
+    /// Takes the paths out of the index, leaving the files as they are. Before the first commit there is no HEAD to reset to.
+    static func unstage(_ paths: [String], in dir: String) -> String? {
+        let headless = !run(["rev-parse", "--verify", "-q", "HEAD"], in: dir).ok
+        return fail(raw(headless ? ["rm", "--cached", "-r", "-q", "--ignore-unmatch", "--"] + paths : ["reset", "-q", "HEAD", "--"] + paths, in: dir))
+    }
+
+    /// Puts the file back as the index has it: the change is lost.
+    static func discard(_ path: String, in dir: String) -> String? { fail(raw(["checkout", "--", path], in: dir)) }
+
+    /// Applies a patch from `git diff`: to the index (`cached`), to the files, backwards (`reverse`) or not.
+    static func apply(_ patch: String, cached: Bool, reverse: Bool, in dir: String) -> String? {
+        fail(raw(["apply"] + (cached ? ["--cached"] : []) + (reverse ? ["-R"] : []), in: dir, input: patch))
+    }
+
+    /// Commits what is in the index with `message` as it is: no trailer, no attribution. Returns git's own words when it fails.
+    static func commit(_ message: String, in dir: String) -> String? {
+        fail(raw(["commit", "-q", "-F", "-"], in: dir, input: message))
+    }
+
+    private static func fail(_ r: (ok: Bool, out: String, err: String)) -> String? {
+        if r.ok { return nil }
+        let why = (r.err + (r.err.isEmpty || r.out.isEmpty ? "" : "\n") + r.out).trimmingCharacters(in: .whitespacesAndNewlines)
+        return why.isEmpty ? "git failed" : why
+    }
+
+    /// The default branch (`main`, else `master`) and the commit this branch left it at; nil when there is no such branch.
+    /// On the default branch itself that is HEAD, so nothing differs.
+    static func branchPoint(in dir: String) -> (base: String, name: String)? {
+        guard let s = state(in: dir), let name = ["main", "master"].first(where: s.branches.contains) else { return nil }
+        let r = run(["merge-base", "HEAD", name], in: dir)
+        return r.ok && !r.out.isEmpty ? (r.out, name) : nil
     }
 
     /// Branch, local branches and worktrees of the repository `dir` is in; nil when it is not in one.
