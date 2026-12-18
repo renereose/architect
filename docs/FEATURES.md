@@ -43,6 +43,8 @@ File tree on the left, tabs on the right, Monaco as the editor (highlighting onl
 
 **Compare with HEAD** shows the open file against its last commit, and Revert File to HEAD puts it back, after asking.
 
+![Changes panel with a side-by-side diff](images/changes.png)
+
 **Changes** (⌃⇧G) replaces the tree with every changed file, grouped as Staged, Changes and Untracked, with its line counts. Open a file to see its diff, side by side or inline, step through the changes (F7, ⇧F7), stage, unstage or revert a file, and commit with a message (⌘↩). There is no push and no amend, and a commit never gets a trailer. A switch shows everything on the branch since it left the main branch, read only.
 
 From the tree's right-click menu and + buttons: **New File, New Folder, Rename, Move to Trash**. Keys follow VS Code: ⌘N opens an untitled tab that asks for its name when you save it, starting in the folder selected in the tree; Return renames, ⌘⌫ trashes. Nothing is overwritten, and an open file keeps its unsaved edits when renamed.
@@ -97,6 +99,8 @@ Settings has sections, a search, live previews of the terminal and the editor, a
 The welcome wizard runs on first start (Help > Welcome to Architect opens it again): theme, the settings flagged to be asked, whether to connect Claude Code, and the first projects.
 
 ## ⌨️ Command palette
+
+![Command palette](images/palette.png)
 
 ⇧⌘P lists every command, such as tabs, themes, projects, Code and Terminal actions and the board's actions, and runs the one you pick. Recently used commands come first.
 

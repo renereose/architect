@@ -46,8 +46,20 @@ Sources are in `Sources/Architect`, one folder per feature. `main.swift` and `Re
 ## Proposing a change
 
 - Open an issue first for anything large, and agree on the approach there.
-- Keep pull requests small and about one thing.
-- The pull request must say what was tested: the `--check` result, and what you clicked by hand.
+- Base the pull request on `main`, and keep it small and about one thing. Unrelated fixes go in their own.
+- `swift build` and `swift run Architect --check` pass, here and in CI. The pull request says what
+  `--check` reported and what you clicked by hand.
+- You tested a running copy with `ARCHITECT_HOME` set to a scratch folder, not with your own data.
+- A change to `Terminal/Daemon.swift` says so: the protocol is its doc comment, keep that true, and
+  old daemons keep running until users choose Quit and Stop All Terminals.
+- A change people can see comes with a screenshot, a line under Unreleased in `CHANGELOG.md`, and the
+  docs it affects (`docs/FEATURES.md`, `docs/SETTINGS.md`, `docs/TASKS.md`).
+- A new setting is declared in `Core/Settings.swift`, so it shows in Settings and in `settings.json`.
+- No new dependencies without agreeing first. SwiftTerm is the only one.
+- Nothing from your machine: no personal paths, names, tokens or transcripts in code, tests or
+  screenshots.
+- Pull requests are squashed or merged by the maintainer, who may adjust them to fit; you are
+  credited in the changelog.
 
 ## License
 

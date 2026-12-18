@@ -24,7 +24,7 @@ Architect is a native SwiftUI Mac app. Each project in the sidebar keeps its own
 
 | | | |
 | --- | --- | --- |
-| 📋 **Tasks**<br>A board like an issue tracker: ids (ARC-12), triage of what agents file, priority, labels, sub-tasks, cycles, saved views, single-key actions. | 🖥️ **Sessions**<br>Terminals owned by a background daemon, so they survive quitting the app. Shows what Claude is doing in each. | 💻 **Code**<br>Monaco editor with a file tree, quick open (⌘P), search across files, git marks, and a Changes panel to stage, revert and commit. |
+| 📋 **Tasks**<br>A board like an issue tracker: ids (ARC-12), triage of what agents file, priority, labels, sub-tasks, cycles, saved views, single-key actions. | 🖥️ **Sessions**<br>Terminals owned by a background daemon, so they survive quitting the app. A mark shows what each Claude is doing: working, needs you, done. A Claude session whose terminal went away can be resumed. | 💻 **Code**<br>Monaco editor with a file tree, quick open (⌘P), search across files, git marks, and a Changes panel with side-by-side diffs to stage, revert and commit. |
 | 🧭 **Overview**<br>What needs you: proposed decisions, tasks to review, live Claude sessions, commits. | ✅ **Decisions**<br>Agents propose, you accept or reject. Rejected ones stay listed. | 🧩 **Skills & agents**<br>A graph of the project's `.claude` commands, agents and skills. |
 | 🗺️ **Architecture**<br>A service graph from `.architect/architecture.json`, with runtime status on top. | 🌐 **Browser**<br>WebKit tabs per project, or an installed Chromium browser. A console, and send an error to an agent as a task. | 🤖 **Agent runs**<br>Main session, subagents, models and tokens, read from Claude Code transcripts. |
 | ⚙️ **Runtime**<br>Docker containers and the processes in your terminals, mapped to ports. | 💾 **Disk**<br>What each project costs: `node_modules`, build output, worktrees, Docker. | 🌿 **Branches and worktrees**<br>Switch branch, list and create worktrees from the header. |
@@ -34,13 +34,14 @@ Also:
 - **Command palette** (⇧⌘P): every action, tab, theme and project, and the commands of your plugins.
 - **Settings** (⌘,): sections, search, live previews, a shortcut editor and a project scope, backed by one `settings.json` that applies when you save it. See [docs/SETTINGS.md](docs/SETTINGS.md).
 - **Plugins**: Git repositories that add themes, commands, icons, languages, snippets, settings, shortcuts and panels. See [docs/PLUGINS.md](docs/PLUGINS.md).
+- **A Claude command per project**: run an alias such as `claude-personal` instead of `claude`, for a second account. Send to dev, Resume and the board connection all use it.
 - **Update notices**: Architect tells you when a new release is out, with its notes and a download.
 
 A tour of every tab is in [docs/FEATURES.md](docs/FEATURES.md), and the task model and board in [docs/TASKS.md](docs/TASKS.md).
 
-<img src="docs/images/sessions.png" alt="Four terminals split to the right and downwards" width="900">
+<img src="docs/images/sessions.png" alt="Three terminals split to the right and downwards, with Claude status marks in the sidebar" width="900">
 
-<sub><b>Sessions.</b> Terminals that survive quitting the app, split to the right (⌘D) and downwards (⇧⌘D).</sub>
+<sub><b>Sessions.</b> Terminals that survive quitting the app, split to the right (⌘D) and downwards (⇧⌘D). The sidebar marks each Claude as working, needing you or done, and a running program with a triangle.</sub>
 
 <table>
 <tr>
@@ -48,12 +49,16 @@ A tour of every tab is in [docs/FEATURES.md](docs/FEATURES.md), and the task mod
 <td width="50%"><img src="docs/images/overview.png" alt="Overview"><br><sub><b>Overview.</b> A plain status page; each row opens the tab it came from.</sub></td>
 </tr>
 <tr>
-<td><img src="docs/images/code.png" alt="Code tab"><br><sub><b>Code.</b> Monaco, with changed files marked from git.</sub></td>
+<td><img src="docs/images/code.png" alt="Code tab"><br><sub><b>Code.</b> Monaco, with changed files and lines marked from git.</sub></td>
 <td><img src="docs/images/skills.png" alt="Skills and agents graph"><br><sub><b>Skills &amp; agents.</b> Which command calls which agent, and which skills it uses.</sub></td>
 </tr>
 <tr>
 <td><img src="docs/images/decisions.png" alt="Decisions"><br><sub><b>Decisions.</b> Proposed by agents, accepted or rejected by you.</sub></td>
 <td><img src="docs/images/architecture.png" alt="Architecture graph"><br><sub><b>Architecture.</b> Drawn from a map an agent writes into the project.</sub></td>
+</tr>
+<tr>
+<td><img src="docs/images/changes.png" alt="Changes panel"><br><sub><b>Changes.</b> Every changed file, a side-by-side diff, stage and commit.</sub></td>
+<td><img src="docs/images/palette.png" alt="Command palette"><br><sub><b>Command palette.</b> Every action with its shortcut (⇧⌘P).</sub></td>
 </tr>
 </table>
 
@@ -79,7 +84,7 @@ flowchart LR
 ```
 
 - **MCP server.** Agents call `add_task`, `list_tasks`, `get_task`, `update_task`, `comment_task`, `add_cycle`, `add_milestone` and `propose_decision` themselves, and are told to keep the board true and to file plan steps and decisions unasked. A Claude session that starts in a project is handed its open tasks. Arguments are in [docs/TASKS.md](docs/TASKS.md#how-agents-use-the-board).
-- **Hooks.** Claude Code hooks in `.claude/settings.local.json` post events to the app, which become notifications when Claude finishes or waits for you, and a working, needs-input or ready mark on each Claude terminal.
+- **Hooks.** Claude Code hooks in `.claude/settings.local.json` post events to the app, which become notifications when Claude finishes or waits for you, and a working, needs-input or done mark on each Claude terminal. Claude's own permission and trust dialogs count as needing you too.
 - **Send to dev.** Starts a Claude session in a new terminal with the task as its prompt. "Send to dev with" can instead start a slash command (for example `/work`, with the task as its text) or a named agent, from the project, your user folder or enabled plugins.
 
 Both are installed per project folder, never globally, and can be switched off in Settings.
@@ -160,6 +165,10 @@ The full list is in [docs/ROADMAP.md](docs/ROADMAP.md#limitations).
 - [Contributing](CONTRIBUTING.md)
 - [Build plan](docs/PLAN.md): decisions and milestones
 - [Design spec](docs/DESIGN.md)
+
+## Contributors
+
+Thanks to [Henrik Peinar](https://github.com/hpeinar) for terminal status marks, session resume and a Claude command per project ([#1](https://github.com/renereose/architect/pull/1)). Pull requests are welcome: [CONTRIBUTING.md](CONTRIBUTING.md) has the rules.
 
 ## License
 
