@@ -19,10 +19,14 @@ struct OverviewView: View {
     }
 
     var body: some View {
+        let cards = OverviewCardEntry.registry.all.filter { $0.project == nil || $0.project == project.id }
         ScrollView {
             HStack(alignment: .top, spacing: 12) {
-                VStack(spacing: 12) { waiting; agents; inDev }
-                VStack(spacing: 12) { changes; running; commits }
+                ForEach(0..<2, id: \.self) { column in
+                    VStack(spacing: 12) {
+                        ForEach(cards.filter { $0.column == column }) { $0.view(self) }
+                    }
+                }
             }
             .padding(16)
         }
@@ -55,7 +59,7 @@ struct OverviewView: View {
 
     // MARK: left column
 
-    private var waiting: some View {
+    var waiting: some View {
         let decisions = project.decisions.filter { $0.status == .proposed }
         let review = project.tasks.filter { $0.status == .review }
         let inbox = project.tasks.filter { $0.status == .inbox }
@@ -78,7 +82,7 @@ struct OverviewView: View {
         }
     }
 
-    private var agents: some View {
+    var agents: some View {
         let sessions = now?.sessions ?? []
         let working = sessions.flatMap { [$0.main] + $0.agents }.filter { !$0.finished }.count
         return OverviewCard(title: working == 0 ? "Agents" : "Agents working", count: working, open: { tab = .runs }) {
@@ -103,7 +107,7 @@ struct OverviewView: View {
         }
     }
 
-    private var inDev: some View {
+    var inDev: some View {
         let dev = project.tasks.filter { $0.status == .dev }, ready = project.tasks.filter { $0.status == .ready }
         let done = project.tasks.filter { $0.status == .done }.count
         return OverviewCard(title: "Tasks", count: project.openTaskCount, open: { tab = .tasks }) {
@@ -132,7 +136,7 @@ struct OverviewView: View {
 
     // MARK: right column
 
-    private var changes: some View {
+    var changes: some View {
         let files = (now?.marks.files ?? [:]).sorted { $0.key < $1.key }
         let git = now?.git
         let sync = [git.map { $0.ahead > 0 ? "\($0.ahead) to push" : "" }, git.map { $0.behind > 0 ? "\($0.behind) to pull" : "" }]
@@ -151,7 +155,7 @@ struct OverviewView: View {
         }
     }
 
-    private var running: some View {
+    var running: some View {
         let cards = (now?.cards ?? []).filter { $0.origin != .stopped && $0.name != "claude" }  // Claude is in the agents card
         return OverviewCard(title: "Running", count: cards.count, open: { tab = .runtime }) {
             if cards.isEmpty { quiet("No servers or containers are running.") }
@@ -166,7 +170,7 @@ struct OverviewView: View {
         }
     }
 
-    @ViewBuilder private var commits: some View {
+    @ViewBuilder var commits: some View {
         if let list = now?.git?.commits, !list.isEmpty {
             OverviewCard(title: "Latest commits", count: 0) {
                 ForEach(list, id: \.hash) { c in
@@ -175,4 +179,23 @@ struct OverviewView: View {
             }
         }
     }
+}
+
+/// One card of the Overview: the built-in ones, then those of the plugins that are on (PluginManager.apply).
+struct OverviewCardEntry: Identifiable {
+    let id: String
+    /// 0 left, 1 right.
+    let column: Int
+    /// Set for a project's plugin: its card shows in that project only.
+    var project: UUID?
+    let view: @MainActor (OverviewView) -> AnyView
+
+    @MainActor static let registry = Mounted<OverviewCardEntry>([
+        OverviewCardEntry(id: "waiting", column: 0) { AnyView($0.waiting) },
+        OverviewCardEntry(id: "agents", column: 0) { AnyView($0.agents) },
+        OverviewCardEntry(id: "inDev", column: 0) { AnyView($0.inDev) },
+        OverviewCardEntry(id: "changes", column: 1) { AnyView($0.changes) },
+        OverviewCardEntry(id: "running", column: 1) { AnyView($0.running) },
+        OverviewCardEntry(id: "commits", column: 1) { AnyView($0.commits) },
+    ])
 }

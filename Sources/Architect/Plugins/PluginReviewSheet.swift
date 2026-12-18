@@ -1,11 +1,14 @@
 import SwiftUI
 
 /// What a plugin adds and would run, shown before it is installed, added, updated or trusted, or allowed commands.
-/// The commands are listed with their exact shell lines; they run only if the owner ticks the box under them.
+/// The commands are listed with their exact shell lines; they run only if the owner ticks the box under them. Each
+/// permission it asks for has a box too: only what is ticked is granted.
 struct PluginReviewSheet: View {
     let review: PluginReview
     let done: () -> Void
     @State private var allow: Bool
+    /// The permissions ticked, terminal:run aside (that is `allow`).
+    @State private var grants: Set<String>
     @State private var replace = false
     @State private var busy = false
     @State private var problem: String?
@@ -17,13 +20,16 @@ struct PluginReviewSheet: View {
         // Ticked only for what was granted before (an update that keeps terminal:run, or allowing more lines): a
         // permission that is new is never granted without the owner ticking it.
         let had = review.existing.map { PluginManager.shared.state[$0.id]?.granted?.contains("terminal:run") == true } ?? false
-        var allow = false
+        let now = Set(PluginManager.shared.state[review.plugin.id]?.granted ?? [])
+        var allow = false, grants: Set<String> = []
         switch review.kind {
-        case .allow: allow = true
-        case .update: allow = had
+        case .allow: allow = true; grants = now
+        case .update: allow = had; grants = now
+        case .permissions: allow = now.contains("terminal:run"); grants = now
         default: break
         }
         _allow = State(initialValue: allow)
+        _grants = State(initialValue: grants.subtracting(["terminal:run"]))
     }
 
     private var p: Plugin { review.plugin }
@@ -48,7 +54,12 @@ struct PluginReviewSheet: View {
                         if m.permissions.isEmpty { Text("Nothing").font(.system(size: 12)).foregroundStyle(Theme.terminalText) }
                         ForEach(m.permissions, id: \.self) { perm in
                             HStack(spacing: 6) {
-                                Text(perm).font(.system(size: 12, design: .monospaced)).foregroundStyle(Theme.terminalText)
+                                if let on = tick(perm) {
+                                    Toggle(isOn: on) { Text(perm).font(.system(size: 12, design: .monospaced)).foregroundStyle(Theme.terminalText) }
+                                        .toggleStyle(.checkbox)
+                                } else {
+                                    Text(perm).font(.system(size: 12, design: .monospaced)).foregroundStyle(Theme.terminalText)
+                                }
                                 Text(meaning(perm)).font(.system(size: 12)).foregroundStyle(Theme.secondary)
                                 if isUpdate, !oldPermissions.contains(perm) { Text("New").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.accent) }
                             }
@@ -57,6 +68,18 @@ struct PluginReviewSheet: View {
                             ForEach(oldPermissions.filter { !m.permissions.contains($0) }, id: \.self) { perm in
                                 Text("No longer asks for \(perm)").font(.system(size: 12)).foregroundStyle(Theme.secondary)
                             }
+                        }
+                    }
+                    if m.permissions.contains(where: PluginManifest.known.contains) {
+                        note("Only what you tick is granted. You can change it later in Settings › Plugins.")
+                    }
+                    if !panels.isEmpty {
+                        section("Panels") {
+                            ForEach(panels, id: \.id) { panel in
+                                Label("\(place(panel.place)) · \(panel.title)", systemImage: panel.icon)
+                                    .font(.system(size: 12)).foregroundStyle(Theme.terminalText)
+                            }
+                            note("Web pages from the plugin's folder, shut in: no network unless granted above, no other files, no windows.")
                         }
                     }
                     if !p.commands.isEmpty { commands }
@@ -117,6 +140,18 @@ struct PluginReviewSheet: View {
 
     private var isUpdate: Bool { if case .update = review.kind { true } else { false } }
 
+    /// An update's are only in its manifest: nothing else of it is read before the owner agrees.
+    private var panels: [PluginPanel] {
+        p.panels.isEmpty ? m.extra["panels"].flatMap { try? Plugin.parsePanels($0) } ?? [] : p.panels
+    }
+
+    /// The box for a permission the app knows. terminal:run has its box under the commands when there are any.
+    private func tick(_ perm: String) -> Binding<Bool>? {
+        guard PluginManifest.known.contains(perm) else { return nil }
+        if perm == "terminal:run" { return p.commands.isEmpty ? $allow : nil }
+        return Binding(get: { grants.contains(perm) }, set: { if $0 { grants.insert(perm) } else { grants.remove(perm) } })
+    }
+
     private var heading: String {
         switch review.kind {
         case .install: "Install \(m.title)?"
@@ -124,6 +159,7 @@ struct PluginReviewSheet: View {
         case .update: "Update \(m.title)?"
         case .trust: "Trust \(m.title) for this project?"
         case .allow: "Allow \(m.title) to run commands?"
+        case .permissions: "Permissions of \(m.title)"
         }
     }
 
@@ -140,11 +176,27 @@ struct PluginReviewSheet: View {
         case .update: "Update"
         case .trust: "Trust"
         case .allow: allow ? "Allow" : "Don't Allow"
+        case .permissions: "Save"
         }
     }
 
     private func meaning(_ permission: String) -> String {
-        permission == "terminal:run" ? "runs the shell lines listed below" : "unknown to this version; never granted"
+        switch permission {
+        case "terminal:run": p.commands.isEmpty ? "its panels may ask to run a line in a new terminal; you are asked each time" : "runs the shell lines listed below"
+        case "tasks:read": "reads this project's tasks, and hears when one changes"
+        case "tasks:write": "adds tasks and changes their status, under its own name"
+        case "files:read": "opens the project's files in the Code tab, and hears when one is saved"
+        case "network": "lets its panels reach the internet"
+        default: "unknown to this version; never granted"
+        }
+    }
+
+    private func place(_ p: PluginPanel.Place) -> String {
+        switch p {
+        case .tab: "Tab"
+        case .overview: "Overview card"
+        case .terminal: "Terminal button"
+        }
     }
 
     private func place(_ p: PluginCommand.Place) -> String {
@@ -169,7 +221,7 @@ struct PluginReviewSheet: View {
     private func confirm() {
         busy = true
         Task {
-            problem = await manager.confirm(review, allow: allow, replace: replace)
+            problem = await manager.confirm(review, allow: allow, replace: replace, grant: grants)
             busy = false
             if problem == nil { done() }
         }

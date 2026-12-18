@@ -1,0 +1,18 @@
+{
+  "plugins": [
+    {
+      "name": "example-plugin",
+      "repository": "https://github.com/renereose/architect.git",
+      "path": "plugins/example-plugin",
+      "description": "A theme, two commands, an icon for Makefiles, and syntax colours and snippets for .env files.",
+      "tag": "example"
+    },
+    {
+      "name": "example-panel-plugin",
+      "repository": "https://github.com/renereose/architect.git",
+      "path": "plugins/example-panel-plugin",
+      "description": "A tab that lists the project's tasks and adds one, and an Overview card with the number of open tasks.",
+      "tag": "example"
+    }
+  ]
+}

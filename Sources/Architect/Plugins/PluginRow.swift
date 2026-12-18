@@ -14,6 +14,9 @@ struct PluginRow: View {
     private var trusted: Bool { manager.state[plugin.id]?.trusted == true }
     private var isProject: Bool { plugin.scope != .user }
     private var waiting: Int { manager.asksToRun(plugin) ? plugin.commands.count - manager.allowed(plugin).count : 0 }
+    /// The permissions it asks for that the app knows, and of those the ones not granted.
+    private var asked: [String] { (plugin.manifest?.permissions ?? []).filter(PluginManifest.known.contains) }
+    private var notGranted: [String] { asked.filter { !(manager.state[plugin.id]?.granted ?? []).contains($0) } }
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -29,6 +32,9 @@ struct PluginRow: View {
                 if plugin.manifest != nil {
                     Text(plugin.counts + (manager.allowed(plugin).isEmpty ? "" : " · commands allowed"))
                         .font(.system(size: 11)).foregroundStyle(Theme.secondary)
+                }
+                if !notGranted.isEmpty {
+                    Text("Not granted: " + notGranted.joined(separator: ", ")).font(.system(size: 11)).foregroundStyle(Theme.secondary)
                 }
                 ForEach(plugin.problems + (manager.notes[plugin.id] ?? []), id: \.self) { line in
                     Label(line, systemImage: "exclamationmark.triangle").font(.system(size: 11))
@@ -66,6 +72,10 @@ struct PluginRow: View {
             }
             if !manager.allowed(plugin).isEmpty {
                 Button("Disallow Commands") { manager.disallowCommands(plugin) }.buttonStyle(ArchButton())
+            }
+            if !asked.isEmpty, plugin.manifest != nil, !isProject || trusted {
+                Button("Permissions…") { review(PluginReview(kind: .permissions, plugin: plugin, existing: nil)) }.buttonStyle(ArchButton())
+                    .help("See what it asks for and change what it is granted")
             }
             if plugin.git {
                 Button(checking ? "Checking…" : upToDate ? "Up to Date" : "Update", action: update).buttonStyle(ArchButton()).disabled(checking)

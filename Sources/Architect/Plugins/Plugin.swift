@@ -7,7 +7,8 @@ struct PluginError: Error, CustomStringConvertible {
 }
 
 /// plugin.json. Only `name` is required. Keys the app does not know are kept in `extra` and otherwise ignored, so a
-/// later version can add some (`panels` is planned) without breaking older plugins.
+/// later version can add some without breaking older plugins. `panels` is read from `extra` by `Plugin.load`, so a
+/// panel that cannot be used costs that list, not the plugin.
 struct PluginManifest {
     var name: String
     var title: String
@@ -16,7 +17,7 @@ struct PluginManifest {
     var permissions: [String] = []
     var extra: [String: Any] = [:]
 
-    static let known = ["terminal:run"]
+    static let known = ["tasks:read", "tasks:write", "files:read", "terminal:run", "network"]
 
     /// Lowercase letters, digits and dashes: the name is the plugin's id, its folder's name and its commands' prefix.
     static func validName(_ s: String) -> Bool { s.range(of: "^[a-z0-9][a-z0-9-]{0,63}$", options: .regularExpression) != nil }
@@ -94,6 +95,7 @@ struct Plugin: Identifiable {
     var defaults: [String: Any] = [:]
     var declarations: [Setting] = []
     var keys: [String: String] = [:]
+    var panels: [PluginPanel] = []
 
     var id: String { folder.path }
     var name: String { manifest?.name ?? folder.lastPathComponent }
@@ -103,7 +105,8 @@ struct Plugin: Identifiable {
     var counts: String {
         func n(_ count: Int, _ word: String) -> String? { count == 0 ? nil : "\(count) \(word)\(count == 1 ? "" : "s")" }
         let all = [n(themes.count, "theme"), n(commands.count, "command"), n(icons.count, "icon"), n(languages.count, "language"),
-                   n(snippets.values.map(\.count).reduce(0, +), "snippet"), n(declarations.count + defaults.count, "setting"), n(keys.count, "shortcut")]
+                   n(snippets.values.map(\.count).reduce(0, +), "snippet"), n(declarations.count + defaults.count, "setting"), n(keys.count, "shortcut"),
+                   n(panels.count, "panel")]
         let text = all.compactMap { $0 }.joined(separator: " · ")
         return text.isEmpty ? "Adds nothing" : text
     }
@@ -176,6 +179,14 @@ struct Plugin: Identifiable {
         }
         if let v = json("keys.json") {
             do { p.keys = try parseKeys(v) } catch { note("keys.json: \(error)") }
+        }
+        if let v = m.extra["panels"] {
+            do {
+                p.panels = try parsePanels(v).filter { panel in
+                    guard read(panel.page) != nil else { note("panels: \(panel.page) is missing, so \(panel.id) is left out."); return false }
+                    return true
+                }
+            } catch { note("panels in plugin.json: \(error)") }
         }
         return p
     }

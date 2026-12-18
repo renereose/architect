@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import Observation
+import SwiftUI
 
 /// What the owner decided about one plugin. Kept in `<data folder>/plugins.json` by the plugin's folder path, never in
 /// the plugin or the project, so a cloned repository cannot say it is trusted.
@@ -13,11 +14,13 @@ struct PluginState: Codable, Equatable {
     var granted: [String]?
     /// The exact shell lines the owner saw and allowed. A command whose line changed since waits to be allowed again.
     var approved: [String]?
+    /// Lines a panel asked to run that the owner told it to run from then on without asking. Dropped on an update.
+    var lines: [String]?
 }
 
 /// What is to be agreed to before a plugin is installed, updated, added from a folder, trusted, or allowed commands.
 struct PluginReview: Identifiable {
-    enum Kind { case install(clone: URL), link(URL), update(commit: String), trust, allow }
+    enum Kind { case install(clone: URL), link(URL), update(commit: String), trust, allow, permissions }
     let id = UUID()
     let kind: Kind
     /// As it would be: the clone, the folder, the fetched version (its manifest and commands only), or the plugin itself.
@@ -128,6 +131,23 @@ final class PluginManager {
 
     func asksToRun(_ p: Plugin) -> Bool { p.manifest?.permissions.contains("terminal:run") == true }
 
+    /// What a plugin that is on may do now: what the owner granted, of what it still asks for and the app knows.
+    func granted(_ id: String) -> Set<String> {
+        guard let p = plugins.first(where: { $0.id == id }), isOn(p) else { return [] }
+        return Set(state[id]?.granted ?? []).intersection(p.manifest?.permissions ?? []).intersection(PluginManifest.known)
+    }
+
+    /// Whether a panel may run `line` without asking: the owner allowed that exact line, as a command or from a panel.
+    func lineAllowed(_ id: String, _ line: String) -> Bool {
+        granted(id).contains("terminal:run") && (state[id]?.approved?.contains(line) == true || state[id]?.lines?.contains(line) == true)
+    }
+
+    func allowLine(_ id: String, _ line: String) {
+        guard !lineAllowed(id, line) else { return }
+        state[id, default: PluginState()].lines = (state[id]?.lines ?? []) + [line]
+        save()
+    }
+
     /// Puts what the plugins that are on contribute into the app, and takes out what the others had put in.
     func apply() {
         var used = Set<String>(), active: [Plugin] = [], notes: [String: [String]] = [:]
@@ -155,9 +175,10 @@ final class PluginManager {
                 return false
             }
             registry.replace(source: source, with: own)
+            mount(p, source: source)
             sources.insert(source)
         }
-        for s in self.sources.subtracting(sources) { registry.replace(source: s, with: []) }
+        for s in self.sources.subtracting(sources) { registry.replace(source: s, with: []); mount(nil, source: s) }
         self.sources = sources
         for p in active {  // once every plugin's settings are declared
             for (key, value) in p.defaults.sorted(by: { $0.key < $1.key }) {
@@ -184,6 +205,26 @@ final class PluginManager {
         } + p.themes.map { t in
             Command(id: "theme.\(t.id)", title: { "Theme: \(t.name)" }, run: { prefs.select(t) })
         }
+    }
+
+    /// Puts a plugin's panels where they go (tabs, Overview cards, terminal panes' buttons), or takes them out.
+    private func mount(_ p: Plugin?, source: String) {
+        var only: UUID?
+        if case .project(let id)? = p?.scope { only = id }
+        let panels = (p?.panels ?? []).map { MountedPanel(plugin: p!.id, name: p!.name, title: p!.title, folder: p!.folder, panel: $0, project: only) }
+        TabEntry.registry.replace(source: source, with: panels.filter { $0.panel.place == .tab }.map { m in
+            TabEntry(tab: m.tab, title: m.panel.title, icon: m.panel.icon, project: m.project) { project, _ in
+                AnyView(PluginPanelView(panel: m, project: project.wrappedValue.id))
+            }
+        })
+        OverviewCardEntry.registry.replace(source: source, with: panels.filter { $0.panel.place == .overview }.map { m in
+            OverviewCardEntry(id: m.id, column: 1, project: m.project) { overview in
+                AnyView(OverviewCard(title: m.panel.title, count: 0) {
+                    PluginPanelView(panel: m, project: overview.project.id).frame(height: m.panel.height)
+                })
+            }
+        })
+        MountedPanel.paneButtons.replace(source: source, with: panels.filter { $0.panel.place == .terminal })
     }
 
     /// The shortcuts in use: the owner's `keys` setting over the plugins' keys.json.
@@ -216,21 +257,27 @@ final class PluginManager {
         case .background:
             PluginRun.start(c, in: project.activePath)
         case .terminal, .split:
-            guard let terminals else { return }
-            let id = UUID().uuidString
-            terminals.view(for: id, project: project.id, root: project.path, cwd: project.activePath, attachNow: true).send(txt: c.run + "\n")
-            UserDefaults.standard.set(project.id.uuidString, forKey: "selectedProject")
-            UserDefaults.standard.set(ProjectTab.sessions.rawValue, forKey: "tab")
-            terminals.show(id, in: project.id, split: c.place == .split)
+            if let terminals { Self.runInTerminal(c.run, in: project, terminals: terminals, split: c.place == .split) }
         }
+    }
+
+    /// Types `line` into a new terminal of the project and shows it.
+    static func runInTerminal(_ line: String, in project: Project, terminals: Terminals, split: Bool = false) {
+        let id = UUID().uuidString
+        terminals.view(for: id, project: project.id, root: project.path, cwd: project.activePath, attachNow: true).send(txt: line + "\n")
+        UserDefaults.standard.set(project.id.uuidString, forKey: "selectedProject")
+        UserDefaults.standard.set(ProjectTab.sessions.rawValue, forKey: "tab")
+        terminals.show(id, in: project.id, split: split)
     }
 
     // MARK: What the owner decides
 
     func setOn(_ p: Plugin, _ on: Bool) { change(p.id) { $0.off = on ? nil : true } }
 
-    /// Takes back terminal:run: its commands go at once.
-    func disallowCommands(_ p: Plugin) { change(p.id) { $0.granted = nil; $0.approved = nil } }
+    /// Takes back terminal:run: its commands go at once, and its panels ask again for every line.
+    func disallowCommands(_ p: Plugin) {
+        change(p.id) { $0.granted = $0.granted?.filter { $0 != "terminal:run" }; $0.approved = nil; $0.lines = nil }
+    }
 
     private func change(_ id: String, _ edit: (inout PluginState) -> Void) {
         edit(&state[id, default: PluginState()])
@@ -244,24 +291,30 @@ final class PluginManager {
         try? encoder.encode(state).write(to: stateFile, options: .atomic)
     }
 
-    /// Clones `url` into a hidden folder and reads it, for the owner to look at before anything is installed.
-    func prepareInstall(_ url: String) async -> Result<PluginReview, PluginError> {
+    /// Clones `url` into a hidden folder and reads it, for the owner to look at before anything is installed. With
+    /// `path` (from the public index), the plugin is that folder of the repository, and is installed without its Git
+    /// history, so it cannot be updated in place.
+    func prepareInstall(_ url: String, path: String? = nil) async -> Result<PluginReview, PluginError> {
         if let why = PluginInstaller.check(url: url) { return .failure(PluginError(why)) }
-        let dest = PluginInstaller.incoming(in: folder), u = url.trimmingCharacters(in: .whitespaces)
+        if let path, !PluginIndex.validPath(path) { return .failure(PluginError("\"\(path)\" is not a usable folder in a repository.")) }
+        let top = PluginInstaller.incoming(in: folder), u = url.trimmingCharacters(in: .whitespaces)
         let cloned: Result<Plugin, PluginError> = await Task.detached {
-            if let why = PluginInstaller.clone(u, to: dest) { return .failure(PluginError(why)) }
-            return .success(Plugin.load(dest, scope: .user))
+            if let why = PluginInstaller.clone(u, to: top) { return .failure(PluginError(why)) }
+            guard let dir = path == nil ? top : PluginInstaller.subfolder(top, path!) else {
+                return .failure(PluginError("The repository has no folder \(path!), or it leads out of the repository."))
+            }
+            return .success(Plugin.load(dir, scope: .user))
         }.value
         switch cloned {
         case .failure(let e):
-            try? FileManager.default.removeItem(at: dest)
+            try? FileManager.default.removeItem(at: top)
             return .failure(e)
         case .success(let p):
             guard p.manifest != nil else {
-                try? FileManager.default.removeItem(at: dest)
+                try? FileManager.default.removeItem(at: top)
                 return .failure(PluginError(p.problems.first ?? "It is not a plugin."))
             }
-            return .success(PluginReview(kind: .install(clone: dest), plugin: p, existing: installed(p.name)))
+            return .success(PluginReview(kind: .install(clone: p.folder), plugin: p, existing: installed(p.name)))
         }
     }
 
@@ -290,8 +343,9 @@ final class PluginManager {
     }
 
     /// Does what the review was for. `allow` grants terminal:run for exactly the command lines shown; off, it is taken
-    /// back, so a permission or line that is new is never granted without being shown.
-    func confirm(_ r: PluginReview, allow: Bool, replace: Bool) async -> String? {
+    /// back, so a permission or line that is new is never granted without being shown. `grant` is the other
+    /// permissions ticked in the review; nil keeps what was granted before.
+    func confirm(_ r: PluginReview, allow: Bool, replace: Bool, grant: Set<String>? = nil) async -> String? {
         let name = r.plugin.name, root = folder
         var id = r.plugin.id, fresh = false
         switch r.kind {
@@ -306,24 +360,32 @@ final class PluginManager {
         case .update(let commit):
             let dir = r.plugin.folder
             if let why = await Task.detached(operation: { PluginInstaller.switchTo(commit, in: dir) }).value { return why }
-        case .trust, .allow:
+        case .trust, .allow, .permissions:
             break
         }
         var s = fresh ? PluginState() : state[id] ?? PluginState()
         if case .trust = r.kind { s.trusted = true; s.off = nil }
-        let grant = allow && asksToRun(r.plugin)
-        s.granted = grant ? ["terminal:run"] : nil
-        s.approved = grant ? r.plugin.commands.map(\.run) : nil
+        // What it had stays, as far as it still asks for it; a permission it did not have only when ticked here.
+        let asked = Set(r.plugin.manifest?.permissions ?? []).intersection(PluginManifest.known)
+        var granted = (grant ?? Set(s.granted ?? [])).intersection(asked).subtracting(["terminal:run"])
+        let run = allow && asksToRun(r.plugin)
+        if run { granted.insert("terminal:run") }
+        var updated = false
+        if case .update = r.kind { updated = true }
+        s.granted = granted.isEmpty ? nil : granted.sorted()
+        s.approved = run ? r.plugin.commands.map(\.run) : nil
+        s.lines = run && !updated ? s.lines : nil
         state[id] = s
         save()
         reload()
+        cancel(r)  // what is left of a clone that held the plugin in one of its folders
         return nil
     }
 
-    /// Drops a clone that was not installed.
+    /// Drops a clone that was not installed, or what is left of one.
     func cancel(_ r: PluginReview) {
-        if case .install(let clone) = r.kind, clone.deletingLastPathComponent().lastPathComponent == ".incoming" {
-            try? FileManager.default.removeItem(at: clone)
+        if case .install(let clone) = r.kind, let top = PluginInstaller.incomingTop(of: clone, in: folder) {
+            try? FileManager.default.removeItem(at: top)
         }
     }
 

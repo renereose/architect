@@ -61,6 +61,8 @@ enum Check {
                daemon == nil ? "daemon did not start" : terminals(homePath))
         report("plugins: manifest, file parsers, sample, trust, grants, layers, turning off, URL and remove guards, install and update from git",
                MainActor.assumeIsolated { plugins(homePath) })
+        report("plugin panels: tab and card lists, panels, scheme refusals, every bridge call with and without its permission, update grants, index, a web view without network",
+               MainActor.assumeIsolated { pluginPanels(homePath) })
         report("quit: daemon exits, its terminals end, socket removed", daemon.map(quit) ?? "daemon did not start")
         daemon?.terminate()
         daemon?.waitUntilExit()

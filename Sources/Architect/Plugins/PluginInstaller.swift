@@ -58,6 +58,25 @@ enum PluginInstaller {
         return dir.appendingPathComponent(UUID().uuidString, isDirectory: true)
     }
 
+    /// `path` inside a clone, when it is a folder there that is not a link and stays inside the clone once links are
+    /// followed.
+    static func subfolder(_ clone: URL, _ path: String) -> URL? {
+        let dir = clone.appendingPathComponent(path, isDirectory: true)
+        let real = dir.resolvingSymlinksInPath().standardizedFileURL.path, base = clone.resolvingSymlinksInPath().standardizedFileURL.path
+        var isDir: ObjCBool = false
+        guard real.hasPrefix(base + "/"), (try? FileManager.default.destinationOfSymbolicLink(atPath: dir.path)) == nil,
+              FileManager.default.fileExists(atPath: real, isDirectory: &isDir), isDir.boolValue else { return nil }
+        return dir
+    }
+
+    /// The clone in `<root>/.incoming` that `url` is, or is in.
+    static func incomingTop(of url: URL, in root: URL) -> URL? {
+        let base = root.appendingPathComponent(".incoming", isDirectory: true).standardizedFileURL.path
+        let path = url.standardizedFileURL.path
+        guard path.hasPrefix(base + "/"), let first = path.dropFirst(base.count + 1).split(separator: "/").first, first != ".." else { return nil }
+        return URL(fileURLWithPath: base, isDirectory: true).appendingPathComponent(String(first), isDirectory: true)
+    }
+
     /// Moves a checked clone or folder into place as `<root>/<name>`. An installed plugin of that name is removed
     /// first when `replace`, else it is refused.
     static func place(_ source: URL, name: String, in root: URL, replace: Bool, discard: (URL) throws -> Void = trash) -> String? {

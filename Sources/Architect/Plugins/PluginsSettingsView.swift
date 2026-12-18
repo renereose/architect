@@ -6,16 +6,18 @@ import AppKit
 struct PluginsSettingsView: View {
     private var manager: PluginManager { .shared }
     @State private var installing = false
+    @State private var browsing = false
     @State private var review: PluginReview?
     @State private var problem: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
-                Text("Plugins add themes, file icons, languages, snippets, settings, shortcuts and commands, as plain files.")
+                Text("Plugins add themes, file icons, languages, snippets, settings, shortcuts, commands and panels, as plain files.")
                     .font(.system(size: 12)).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
                 Spacer()
                 Button("Reload", action: manager.reload).buttonStyle(ArchButton()).help("Reads every plugin again")
+                Button("Browse…") { browsing = true }.buttonStyle(ArchButton()).help("The public list of plugins, loaded when you open it")
                 Button("Add Local Folder…", action: addFolder).buttonStyle(ArchButton()).help("Links a folder you are working on")
                 Button("Install from Git URL…") { installing = true }.buttonStyle(ArchButton(primary: true))
             }
@@ -52,6 +54,7 @@ struct PluginsSettingsView: View {
         .frame(maxWidth: .infinity, minHeight: 440)  // fills the Settings pane it is mounted in
         .background(Theme.bg)
         .sheet(isPresented: $installing) { PluginInstallSheet() }
+        .sheet(isPresented: $browsing) { PluginBrowseSheet() }
         .sheet(item: $review) { r in PluginReviewSheet(review: r) { review = nil } }
         .alert("That did not work", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
             Button("OK", role: .cancel) {}

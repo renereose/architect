@@ -75,6 +75,7 @@ struct TerminalPane: View {
                 }
                 Spacer(minLength: 4)
                 HStack(spacing: 0) {
+                    ForEach(MountedPanel.paneButtons(for: project.id)) { PluginPaneButton(panel: $0, project: project.id) }
                     IconButton("rectangle.split.2x1", "Split right (⌘D)") { terminals.newTerminal(in: project.id, .right, from: id) }
                     IconButton("rectangle.split.1x2", "Split down (⇧⌘D)") { terminals.newTerminal(in: project.id, .below, from: id) }
                     if !alone || zoomed {

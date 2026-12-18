@@ -307,6 +307,7 @@ final class CodeModel: ObservableObject {
         if let why = rename(path, to: target, in: root, onDisk: false) { problem = why; return nil }
         files[target] = .text(text)
         dates[target] = date
+        NotificationCenter.default.post(name: PanelWeb.fileSaved, object: nil, userInfo: ["path": target])
         return target
     }
 
@@ -320,6 +321,7 @@ final class CodeModel: ObservableObject {
         }.value
         switch result.0 {
         case .saved(let date):
+            NotificationCenter.default.post(name: PanelWeb.fileSaved, object: nil, userInfo: ["path": path])
             files[path] = .text(text)
             dates[path] = date
             conflicts[path] = nil

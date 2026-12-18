@@ -86,7 +86,8 @@ Required. Only `name` must be there.
 | `author` | text | Shown before installing. |
 | `homepage` | text | Shown before installing. |
 | `minAppVersion` | text | The oldest Architect that may load it, as `major.minor.patch`. An older Architect lists the plugin as needing a newer version and leaves it out. |
-| `permissions` | list of text | What it asks to be allowed. Architect knows one: `terminal:run` (see [commands.json](#commandsjson)). Any other is shown as unknown and never granted. |
+| `permissions` | list of text | What it asks to be allowed. Architect knows `terminal:run` (see [commands.json](#commandsjson)), and for panels `tasks:read`, `tasks:write`, `files:read` and `network` (see [example-panel-plugin](../example-panel-plugin/README.md)). Each is granted only when you tick it. Any other is shown as unknown and never granted. |
+| `panels` | list of objects | Web pages shown as a project tab, an Overview card or a terminal pane's button. See [example-panel-plugin](../example-panel-plugin/README.md). |
 
 Any other key is kept and ignored, so a plugin written for a newer Architect still loads. A key above with the wrong
 type (a number for `title`, text for `permissions`) makes the manifest invalid.
@@ -386,7 +387,8 @@ Modifiers and one key, joined by `+`: `"ctrl+alt+l"`, `"shift+cmd+k"`. Upper and
 ## What a plugin cannot do
 
 - Run anything when it is installed, updated, trusted, loaded or turned on. Only a command you allowed runs, when you
-  pick it, and only its line as you saw it.
+  pick it, and only its line as you saw it. A panel's page runs JavaScript, but in a shut-in web view, never in
+  Architect itself (see [example-panel-plugin](../example-panel-plugin/README.md#what-a-panel-cannot-do)).
 - Read files outside its own folder. A file that is a link pointing out of the plugin is left out.
 - Set the shell, its arguments or the terminal's environment.
 - Turn itself on in a project: trust is kept on your Mac, not in the repository.
