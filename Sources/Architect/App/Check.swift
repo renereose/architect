@@ -42,6 +42,7 @@ enum Check {
         report("skills: frontmatter, names, edges by list and mention, no self edge", skills(homePath))
         report("runtime: ps, lsof and docker parsers, host ports, descendants, container filter", runtime())
         report("architecture: decode, load, layers with a cycle, status by port, match, command", architecture(homePath))
+        report("architecture labels: no two edge labels overlap in the demo graph", archLabels())
         report("browser: address normalising, port, task title, tabs open, close and free their web view", browser())
         report("chromium: detection, port file, profile folder, command line, protocol messages as console lines", chromium(homePath))
         report("drop: escaping, own path kept, copies of temporary, odd-named and HEIC images", drop(homePath))
