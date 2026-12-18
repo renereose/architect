@@ -8,9 +8,20 @@ struct SettingsWindowSetup: NSViewRepresentable {
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             guard let window else { return }
-            window.styleMask.formUnion([.resizable, .fullSizeContentView])
-            window.titlebarAppearsTransparent = true
-            window.titleVisibility = .hidden
+            apply()
+            // The Settings scene sets the title bar back after the view is in the window (seen: the title showed and an
+            // opaque bar covered the section header), so it is set again once the scene is done and whenever the window
+            // comes to the front.
+            DispatchQueue.main.async { [weak self] in self?.apply() }
+            NotificationCenter.default.addObserver(self, selector: #selector(apply), name: NSWindow.didBecomeKeyNotification, object: window)
+            NotificationCenter.default.addObserver(self, selector: #selector(apply), name: NSWindow.didUpdateNotification, object: window)
+        }
+
+        @objc private func apply() {
+            guard let window else { return }
+            if !window.styleMask.contains([.resizable, .fullSizeContentView]) { window.styleMask.formUnion([.resizable, .fullSizeContentView]) }
+            if !window.titlebarAppearsTransparent { window.titlebarAppearsTransparent = true }
+            if window.titleVisibility != .hidden { window.titleVisibility = .hidden }
         }
     }
     func makeNSView(context: Context) -> NSView { V() }
