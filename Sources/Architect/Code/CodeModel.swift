@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import SwiftUI
+import Observation
 
 /// Everything the Code tab remembers, in memory only: per project folder the open files, the active one
 /// and the expanded folders, plus file contents, folder listings and git marks. Owns the one Monaco web view.
@@ -58,12 +59,18 @@ final class CodeModel: ObservableObject {
             // Edits undone during a conflict: nothing is left to protect, so the next refresh loads the disk's version.
             if self.conflicts.removeValue(forKey: path) != nil { self.dates[path] = nil }
         }
-        e.onDraft = { [weak self] path, text in if self?.dirty.contains(path) == true { self?.drafts[path] = text } }
-        e.onRestart = { [weak self] in self?.changes.leave(); self?.restore() }
-        e.onCompare = { [weak self] report in self?.changes.reached(report) }
-        e.onCommand = { [weak self] name in
-            if name == "gotoLine" { self?.gotoLine = true } else if name == "search" { self?.showSearch() }
+        e.onDraft = { [weak self] path, text in
+            guard let self, self.dirty.contains(path) else { return }
+            self.drafts[path] = text
+            self.scheduleAutosave(path)
         }
+        e.onRestart = { [weak self] in self?.changes.leave(); self?.restore(); self?.applyOptions() }
+        e.onCompare = { [weak self] report in self?.changes.reached(report) }
+        e.onBlur = { [weak self] in
+            if let path = self?.shown { self?.autosave(path, whenMode: "onFocusChange") }
+        }
+        editorCreated = true
+        Task { await e.options(EditorSettings(project: currentRoot).monaco) }
         return e
     }()
     /// The Changes panel. Its changes make this model announce one too, so the Code tab redraws.
@@ -95,6 +102,14 @@ final class CodeModel: ObservableObject {
     @Published private(set) var searchFocus = 0  // counts the asks to put the cursor in the search field
     @Published private(set) var diffing: String?  // the file shown next to HEAD
     let search = CodeSearchModel()
+    /// The project folder whose Code tab is on screen, nil when none is: the commands and their keys work only then.
+    private(set) var currentRoot: String?
+    /// Files over the size limit that the owner chose to open anyway.
+    @Published private(set) var openAnyway: Set<String> = []
+    private var editorCreated = false
+    private var failedSaves: Set<String> = []  // their last save did not work: no autosave until one does
+    private var autosaveTimers: [String: Task<Void, Never>] = [:]
+    var keyMonitor: Any?
     private var dates: [String: Date] = [:]
     private var drafts: [String: String] = [:]  // copies of the unsaved text
     private var saving: Set<String> = []
@@ -103,8 +118,40 @@ final class CodeModel: ObservableObject {
 
     func state(_ root: String) -> State { states[root] ?? State() }
 
+    init() {
+        registerCommands()
+        observeSettings()
+        NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { for path in self?.dirty ?? [] { self?.autosave(path, whenMode: "onFocusChange") } }
+        }
+    }
+
+    /// The Code tab went off the screen.
+    func leave() { currentRoot = nil }
+
+    /// Sends the settings to the editor, and keeps the size limit current. Called when one changes and when the project does.
+    func applyOptions() {
+        CodeFiles.maxBytes = Preferences.shared[.editorMaxFileSizeMB, project: currentRoot] * 1_000_000
+        guard editorCreated else { return }
+        let o = EditorSettings(project: currentRoot).monaco
+        Task { await editor.options(o) }
+    }
+
+    /// Watches every setting the editor takes, once, again after each change (an observation fires once).
+    private func observeSettings() {
+        withObservationTracking {
+            _ = EditorSettings(project: currentRoot)
+            _ = Preferences.shared[.editorMaxFileSizeMB, project: currentRoot]
+        } onChange: { [weak self] in
+            Task { @MainActor in self?.applyOptions(); self?.observeSettings() }
+        }
+    }
+
     /// Called when the tab appears: lists the root, shows the project's active file, honors ARCHITECT_OPEN_FILE once.
     func appear(_ root: String) {
+        currentRoot = root
+        installKeys()
+        applyOptions()
         if let f = launchFile {
             launchFile = nil
             open(f.hasPrefix("/") ? f : root + "/" + f, in: root)
@@ -142,14 +189,22 @@ final class CodeModel: ObservableObject {
     }
 
     private func fetch(_ path: String) {
+        let force = openAnyway.contains(path)
         Task {
-            let r = await Task.detached { (CodeFiles.read(path), CodeFiles.modified(path)) }.value
+            let r = await Task.detached { (CodeFiles.read(path, force: force), CodeFiles.modified(path)) }.value
             guard files[path] == nil, states.values.contains(where: { $0.open.contains(path) }) else { return }
             files[path] = r.0
             dates[path] = r.1
             if case .text(let t) = r.0 { _ = await editor.load(path, t) }
             if shown == path { await editor.show(path) }
         }
+    }
+
+    /// Opens a file that is over the size limit, this one only.
+    func openLarge(_ path: String) {
+        openAnyway.insert(path)
+        files[path] = nil
+        fetch(path)
     }
 
     func activate(_ path: String, in root: String) {
@@ -168,6 +223,7 @@ final class CodeModel: ObservableObject {
     func moveTab(_ path: String, onto target: String, in root: String) { states[root]?.move(path, onto: target) }
 
     private func display(_ path: String?) {
+        if let old = shown, old != path { autosave(old, whenMode: "onFocusChange") }
         changes.leave()  // a diff of the changes panel is not any file's tab
         if diffing != nil && diffing != path { diffing = nil }  // the page closes it by itself
         shown = path
@@ -207,6 +263,9 @@ final class CodeModel: ObservableObject {
             conflicts[path] = nil
             dirty.remove(path)
             untitled.remove(path)
+            openAnyway.remove(path)
+            failedSaves.remove(path)
+            autosaveTimers[path]?.cancel()
             Task { if files[path] == nil { await editor.close(path) } }
         }
         if wasActive { display(s.active) }
@@ -236,7 +295,7 @@ final class CodeModel: ObservableObject {
             return nil
         }
         saving.insert(path)
-        guard let (text, version) = await editor.text(path) else { saving.remove(path); problem = "The editor did not answer."; return nil }
+        guard let (text, version) = await tidied(path) else { saving.remove(path); problem = "The editor did not answer."; return nil }
         let result = await Task.detached { CodeFiles.save(text, to: target, base: nil) }.value
         saving.remove(path)
         guard case .saved(let date) = result else {
@@ -254,7 +313,7 @@ final class CodeModel: ObservableObject {
     private func write(_ path: String, overwrite: Bool) async -> Bool {
         guard case .text(let base)? = files[path], saving.insert(path).inserted else { return false }
         defer { saving.remove(path) }
-        guard let (text, version) = await editor.text(path) else { problem = "The editor did not answer."; return false }
+        guard let (text, version) = await tidied(path) else { problem = "The editor did not answer."; return false }
         let result = await Task.detached { () -> (Saved, Loaded) in
             let r = CodeFiles.save(text, to: path, base: overwrite ? nil : base)
             return (r, r == .conflict ? CodeFiles.read(path) : .missing)
@@ -264,6 +323,7 @@ final class CodeModel: ObservableObject {
             files[path] = .text(text)
             dates[path] = date
             conflicts[path] = nil
+            failedSaves.remove(path)
             await editor.saved(path, version)  // what was typed since stays unsaved
             if let root = states.first(where: { $0.value.open.contains(path) })?.key { refreshGutter(path, in: root) }
             return true
@@ -272,8 +332,45 @@ final class CodeModel: ObservableObject {
             return false
         case .failed(let why):
             problem = why
+            failedSaves.insert(path)
             return false
         }
+    }
+
+    /// The editor's text and version, after the save settings (trailing spaces, final newline) were applied to it.
+    private func tidied(_ path: String) async -> (String, Int)? {
+        guard let first = await editor.text(path) else { return nil }
+        let root = states.first { $0.value.open.contains(path) }?.key, p = Preferences.shared
+        let edits = Tidy.edits(first.text, trim: p[.editorTrimTrailingWhitespace, project: root], newline: p[.editorInsertFinalNewline, project: root])
+        guard !edits.isEmpty else { return first }
+        await editor.tidy(path, edits)
+        return await editor.text(path).map { ($0.text, $0.version) }
+    }
+
+    // MARK: autosave
+
+    private func autosaveMode(_ path: String) -> String {
+        Preferences.shared[.editorAutosave, project: states.first { $0.value.open.contains(path) }?.key]
+    }
+
+    /// After each edit, in the "after a pause" mode. The editor reports an edit 0.4 s after it, which counts toward the pause.
+    private func scheduleAutosave(_ path: String) {
+        autosaveTimers[path]?.cancel()
+        guard autosaveMode(path) == "afterDelay" else { return }
+        let ms = max(Preferences.shared[.editorAutosaveDelay, project: currentRoot] - 400, 0)
+        autosaveTimers[path] = Task {
+            try? await Task.sleep(for: .milliseconds(ms))
+            if !Task.isCancelled { autosave(path, whenMode: "afterDelay") }
+        }
+    }
+
+    /// Saves a file when its settings say so for this moment. A failure shows the same message as a manual save, once:
+    /// the file is not tried again until a save works.
+    func autosave(_ path: String, whenMode mode: String) {
+        guard autosaveMode(path) == mode,
+              Autosave.allows(mode: mode, path: path, dirty: dirty.contains(path), untitled: untitled.contains(path),
+                              conflict: conflicts[path] != nil, failed: failedSaves.contains(path)) else { return }
+        Task { await save(path) }
     }
 
     func saveAll() async -> Bool {
@@ -292,7 +389,8 @@ final class CodeModel: ObservableObject {
 
     /// Settles a conflict with the text on disk. ⌘Z in the editor brings the edits back.
     func takeDisk(_ path: String) async {
-        let r = await Task.detached { (CodeFiles.read(path), CodeFiles.modified(path)) }.value
+        let force = openAnyway.contains(path)
+        let r = await Task.detached { (CodeFiles.read(path, force: force), CodeFiles.modified(path)) }.value
         files[path] = r.0
         dates[path] = r.1
         conflicts[path] = nil
@@ -394,7 +492,8 @@ final class CodeModel: ObservableObject {
             states[root, default: State()].expanded.remove(dir)
         } else {
             states[root, default: State()].expanded.insert(dir)
-            Task { listings[dir] = await Task.detached { CodeFiles.list(dir) }.value }
+            let hidden = Preferences.shared[.editorHiddenFolders, project: root]
+            Task { listings[dir] = await Task.detached { CodeFiles.list(dir, hidden: hidden) }.value }
         }
     }
 
@@ -427,7 +526,8 @@ final class CodeModel: ObservableObject {
         guard files[path] != nil, !saving.contains(path), !untitled.contains(path) else { return }
         let new = await Task.detached { CodeFiles.modified(path) }.value
         guard new != old else { return }
-        let r = await Task.detached { CodeFiles.read(path) }.value
+        let force = openAnyway.contains(path)
+        let r = await Task.detached { CodeFiles.read(path, force: force) }.value
         guard let base = files[path], dates[path] == old, !saving.contains(path) else { return }  // closed or saved meanwhile
         if r == base {
             conflicts[path] = nil
@@ -449,9 +549,9 @@ final class CodeModel: ObservableObject {
     /// The ~3 s tick: active file, git marks, root and expanded folders.
     func refresh(_ root: String) async {
         if let a = state(root).active { await reload(a, in: root) }
-        let dirs = [root] + state(root).expanded
+        let dirs = [root] + state(root).expanded, hidden = Preferences.shared[.editorHiddenFolders, project: root]
         let (m, l) = await Task.detached { () -> (Marks, [String: [DirEntry]]) in
-            (CodeFiles.marks(in: root), Dictionary(dirs.map { ($0, CodeFiles.list($0)) }, uniquingKeysWith: { a, _ in a }))
+            (CodeFiles.marks(in: root), Dictionary(dirs.map { ($0, CodeFiles.list($0, hidden: hidden)) }, uniquingKeysWith: { a, _ in a }))
         }.value
         if marks[root] != m {
             // The file's status changed under the editor (a commit, a checkout, an agent): its gutter marks are stale.

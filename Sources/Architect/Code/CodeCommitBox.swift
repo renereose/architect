@@ -22,7 +22,7 @@ struct CodeCommitBox: View {
                 ScrollView { Text(why).font(.system(size: 11, design: .monospaced)).foregroundStyle(Theme.error).textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading) }.frame(maxHeight: 90)
             }
-            Button(staged > 0 ? "Commit \(staged) staged" : all > 0 ? "Commit all \(all)\u{2026}" : "Commit") { commit() }
+            Button(staged > 0 ? "Commit \(staged) staged" : all > 0 ? "Commit all \(all)\u{2026}" : "Commit") { changes.commitAsking() }
                 .buttonStyle(ArchButton(primary: true))
                 .keyboardShortcut(.return, modifiers: .command)
                 .disabled(all == 0 || changes.message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || changes.busy)
@@ -30,16 +30,5 @@ struct CodeCommitBox: View {
         }
         .padding(8)
         .overlay(alignment: .top) { Rectangle().fill(Theme.line).frame(height: 1) }
-    }
-
-    private func commit() {
-        changes.commit { n in
-            let alert = NSAlert()
-            alert.messageText = "Commit all \(n) changed \(n == 1 ? "file" : "files")?"
-            alert.informativeText = "Nothing is staged, so every change and every new file is staged first."
-            alert.addButton(withTitle: "Commit All")
-            alert.addButton(withTitle: "Cancel")
-            return alert.runModal() == .alertFirstButtonReturn
-        }
     }
 }

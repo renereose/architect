@@ -162,6 +162,9 @@ final class CodeChangesModel: ObservableObject {
 
     func stage(_ cs: [Change]) { act { folder in Git.stage(Self.paths(cs), in: folder) } }
     func unstage(_ cs: [Change]) { act { folder in Git.unstage(Self.paths(cs), in: folder) } }
+    /// The same for a file picked in the editor rather than in the list; `paths` are relative to `folder`.
+    func stage(paths: [String], in folder: String) { root = folder; act { Git.stage(paths, in: $0) } }
+    func unstage(paths: [String], in folder: String) { root = folder; act { Git.unstage(paths, in: $0) } }
 
     /// The change is lost: ask first (the view does). An untracked file goes to the Trash instead.
     func discard(_ c: Change) {

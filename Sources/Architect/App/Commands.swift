@@ -6,12 +6,23 @@ struct Shortcut: Equatable, Hashable {
     var key: Character
     var command = false, shift = false, option = false, control = false
 
+    /// Keys written as a word: "f7", "return", "left". Their characters are the ones AppKit and SwiftUI use.
+    static let namedKeys: [String: Character] = {
+        var m: [String: Character] = ["return": "\r", "escape": "\u{1B}", "space": " ", "tab": "\t", "delete": "\u{7F}",
+                                      "up": "\u{F700}", "down": "\u{F701}", "left": "\u{F702}", "right": "\u{F703}"]
+        for n in 1...12 { m["f\(n)"] = Character(UnicodeScalar(0xF704 + UInt32(n - 1))!) }
+        return m
+    }()
+    /// The word for a key, if it has one.
+    static func name(of key: Character) -> String? { namedKeys.first { $0.value == key }?.key }
+    private var isFunctionKey: Bool { (0xF704...0xF70F).contains(key.unicodeScalars.first!.value) }
+
     /// Nil for text that is not a shortcut: no key, an unknown word, a repeated modifier, a key with no
-    /// command, option or control (that would steal plain typing).
+    /// command, option or control (that would steal plain typing; function keys may stand alone or with shift).
     init?(_ text: String) {
         var parts = text.lowercased().split(separator: "+", omittingEmptySubsequences: false).map(String.init)
         // ponytail: the plus key itself cannot be written ("cmd++" is rejected); ceiling is one missing key.
-        guard let last = parts.popLast(), last.count == 1, let key = last.first else { return nil }
+        guard let last = parts.popLast(), let key = Self.namedKeys[last] ?? (last.count == 1 ? last.first : nil) else { return nil }
         self.key = key
         for word in parts {
             switch word {
@@ -22,7 +33,7 @@ struct Shortcut: Equatable, Hashable {
             default: return nil
             }
         }
-        guard command || option || control else { return nil }
+        guard command || option || control || isFunctionKey else { return nil }
     }
 
     /// The canonical text, which `init?(_:)` reads back to the same value.
@@ -32,12 +43,15 @@ struct Shortcut: Equatable, Hashable {
         if option { words.append("alt") }
         if shift { words.append("shift") }
         if command { words.append("cmd") }
-        return (words + [String(key)]).joined(separator: "+")
+        return (words + [Self.name(of: key) ?? String(key)]).joined(separator: "+")
     }
 
     /// For showing, as in menus: ⇧⌘P.
     var display: String {
-        (control ? "⌃" : "") + (option ? "⌥" : "") + (shift ? "⇧" : "") + (command ? "⌘" : "") + String(key).uppercased()
+        let shown = ["return": "↩", "escape": "⎋", "space": "Space", "tab": "⇥", "delete": "⌫", "up": "↑", "down": "↓", "left": "←", "right": "→"]
+        let name = Self.name(of: key)
+        return (control ? "⌃" : "") + (option ? "⌥" : "") + (shift ? "⇧" : "") + (command ? "⌘" : "")
+            + (name.map { shown[$0] ?? $0.uppercased() } ?? String(key).uppercased())
     }
 
     var keyboardShortcut: KeyboardShortcut {

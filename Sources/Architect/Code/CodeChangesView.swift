@@ -87,7 +87,7 @@ struct CodeChangesView: View {
             .padding(.horizontal, 6).frame(height: 24).padding(.top, 4)
             ForEach(items) { c in
                 CodeChangeRow(change: c, selected: c.id == changes.picked, open: { focused = true; Task { await changes.show(c) } },
-                              stage: { changes.stage([c]) }, unstage: { changes.unstage([c]) }, revert: { confirmRevert(c) })
+                              stage: { changes.stage([c]) }, unstage: { changes.unstage([c]) }, revert: { code.confirmRevert(c, root: root) })
                     .id(c.id)
             }
         }
@@ -96,23 +96,5 @@ struct CodeChangesView: View {
     private func empty(_ text: String) -> some View {
         Text(text).font(.system(size: 12)).foregroundStyle(Theme.secondary).multilineTextAlignment(.center)
             .padding(16).frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    /// The change is lost, so the file is named and asked about first.
-    private func confirmRevert(_ c: Change) {
-        let alert = NSAlert()
-        if c.group == .untracked {
-            alert.messageText = "Move \u{201C}\(c.path)\u{201D} to the Trash?"
-            alert.informativeText = "Git does not know this file, so it can only be put back from the Trash."
-            alert.addButton(withTitle: "Move to Trash")
-        } else {
-            alert.messageText = "Revert \u{201C}\(c.path)\u{201D}?"
-            alert.informativeText = "Its changes are lost. It goes back to what is staged" + (code.dirty.contains(root + "/" + c.path) ? ", and edits not yet saved in the editor are dropped too." : ".")
-            alert.addButton(withTitle: "Revert")
-        }
-        alert.addButton(withTitle: "Cancel")
-        alert.buttons[0].hasDestructiveAction = true
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        changes.discard(c)
     }
 }

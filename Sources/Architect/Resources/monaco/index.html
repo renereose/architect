@@ -83,22 +83,17 @@
 
     const editor = monaco.editor.create(document.getElementById('editor'), {
       model: null, wordBasedSuggestions: 'off', theme: 'architect', automaticLayout: true,
-      minimap: { enabled: true, renderCharacters: false }, fontSize: 12.5, lineHeight: 20, fontFamily: 'ui-monospace, Menlo, monospace',
       scrollBeyondLastLine: false, links: false, occurrencesHighlight: 'off',
       smoothScrolling: true, padding: { top: 6, bottom: 12 }, renderLineHighlight: 'all', overviewRulerBorder: false,
-      stickyScroll: { enabled: true }, scrollbar: { verticalScrollbarSize: 10, horizontalScrollbarSize: 10 },
+      scrollbar: { verticalScrollbarSize: 10, horizontalScrollbarSize: 10 },
     });
     editor.onDidChangeCursorPosition(e => post('cursor', `Ln ${e.position.lineNumber}, Col ${e.position.column}`));
-    editor.onDidChangeModel(() => { const m = editor.getModel(); if (m) { post('language', m.getLanguageId()); post('cursor', 'Ln 1, Col 1'); } });
-    // Cmd +, Cmd -, Cmd 0 change the text size, Option Z wraps long lines.
-    const { KeyMod, KeyCode } = monaco;
-    for (const [key, id] of [[KeyCode.Equal, 'In'], [KeyCode.Minus, 'Out'], [KeyCode.Digit0, 'Reset']])
-      editor.addCommand(KeyMod.CtrlCmd | key, () => editor.trigger('', 'editor.action.fontZoom' + id));
-    // These two belong to the app (Go to Line prompt, Search): it opens them, so the editor never shows its own.
-    editor.addCommand(KeyMod.WinCtrl | KeyCode.KeyG, () => post('command', 'gotoLine'));
-    editor.addCommand(KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.KeyF, () => post('command', 'search'));
-    let wrap = false;
-    editor.addCommand(KeyMod.Alt | KeyCode.KeyZ, () => editor.updateOptions({ wordWrap: (wrap = !wrap) ? 'on' : 'off' }));
+    // The indentation shown in the status bar: this model's, which a file's own tabs or spaces may have set.
+    let indented = null;
+    const showIndent = () => { const m = editor.getModel(); if (indented) indented.dispose(); indented = null; if (!m) return post('indent', ''); const o = m.getOptions(); post('indent', o.insertSpaces ? 'Spaces: ' + o.tabSize : 'Tabs'); indented = m.onDidChangeOptions(showIndent); };
+    editor.onDidChangeModel(() => { const m = editor.getModel(); if (m) { post('language', m.getLanguageId()); post('cursor', 'Ln 1, Col 1'); } showIndent(); });
+    editor.onDidBlurEditorWidget(() => post('blur', ''));
+    // The keys of the app's commands (zoom, word wrap, Go to Line, Search, next change) are caught by the app before they get here.
 
     // savedAt: the version of each model that is on disk. A model at any other version has unsaved edits.
     const models = {}, views = {}, savedAt = {}, dirty = {}, timers = {};
@@ -157,6 +152,8 @@
       editor.setSelection(range);
       editor.revealRangeInCenter(range);
     };
+    let opts = {};  // the settings, from arch.options
+    const forDiff = () => { const { minimap, stickyScroll, ...rest } = opts; return rest; };
     let diffEditor = null, diffOriginal = null, diffTemp = null;  // diffTemp: the right side of `compare`, a model of its own
     const endDiff = () => {
       if (!diffEditor) return;
@@ -257,7 +254,7 @@
         diffOriginal = monaco.editor.createModel(head, m.getLanguageId());
         diffEditor = monaco.editor.createDiffEditor(document.getElementById('diff'), {
           theme: 'architect', automaticLayout: true, originalEditable: false, renderSideBySide: true, enableSplitViewResizing: true,
-          minimap: { enabled: false }, fontSize: 12.5, lineHeight: 20, fontFamily: 'ui-monospace, Menlo, monospace',
+          minimap: { enabled: false }, ...forDiff(),
           scrollBeyondLastLine: false, padding: { top: 6, bottom: 12 }, overviewRulerBorder: false,
         });
         diffEditor.setModel({ original: diffOriginal, modified: m });
@@ -276,7 +273,7 @@
         diffEditor = monaco.editor.createDiffEditor(document.getElementById('diff'), {
           theme: 'architect', automaticLayout: true, readOnly: true, originalEditable: false, renderSideBySide: !inline,
           useInlineViewWhenSpaceIsLimited: false, ignoreTrimWhitespace: false, enableSplitViewResizing: true,
-          minimap: { enabled: false }, fontSize: 12.5, lineHeight: 20, fontFamily: 'ui-monospace, Menlo, monospace',
+          minimap: { enabled: false }, ...forDiff(),
           scrollBeyondLastLine: false, padding: { top: 6, bottom: 12 }, overviewRulerBorder: false,
         });
         const mine = diffEditor;
@@ -289,10 +286,6 @@
           c.forEach((ch, k) => { if (Math.max(ch.modifiedStartLineNumber, 1) <= line) i = k; });
           if (i !== cur) report(i);
         });
-        for (const e of [mod, mine.getOriginalEditor()]) {
-          e.addCommand(KeyCode.F7, () => goChange(cur + 1));
-          e.addCommand(KeyMod.Shift | KeyCode.F7, () => goChange(cur - 1));
-        }
         let first = true;
         mine.onDidUpdateDiff(() => { if (mine !== diffEditor) return; if (first) { first = false; goChange(at); } else report(cur); });
         document.getElementById('editor').style.display = 'none';
@@ -301,6 +294,23 @@
       },
       setInline(on) { if (diffEditor) diffEditor.updateOptions({ renderSideBySide: !on }); },
       step(by) { goChange(cur + by); },
+      // The settings object of EditorSettings.monaco, for the editor and a diff that is open.
+      options(o) {
+        opts = { ...o, minimap: { enabled: o.minimap, renderCharacters: false }, stickyScroll: { enabled: o.stickyScroll } };
+        editor.updateOptions(opts);
+        if (diffEditor) diffEditor.updateOptions(forDiff());
+      },
+      // Edits [line, from, to, text] of a save, one undo step.
+      tidy(path, edits) {
+        const m = models[path];
+        if (!m || !edits.length) return;
+        m.pushStackElement();
+        m.pushEditOperations([], edits.map(([l, a, b, t]) => ({ range: new monaco.Range(l, a, l, b), text: t })), () => null);
+        m.pushStackElement();
+      },
+      languages() { return monaco.languages.getLanguages().map(l => [l.id, (l.aliases && l.aliases[0]) || l.id]).sort((a, b) => a[1].localeCompare(b[1])); },
+      setLanguage(path, id) { const m = models[path]; if (m) { monaco.editor.setModelLanguage(m, id); if (current === path) post('language', id); } },
+      setIndent(path, spaces, size) { const m = models[path]; if (m) m.updateOptions({ insertSpaces: spaces, tabSize: size }); },
       theme: applyTheme,
     };
     post('ready', '');

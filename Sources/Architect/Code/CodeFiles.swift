@@ -49,7 +49,9 @@ enum Saved: Equatable {
 
 /// Disk and git work for the code viewer. All blocking: call it off the main actor.
 enum CodeFiles {
-    static let maxBytes = 2_000_000
+    /// The largest file opened without asking: `editor.maxFileSizeMB`, kept here by the Code model because this runs off the main actor.
+    /// ponytail: a plain static written on the main actor and read anywhere; one stale read after a change is harmless.
+    nonisolated(unsafe) static var maxBytes = 2_000_000
 
     /// Parses `git status --porcelain -z -uall`. `prefix` is the project folder's path inside the repository
     /// ("" at the top, "sub/" below it); changes outside it are dropped.
@@ -91,12 +93,12 @@ enum CodeFiles {
         return String(decoding: data, as: UTF8.self)
     }
 
-    /// Children of a folder: folders first, then files, each case-insensitively by name. `.git` is hidden.
-    static func list(_ dir: String) -> [DirEntry] {
+    /// Children of a folder: folders first, then files, each case-insensitively by name. Names in `hidden` are left out.
+    static func list(_ dir: String, hidden: [String] = [".git"]) -> [DirEntry] {
         let url = URL(fileURLWithPath: dir)
         let urls = (try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: [.isDirectoryKey])) ?? []
         return urls.compactMap { u -> DirEntry? in
-            guard u.lastPathComponent != ".git" else { return nil }
+            guard !hidden.contains(u.lastPathComponent) else { return nil }
             let isDir = (try? u.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory ?? false
             return DirEntry(name: u.lastPathComponent, path: u.path, isDir: isDir)
         }.sorted {
@@ -107,15 +109,21 @@ enum CodeFiles {
     private static let bom = Data([0xEF, 0xBB, 0xBF])
 
     /// The text comes without its byte order mark; `save` puts it back.
-    static func read(_ path: String) -> Loaded {
+    /// `force` reads a file over the size limit (the owner asked for that one file).
+    static func read(_ path: String, force: Bool = false) -> Loaded {
         let path = path.realPath  // the size and date of a link are its own, not the file's
         guard let size = (try? FileManager.default.attributesOfItem(atPath: path)[.size]) as? Int else { return .missing }
-        if size > maxBytes { return .tooLarge }
+        if size > maxBytes && !force { return .tooLarge }
         guard var data = FileManager.default.contents(atPath: path) else { return .missing }
         if data.starts(with: bom) { data = data.dropFirst(bom.count) }
         guard !data.contains(0), let text = String(data: data, encoding: .utf8) else { return .binary }
         return .text(text)
     }
+
+    static func size(_ path: String) -> Int? { (try? FileManager.default.attributesOfItem(atPath: path.realPath)[.size]) as? Int }
+
+    /// "1.4 MB", for the notice about a file over the limit.
+    static func sizeText(_ bytes: Int) -> String { ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file) }
 
     static func modified(_ path: String) -> Date? {
         (try? FileManager.default.attributesOfItem(atPath: path.realPath)[.modificationDate]) as? Date
@@ -173,20 +181,23 @@ enum CodeFiles {
         return (line, column)
     }
 
-    /// Files of the project, relative to `root`.
-    static func candidates(in root: String) -> [String] {
+    /// Files of the project, relative to `root`. Folders named in `hidden` are left out, and the scan of a plain folder
+    /// also skips node_modules and .build for speed.
+    static func candidates(in root: String, hidden: [String] = [".git"]) -> [String] {
         let git = Git.run(["ls-files", "--cached", "--others", "--exclude-standard"], in: root)
         if git.ok {
-            return git.out.split(separator: "\n").map(String.init).filter { FileManager.default.fileExists(atPath: root + "/" + $0) }
+            return git.out.split(separator: "\n").map(String.init).filter { path in
+                !path.split(separator: "/").dropLast().contains { hidden.contains(String($0)) } && FileManager.default.fileExists(atPath: root + "/" + path)
+            }
         }
-        let skip: Set<String> = [".git", "node_modules", ".build"]
+        let skip = Set(hidden + [".git", "node_modules", ".build"])
         var found: [String] = []
         let base = URL(fileURLWithPath: root)
         guard let walk = FileManager.default.enumerator(at: base, includingPropertiesForKeys: [.isDirectoryKey]) else { return [] }
         while let u = walk.nextObject() as? URL, found.count < 20_000 {
             if skip.contains(u.lastPathComponent) { walk.skipDescendants(); continue }
             if (try? u.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory != true {
-                found.append(String(u.path.dropFirst(base.path.count + 1)))
+                found.append(u.pathComponents.suffix(walk.level).joined(separator: "/"))  // not by prefix: /tmp comes back as /private/tmp
             }
         }
         return found

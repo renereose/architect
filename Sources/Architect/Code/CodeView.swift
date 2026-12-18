@@ -37,7 +37,7 @@ struct CodeView: View {
                     } else if let a = state.active, case .text? = code.files[a] {} else { notice(state.active) }
                 }
                 if let a = state.active, code.changes.shown == nil {
-                    CodeStatusBar(web: code.editor, changed: (code.marks[root] ?? Marks()).files.count, unsaved: code.dirty.contains(a))
+                    CodeStatusBar(web: code.editor, path: a, changed: (code.marks[root] ?? Marks()).files.count, unsaved: code.dirty.contains(a))
                 }
             }
             .panel()
@@ -45,7 +45,6 @@ struct CodeView: View {
             .padding(.leading, tree ? 3 : 0)
             .layoutPriority(1)
         }
-        .background { shortcuts }
         .overlay {
             if code.gotoLine {
                 ZStack(alignment: .top) {
@@ -77,21 +76,10 @@ struct CodeView: View {
         .onChange(of: code.changes.open) {
             if code.changes.open { Task { await code.changes.refresh(root) } } else { code.changes.leave() }
         }
-        .onDisappear { code.quickOpen = false; code.gotoLine = false }
+        .onDisappear { code.quickOpen = false; code.gotoLine = false; code.leave() }
         .alert("Could not save the file", isPresented: Binding(get: { code.problem != nil }, set: { if !$0 { code.problem = nil } })) {
             Button("OK") {}
         } message: { Text(code.problem ?? "") }
-    }
-
-    /// Keys for when the focus is not in the editor (inside it, the page passes them on). ponytail: these belong in the
-    /// app's menu; see the report.
-    private var shortcuts: some View {
-        Group {
-            Button("Search in Files") { code.showSearch() }.keyboardShortcut("f", modifiers: [.command, .shift])
-            Button("Show Changes") { code.changes.showPanel() }.keyboardShortcut("g", modifiers: [.control, .shift])
-            Button("Go to Line") { if state(root).active != nil { code.gotoLine = true } }.keyboardShortcut("g", modifiers: .control)
-        }
-        .opacity(0).frame(width: 0, height: 0).allowsHitTesting(false)
     }
 
     private func state(_ root: String) -> CodeModel.State { code.state(root) }
@@ -104,12 +92,15 @@ struct CodeView: View {
     @ViewBuilder private func notice(_ active: String?) -> some View {
         let text: String = switch active.flatMap({ code.files[$0] }) {
         case nil: active == nil ? "No file open" : ""
-        case .tooLarge?: "Too large to show"
+        case .tooLarge?: "Too large to open: \(CodeFiles.sizeText(CodeFiles.size(active ?? "") ?? 0)), the limit is \(Preferences.shared[.editorMaxFileSizeMB, project: root]) MB"
         case .binary?: "Binary file"
         default: "Cannot read this file"
         }
         VStack(spacing: 12) {
             Text(text).font(.system(size: 13)).foregroundStyle(Theme.secondary)
+            if let active, code.files[active] == .tooLarge {
+                Button("Open Anyway") { code.openLarge(active) }
+            }
             if active == nil {
                 HStack(spacing: 8) {
                     Button("Go to file  ⌘P") { code.quickOpen = true }

@@ -50,7 +50,8 @@ struct QuickOpenView: View {
         .shadow(color: .black.opacity(0.5), radius: 16, y: 6)
         .task(id: root) {
             focused = true
-            all = await Task.detached { [root] in CodeFiles.candidates(in: root) }.value
+            let hidden = Preferences.shared[.editorHiddenFolders]
+            all = await Task.detached { [root] in CodeFiles.candidates(in: root, hidden: hidden) }.value
         }
     }
 

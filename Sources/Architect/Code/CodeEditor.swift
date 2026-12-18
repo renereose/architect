@@ -8,12 +8,14 @@ final class EditorWeb: NSObject, ObservableObject, WKScriptMessageHandler, WKNav
     let view: WKWebView
     @Published private(set) var cursor = ""    // "Ln 3, Col 14"
     @Published private(set) var language = ""
+    @Published private(set) var indent = ""    // "Spaces: 2" or "Tabs"
+    @Published private(set) var languages: [(id: String, name: String)] = []  // from Monaco, by name
     var onDirty: (_ path: String, _ dirty: Bool) -> Void = { _, _ in }
     var onDraft: (_ path: String, _ text: String) -> Void = { _, _ in }
     /// The web process died and is loading again, with every file gone from it.
     var onRestart: () -> Void = {}
-    /// A key the page hands to the app: "gotoLine" or "search".
-    var onCommand: (_ name: String) -> Void = { _ in }
+    /// The editor lost the focus.
+    var onBlur: () -> Void = {}
     /// The changes panel's diff moved to another change: "index|count|origStart|origEnd|modStart|modEnd".
     var onCompare: (_ report: String) -> Void = { _ in }
     private var ready = false
@@ -85,6 +87,16 @@ final class EditorWeb: NSObject, ObservableObject, WKScriptMessageHandler, WKNav
     /// Moves to the next (1) or previous (-1) change of the changes panel's diff.
     func step(_ by: Int) async { await call("arch.step(by)", ["by": by]) }
     func endDiff() async { await call("arch.endDiff()", [:]) }
+    /// The settings as Monaco takes them (`EditorSettings.monaco`), for the editor and any diff.
+    func options(_ o: [String: Any]) async { await call("arch.options(o)", ["o": o]) }
+    /// Trailing space and final newline of a save, as one undoable edit.
+    func tidy(_ path: String, _ edits: [Tidy.Edit]) async {
+        await call("arch.tidy(path, edits)", ["path": path, "edits": edits.map { [$0.line, $0.from, $0.to, $0.text] as [Any] }])
+    }
+    func setLanguage(_ path: String, _ id: String) async { await call("arch.setLanguage(path, id)", ["path": path, "id": id]) }
+    func setIndent(_ path: String, spaces: Bool, size: Int) async { await call("arch.setIndent(path, spaces, size)", ["path": path, "spaces": spaces, "size": size]) }
+    /// "typescript" as "TypeScript".
+    func languageName(_ id: String) -> String { languages.first { $0.id == id }?.name ?? id }
     func focus() {
         view.window?.makeFirstResponder(view)
         Task { await call("arch.focus()", [:]) }
@@ -108,9 +120,11 @@ final class EditorWeb: NSObject, ObservableObject, WKScriptMessageHandler, WKNav
             if let p = palette { palette = nil; use(p) }  // it may have changed while the page was loading
             waiting.forEach { $0.resume() }
             waiting = []
+            Task { if let l = await call("return arch.languages()", [:]) as? [[String]] { languages = l.map { ($0[0], $0[1]) } } }
         case "cursor": cursor = text
         case "language": language = text
-        case "command": onCommand(text)
+        case "indent": indent = text
+        case "blur": onBlur()
         case "change": onCompare(text)
         case "dirty": onDirty(path, !text.isEmpty)
         case "draft": onDraft(path, text)
