@@ -39,34 +39,34 @@ struct PluginReviewSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(heading).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.primary)
-                        Text(byline).font(.system(size: 12)).foregroundStyle(Theme.secondary)
-                        if !m.description.isEmpty { Text(m.description).font(.system(size: 12)).foregroundStyle(Theme.terminalText) }
-                        if !m.homepage.isEmpty { Text(m.homepage).font(.system(size: 11)).foregroundStyle(Theme.blue).textSelection(.enabled) }
+                VStack(alignment: .leading, spacing: Space.l) {
+                    VStack(alignment: .leading, spacing: Space.xs) {
+                        Text(heading).font(.ui(.title, .semibold)).foregroundStyle(Theme.primary)
+                        Text(byline).font(.ui(.body)).foregroundStyle(Theme.secondary)
+                        if !m.description.isEmpty { Text(m.description).font(.ui(.body)).foregroundStyle(Theme.terminalText) }
+                        if !m.homepage.isEmpty { Text(m.homepage).font(.ui(.caption)).foregroundStyle(Theme.blue).textSelection(.enabled) }
                     }
                     if case .trust = review.kind {
                         note("Trusting lets this plugin from the project add its themes, icons, languages, snippets, settings and shortcuts. Its commands run only if you also allow them below.")
                     }
-                    if !isUpdate { section("Adds") { Text(p.counts).font(.system(size: 12)).foregroundStyle(Theme.terminalText) } }
+                    if !isUpdate { section("Adds") { Text(p.counts).font(.ui(.body)).foregroundStyle(Theme.terminalText) } }
                     section("Asks for") {
-                        if m.permissions.isEmpty { Text("Nothing").font(.system(size: 12)).foregroundStyle(Theme.terminalText) }
+                        if m.permissions.isEmpty { Text("Nothing").font(.ui(.body)).foregroundStyle(Theme.terminalText) }
                         ForEach(m.permissions, id: \.self) { perm in
-                            HStack(spacing: 6) {
+                            HStack(spacing: Space.s) {
                                 if let on = tick(perm) {
-                                    Toggle(isOn: on) { Text(perm).font(.system(size: 12, design: .monospaced)).foregroundStyle(Theme.terminalText) }
+                                    Toggle(isOn: on) { Text(perm).font(.mono(.body)).foregroundStyle(Theme.terminalText) }
                                         .toggleStyle(.checkbox)
                                 } else {
-                                    Text(perm).font(.system(size: 12, design: .monospaced)).foregroundStyle(Theme.terminalText)
+                                    Text(perm).font(.mono(.body)).foregroundStyle(Theme.terminalText)
                                 }
-                                Text(meaning(perm)).font(.system(size: 12)).foregroundStyle(Theme.secondary)
-                                if isUpdate, !oldPermissions.contains(perm) { Text("New").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.accent) }
+                                Text(meaning(perm)).font(.ui(.body)).foregroundStyle(Theme.secondary)
+                                if isUpdate, !oldPermissions.contains(perm) { Text("New").font(.ui(.caption, .semibold)).foregroundStyle(Theme.accent) }
                             }
                         }
                         if isUpdate {
                             ForEach(oldPermissions.filter { !m.permissions.contains($0) }, id: \.self) { perm in
-                                Text("No longer asks for \(perm)").font(.system(size: 12)).foregroundStyle(Theme.secondary)
+                                Text("No longer asks for \(perm)").font(.ui(.body)).foregroundStyle(Theme.secondary)
                             }
                         }
                     }
@@ -77,7 +77,7 @@ struct PluginReviewSheet: View {
                         section("Panels") {
                             ForEach(panels, id: \.id) { panel in
                                 Label("\(place(panel.place)) · \(panel.title)", systemImage: panel.icon)
-                                    .font(.system(size: 12)).foregroundStyle(Theme.terminalText)
+                                    .font(.ui(.body)).foregroundStyle(Theme.terminalText)
                             }
                             note("Web pages from the plugin's folder, shut in: no network unless granted above, no other files, no windows.")
                         }
@@ -87,23 +87,23 @@ struct PluginReviewSheet: View {
                         section("Shortcuts it sets (yours in Settings win)") {
                             ForEach(p.keys.sorted(by: { $0.key < $1.key }), id: \.key) { id, keys in
                                 Text("\(id)  \(keys.isEmpty ? "no shortcut" : Shortcut(keys)?.display ?? keys)")
-                                    .font(.system(size: 12, design: .monospaced)).foregroundStyle(Theme.terminalText)
+                                    .font(.mono(.body)).foregroundStyle(Theme.terminalText)
                             }
                         }
                     }
                     if !p.problems.isEmpty {
                         section("Left out") {
-                            ForEach(p.problems, id: \.self) { Text($0).font(.system(size: 11)).foregroundStyle(Theme.yellow) }
+                            ForEach(p.problems, id: \.self) { Text($0).font(.ui(.caption)).foregroundStyle(Theme.yellow) }
                         }
                     }
                 }
-                .padding(20)
+                .padding(Space.xl)
             }
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: Space.m) {
                 if review.existing != nil, !isUpdate {
-                    Toggle("Replace the installed \(p.name)", isOn: $replace).font(.system(size: 12))
+                    Toggle("Replace the installed \(p.name)", isOn: $replace).font(.ui(.body))
                 }
-                if let problem { Text(problem).font(.system(size: 12)).foregroundStyle(Theme.error) }
+                if let problem { Text(problem).font(.ui(.body)).foregroundStyle(Theme.error) }
                 HStack {
                     Spacer()
                     if busy { ProgressView().controlSize(.small) }
@@ -112,7 +112,7 @@ struct PluginReviewSheet: View {
                         .disabled(busy || (review.existing != nil && !isUpdate && !replace))
                 }
             }
-            .padding(16).background(Theme.window)
+            .padding(Space.xl).background(Theme.window)
         }
         .frame(width: 560, height: 520)
         .background(Theme.bg)
@@ -121,17 +121,17 @@ struct PluginReviewSheet: View {
     private var commands: some View {
         section("Commands") {
             ForEach(p.commands, id: \.id) { c in
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: Space.xxs) {
                     Text("\(c.title) · \(place(c.place))" + (c.keys.flatMap { Shortcut($0)?.display }.map { " · " + $0 } ?? ""))
-                        .font(.system(size: 12)).foregroundStyle(Theme.terminalText)
-                    Text(c.run).font(.system(size: 11, design: .monospaced)).foregroundStyle(Theme.primary).textSelection(.enabled)
-                        .padding(6).frame(maxWidth: .infinity, alignment: .leading).background(Theme.inset, in: RoundedRectangle(cornerRadius: 5))
+                        .font(.ui(.body)).foregroundStyle(Theme.terminalText)
+                    Text(c.run).font(.mono(.caption)).foregroundStyle(Theme.primary).textSelection(.enabled)
+                        .padding(Space.s).frame(maxWidth: .infinity, alignment: .leading).background(Theme.inset, in: RoundedRectangle(cornerRadius: Radius.s))
                 }
             }
             if m.permissions.contains("terminal:run") {
-                Toggle("Allow it to run these commands, exactly as shown", isOn: $allow).font(.system(size: 12)).padding(.top, 4)
+                Toggle("Allow it to run these commands, exactly as shown", isOn: $allow).font(.ui(.body)).padding(.top, Space.xs)
                 Text("They run as you, with your files and your network, when you pick one. A command whose line changes later asks again.")
-                    .font(.system(size: 11)).foregroundStyle(Theme.secondary)
+                    .font(.ui(.caption)).foregroundStyle(Theme.secondary)
             } else {
                 note("It does not ask for terminal:run, so these commands stay off.")
             }
@@ -208,14 +208,14 @@ struct PluginReviewSheet: View {
     }
 
     private func section<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.secondary)
+        VStack(alignment: .leading, spacing: Space.s) {
+            Text(title).font(.ui(.caption, .semibold)).foregroundStyle(Theme.secondary)
             content()
         }
     }
 
     private func note(_ text: String) -> some View {
-        Text(text).font(.system(size: 12)).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
+        Text(text).font(.ui(.body)).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
     }
 
     private func confirm() {

@@ -31,6 +31,8 @@ final class SettingsPanes {
     static let shared = SettingsPanes()
 
     private(set) var all: [SettingsPane] = [
+        SettingsPane(id: "general.tabs", section: "general", title: "Tabs", icon: "rectangle.split.3x1",
+                     keywords: "tab tabs order reorder hide hidden bar", settings: [Setting.generalTabOrder.key, Setting.generalHiddenTabs.key]) { TabsPane() },
         SettingsPane(id: "appearance.themes", section: "appearance", title: "Themes", icon: "swatchpalette",
                      keywords: "theme color colour palette import export itermcolors ghostty dark light") { ThemeSettingsView() },
         SettingsPane(id: "terminal.preview", section: "terminal", title: "Preview", icon: "eye", pinned: true) { TerminalPreview() },

@@ -19,7 +19,7 @@ struct TaskProperties: View {
     @FocusState private var inLabels: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: Space.l) {
             row("Status") {
                 Menu {
                     ForEach(TaskStatus.allCases) { s in Button(s.title) { onStatus(s) } }
@@ -27,11 +27,10 @@ struct TaskProperties: View {
                     .menuStyle(.borderlessButton).fixedSize()
             }
             row("Priority") {
-                Picker("Priority", selection: $task.priority) { ForEach(TaskPriority.allCases) { Text($0.title).tag($0) } }
-                    .labelsHidden().fixedSize()
+                choice($task.priority, TaskPriority.allCases.map { ($0.title, $0) })
             }
             row("Assignee") {
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: Space.s) {
                     TaskAssigneeMenu(assignee: $task.assignee, root: project.activePath)
                     if !isDraft, task.assignee != nil, task.assignee != TaskItem.me, project.tasks.sendCheck(task.id) != .notOpen {
                         Button("Send to dev") { onSend() }.buttonStyle(ArchButton(primary: true))
@@ -39,16 +38,16 @@ struct TaskProperties: View {
                     if task.status == .dev, let s = task.session {
                         let live = sessionName(s.id)
                         Button { onSession(s) } label: {
-                            Label(live ?? s.name, systemImage: "terminal").font(.system(size: 12)).lineLimit(1)
+                            Label(live ?? s.name, systemImage: "terminal").font(.ui(.body)).lineLimit(1)
                         }
-                        .buttonStyle(.plain).foregroundStyle(live == nil ? Theme.secondary : Theme.accent).disabled(live == nil)
+                        .buttonStyle(LinkStyle(tint: live == nil ? Theme.secondary : Theme.accent)).disabled(live == nil)
                         .help(live == nil ? "That terminal has ended" : "Go to the terminal working on it")
                     }
                 }
             }
             row("Labels") {
-                VStack(alignment: .leading, spacing: 4) {
-                    TextField("comma, separated", text: $labels).textFieldStyle(.roundedBorder).font(.system(size: 12))
+                VStack(alignment: .leading, spacing: Space.xs) {
+                    TextField("comma, separated", text: $labels).textFieldStyle(.roundedBorder).font(.ui(.body))
                         .focused($inLabels).onSubmit(commitLabels).accessibilityLabel("Labels")
                     let used = task.labels.map { $0.lowercased() }
                     let offered = project.tasks.allLabels.filter { !used.contains($0.lowercased()) }
@@ -59,47 +58,37 @@ struct TaskProperties: View {
                 }
             }
             row("Estimate") {
-                Picker("Estimate", selection: $task.estimate) {
-                    Text("None").tag(Int?.none)
-                    ForEach(TaskItem.estimates, id: \.self) { Text("\($0) point\($0 == 1 ? "" : "s")").tag(Int?.some($0)) }
-                }
-                .labelsHidden().fixedSize()
+                choice($task.estimate, [("None", Int?.none)] + TaskItem.estimates.map { ("\($0) point\($0 == 1 ? "" : "s")", Int?.some($0)) })
             }
             if !project.cycleList.isEmpty {
                 row("Cycle") {
-                    Picker("Cycle", selection: $task.cycle) {
-                        Text("None").tag(UUID?.none)
-                        ForEach(project.cycleList) { Text($0.name).tag(UUID?.some($0.id)) }
-                    }.labelsHidden().fixedSize()
+                    choice($task.cycle, [("None", UUID?.none)] + project.cycleList.map { ($0.name, UUID?.some($0.id)) })
                 }
             }
             if let milestones = project.milestones, !milestones.isEmpty {
                 row("Milestone") {
-                    Picker("Milestone", selection: $task.milestone) {
-                        Text("None").tag(UUID?.none)
-                        ForEach(milestones) { Text($0.name).tag(UUID?.some($0.id)) }
-                    }.labelsHidden().fixedSize()
+                    choice($task.milestone, [("None", UUID?.none)] + milestones.map { ($0.name, UUID?.some($0.id)) })
                 }
             }
             row("Due date") {
                 if let due = task.dueDate {
-                    HStack(spacing: 4) {
+                    HStack(spacing: Space.xs) {
                         DatePicker("Due date", selection: Binding(get: { due }, set: { task.dueDate = Calendar.current.startOfDay(for: $0) }),
                                    displayedComponents: .date).labelsHidden().fixedSize()
                         IconButton("xmark", "Remove the due date") { task.dueDate = nil }
                     }
                 } else {
                     Button("Set due date") { task.dueDate = Calendar.current.date(byAdding: .day, value: 7, to: Calendar.current.startOfDay(for: Date())) }
-                        .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Theme.secondary)
+                        .buttonStyle(LinkStyle()).font(.ui(.body))
                 }
             }
             row("Parent") {
-                HStack(spacing: 4) {
+                HStack(spacing: Space.xs) {
                     if let p = task.parent, let parent = project.tasks.task(p) {
                         link(parent)
                         IconButton("xmark", "Remove the parent") { task.parent = nil }
                     } else {
-                        Button("Set parent") { pickingParent = true }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Theme.secondary)
+                        Button("Set parent") { pickingParent = true }.buttonStyle(LinkStyle()).font(.ui(.body))
                     }
                 }
                 .popover(isPresented: $pickingParent) {
@@ -111,10 +100,10 @@ struct TaskProperties: View {
                 subtasks
             }
             Divider()
-            VStack(alignment: .leading, spacing: 3) {
-                Text("Created " + task.createdAt.formatted(date: .abbreviated, time: .shortened)).font(.system(size: 11)).foregroundStyle(Theme.secondary)
-                Text(task.source).font(.system(size: 11)).foregroundStyle(Theme.secondary).lineLimit(1)
-                if !isDraft { Text("Updated " + task.updatedAt.formatted(.relative(presentation: .named))).font(.system(size: 11)).foregroundStyle(Theme.secondary) }
+            VStack(alignment: .leading, spacing: Space.xxs) {
+                Text("Created " + task.createdAt.formatted(date: .abbreviated, time: .shortened)).font(.ui(.caption)).foregroundStyle(Theme.secondary)
+                Text(task.source).font(.ui(.caption)).foregroundStyle(Theme.secondary).lineLimit(1)
+                if !isDraft { Text("Updated " + task.updatedAt.formatted(.relative(presentation: .named))).font(.ui(.caption)).foregroundStyle(Theme.secondary) }
             }
         }
         .onAppear { labels = task.labels.joined(separator: ", ") }
@@ -130,10 +119,10 @@ struct TaskProperties: View {
 
     private var relations: some View {
         row("Relations") {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: Space.xs) {
                 ForEach(Array(project.tasks.links(of: task.id).enumerated()), id: \.offset) { _, l in
-                    HStack(spacing: 4) {
-                        Text(l.kind.title).font(.system(size: 11)).foregroundStyle(l.kind == .blockedBy && !l.task.status.isClosed ? Theme.error : Theme.secondary)
+                    HStack(spacing: Space.xs) {
+                        Text(l.kind.title).font(.ui(.caption)).foregroundStyle(l.kind == .blockedBy && !l.task.status.isClosed ? Theme.error : Theme.secondary)
                         link(l.task)
                         IconButton("xmark", "Remove this link") { project.tasks.unrelate(task.id, l.task.id) }
                     }
@@ -152,15 +141,15 @@ struct TaskProperties: View {
     private var subtasks: some View {
         let subs = project.tasks.subtasks(of: task.id)
         return row(project.tasks.progress(of: task.id).map { "Sub-tasks \($0.done)/\($0.total)" } ?? "Sub-tasks") {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: Space.xs) {
                 ForEach(subs) { s in
-                    HStack(spacing: 4) {
+                    HStack(spacing: Space.xs) {
                         Image(systemName: s.status == .done ? "checkmark.circle.fill" : s.status == .canceled ? "xmark.circle" : "circle")
-                            .font(.system(size: 10)).foregroundStyle(s.status == .done ? Theme.green : Theme.secondary)
+                            .font(.ui(.tiny)).foregroundStyle(s.status == .done ? Theme.green : Theme.secondary)
                         link(s)
                     }
                 }
-                Button("Add sub-task") { onAddSubtask() }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Theme.secondary)
+                Button("Add sub-task") { onAddSubtask() }.buttonStyle(LinkStyle()).font(.ui(.body))
             }
         }
     }
@@ -168,17 +157,27 @@ struct TaskProperties: View {
     /// Another task, by id and title; opens it.
     private func link(_ t: TaskItem) -> some View {
         Button { onOpen(t.id) } label: {
-            HStack(spacing: 4) {
-                Text(project.ref(t)).font(.system(size: 11, design: .monospaced)).foregroundStyle(Theme.secondary)
-                Text(t.title).font(.system(size: 12)).foregroundStyle(Theme.primary).lineLimit(1).strikethrough(t.status == .canceled)
+            HStack(spacing: Space.xs) {
+                Text(project.ref(t)).font(.mono(.caption)).foregroundStyle(Theme.secondary)
+                Text(t.title).font(.ui(.body)).foregroundStyle(Theme.primary).lineLimit(1).strikethrough(t.status == .canceled)
             }
         }
-        .buttonStyle(.plain).help("Open \(project.ref(t))")
+        .buttonStyle(LinkStyle()).help("Open \(project.ref(t))")
+    }
+
+    /// A value picked from a menu, drawn like Status and Assignee: the name and a small arrow, no box.
+    private func choice<T: Hashable>(_ value: Binding<T>, _ options: [(String, T)]) -> some View {
+        Menu {
+            ForEach(options, id: \.1) { title, v in
+                Button { value.wrappedValue = v } label: { if v == value.wrappedValue { Label(title, systemImage: "checkmark") } else { Text(title) } }
+            }
+        } label: { Text(options.first { $0.1 == value.wrappedValue }?.0 ?? "None") }
+        .menuStyle(.borderlessButton).fixedSize()
     }
 
     private func row(_ name: String, @ViewBuilder _ content: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(name).font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.secondary)
+        VStack(alignment: .leading, spacing: Space.xs) {
+            Text(name).font(.ui(.caption, .semibold)).foregroundStyle(Theme.secondary)
             content()
         }
     }

@@ -14,11 +14,11 @@ struct SettingsSidebar: View {
         let prefs = Preferences.shared, hidden = SettingsPanes.shared.handledKeys
         let found = Set(SettingsSearch.results(query, sections: sections, declarations: prefs.declarations, panes: SettingsPanes.shared.all, hidden: hidden).map(\.id))
         let problems = Set((project.map { prefs.problems(project: $0) } ?? prefs.problems).map(\.key))
-        VStack(alignment: .leading, spacing: 10) {
-            Color.clear.frame(height: 30).background(WindowDragArea())  // room for the window buttons
+        VStack(alignment: .leading, spacing: Space.m) {
+            Color.clear.frame(height: Height.control).background(WindowDragArea())  // room for the window buttons
             search
             ScrollView {
-                VStack(spacing: 2) {
+                VStack(spacing: Space.xxs) {
                     ForEach(sections) { section in
                         let rows = SettingsSearch.rows(in: section.id, of: prefs.declarations, hidden: hidden)
                         // Shortcuts count one each: they are one setting, edited in the Keyboard pane.
@@ -31,7 +31,7 @@ struct SettingsSidebar: View {
             }
             .scrollIndicators(.never)
         }
-        .padding(.horizontal, 10).padding(.bottom, 10)
+        .padding(.horizontal, Space.m).padding(.bottom, Space.m)
         .frame(maxHeight: .infinity, alignment: .top)
         .background(Theme.window)
         .background {  // ⌘F, while the menus have no Find of their own
@@ -41,42 +41,42 @@ struct SettingsSidebar: View {
     }
 
     private var search: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(Theme.secondary)
+        HStack(spacing: Space.s) {
+            Image(systemName: "magnifyingglass").font(.ui(.body)).foregroundStyle(Theme.secondary)
             TextField("Search settings", text: $query)
-                .textFieldStyle(.plain).font(.system(size: 13))
+                .textFieldStyle(.plain).font(.ui(.large))
                 .focused($searching)
                 .onKeyPress(.escape) { query = ""; return .handled }
                 .accessibilityLabel("Search settings")
             if !query.isEmpty {
                 Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.secondary) }
-                    .buttonStyle(.plain).help("Clear the search (Escape)").accessibilityLabel("Clear search")
+                    .buttonStyle(IconStyle()).help("Clear the search (Escape)").accessibilityLabel("Clear search")
             }
         }
-        .padding(.horizontal, 9).frame(height: 30)
-        .background(Theme.inset, in: RoundedRectangle(cornerRadius: 7))
-        .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(searching ? Theme.focus : Theme.line, lineWidth: 1).allowsHitTesting(false))
+        .padding(.horizontal, Space.m).frame(height: Height.control)
+        .background(Theme.inset, in: RoundedRectangle(cornerRadius: Radius.m))
+        .overlay(RoundedRectangle(cornerRadius: Radius.m).strokeBorder(searching ? Theme.focus : Theme.line, lineWidth: 1).allowsHitTesting(false))
     }
 
     private func row(_ section: SettingsSection, changed: Int, problem: Bool, dim: Bool) -> some View {
         let on = query.isEmpty && section.id == selection
         return Button { selection = section.id; query = "" } label: {
-            HStack(spacing: 9) {
-                Image(systemName: section.icon).font(.system(size: 13)).frame(width: 18)
+            HStack(spacing: Space.m) {
+                Image(systemName: section.icon).font(.ui(.large)).frame(width: 18)
                     .foregroundStyle(on ? Theme.accent : Theme.secondary)
-                Text(section.title).font(.system(size: 13, weight: on ? .semibold : .regular)).foregroundStyle(Theme.primary).lineLimit(1)
+                Text(section.title).font(.ui(.large, on ? .semibold : .regular)).foregroundStyle(Theme.primary).lineLimit(1)
                 Spacer(minLength: 0)
                 if problem { Circle().fill(Theme.error).frame(width: 6, height: 6).help("A value in the file could not be used") }
                 if changed > 0 {
-                    Text("\(changed)").font(.system(size: 11, weight: .medium).monospacedDigit()).foregroundStyle(Theme.secondary)
+                    Text("\(changed)").font(.ui(.caption, .medium).monospacedDigit()).foregroundStyle(Theme.secondary)
                         .help(project == nil ? "Changed from the default" : "Set for this project")
                 }
             }
-            .padding(.horizontal, 8).frame(height: 30)
-            .hoverRow(selected: on)
+            .padding(.horizontal, Space.m).frame(height: Height.control)
+            
             .opacity(dim ? 0.4 : 1)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(RowStyle(selected: on))
         .accessibilityLabel(section.title + (changed > 0 ? ", \(changed) changed" : ""))
         .accessibilityAddTraits(on ? .isSelected : [])
     }

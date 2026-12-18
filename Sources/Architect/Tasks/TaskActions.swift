@@ -189,10 +189,7 @@ extension TasksView {
 
     private func ordered(_ ids: Set<UUID>) -> [TaskItem] { project.tasks.filter { ids.contains($0.id) } }
 
-    private func copy(_ text: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
-    }
+    private func copy(_ text: String) { Toast.shared.copy(text) }
 
     // MARK: drafts
 

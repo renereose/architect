@@ -12,6 +12,8 @@ struct TaskInteractions: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onTapGesture { act(.click(task.id)) }
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { act(.open(task.id)) }
             .onDrag {
                 // ids as text, so text from elsewhere matches no task
                 let ids = selection.contains(task.id) ? selection : [task.id]

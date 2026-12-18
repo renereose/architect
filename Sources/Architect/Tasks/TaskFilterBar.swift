@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Search, the filter chips and "Filter" to add one, then the layout switch and the display options.
+/// Search, the filter chips and "Filter" to add one, then how Send to dev starts Claude, the layout switch and the
+/// display options.
 struct TaskFilterBar: View {
     @Binding var project: Project
     @Binding var query: String
@@ -12,17 +13,17 @@ struct TaskFilterBar: View {
 
     var body: some View {
         let filters = project.board.filters
-        HStack(spacing: 8) {
-            HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass").font(.system(size: 11)).foregroundStyle(Theme.secondary)
-                TextField("Search tasks or ids", text: $query).textFieldStyle(.plain).font(.system(size: 12)).focused(searchFocus)
+        HStack(spacing: Space.m) {
+            HStack(spacing: Space.s) {
+                Image(systemName: "magnifyingglass").font(.ui(.caption)).foregroundStyle(Theme.secondary)
+                TextField("Search tasks or ids", text: $query).textFieldStyle(.plain).font(.ui(.body)).focused(searchFocus)
                     .onSubmit(onLeave).onKeyPress(.escape) { onLeave(); return .handled }.accessibilityLabel("Search tasks")
             }
-            .padding(.horizontal, 8).frame(width: 200, height: 26)
-            .background(Theme.inset, in: RoundedRectangle(cornerRadius: 6))
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(searchFocus.wrappedValue ? Theme.accent : Theme.line, lineWidth: 1))
+            .padding(.horizontal, Space.m).frame(width: 200, height: Height.control)
+            .background(Theme.inset, in: RoundedRectangle(cornerRadius: Radius.m))
+            .overlay(RoundedRectangle(cornerRadius: Radius.m).strokeBorder(searchFocus.wrappedValue ? Theme.accent : Theme.line, lineWidth: 1))
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
+                HStack(spacing: Space.s) {
                     ForEach(TaskField.allCases.filter { !filters[$0].isEmpty }) { f in TaskFilterChip(project: $project, field: f) }
                     Menu {
                         ForEach(TaskField.allCases) { f in Menu(f.title) { TaskFilterValues(project: $project, field: f) } }
@@ -35,11 +36,18 @@ struct TaskFilterBar: View {
             }
             Spacer(minLength: 0)
             if selected > 0 {
-                Text("\(selected) selected").font(.system(size: 12)).foregroundStyle(Theme.secondary).fixedSize()
+                Text("\(selected) selected").font(.ui(.body)).foregroundStyle(Theme.secondary).fixedSize()
             }
+            HStack(spacing: Space.xs) {
+                Image(systemName: "paperplane").font(.ui(.caption)).foregroundStyle(Theme.secondary)
+                SendWithMenu(selection: Binding(get: { project.sendWith ?? "" }, set: { project.sendWith = ($0 ?? "").isEmpty ? nil : $0 }),
+                             root: project.activePath)
+                    .menuStyle(.button).buttonStyle(LinkStyle()).font(.ui(.body))
+            }
+            .help("Send to dev starts this")
             Picker("Layout", selection: $project.board.options.layout) {
-                Image(systemName: "list.bullet").help("List").tag(TaskLayout.list)
-                Image(systemName: "rectangle.split.3x1").help("Board").tag(TaskLayout.board)
+                Image(systemName: "list.bullet").help("List").accessibilityLabel("List").tag(TaskLayout.list)
+                Image(systemName: "rectangle.split.3x1").help("Board").accessibilityLabel("Board").tag(TaskLayout.board)
             }
             .pickerStyle(.segmented).labelsHidden().fixedSize().accessibilityLabel("Show as list or board")
             IconButton("slider.horizontal.3", "Display options", on: display) { display = true }

@@ -11,10 +11,10 @@ struct WorkStatusMark: View {
     var count = 0
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: Space.xs) {
             glyph.frame(width: 12, height: 12)
-            if label { Text(mark.label).font(.system(size: 11, weight: .medium)).lineLimit(1).fixedSize() }
-            if count > 0 { Text("\(count)").font(.system(size: 11, weight: .semibold)).monospacedDigit() }
+            if label { Text(mark.label).font(.ui(.caption, .medium)).lineLimit(1).fixedSize() }
+            if count > 0 { Text("\(count)").font(.ui(.caption, .semibold)).monospacedDigit() }
         }
         .foregroundStyle(Self.color(mark))
         .help(count > 1 ? "\(count) Claude sessions are waiting for your answer" : mark.help)
@@ -41,10 +41,10 @@ struct WorkStatusMark: View {
                     .rotationEffect(.degrees(t.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1) * 360))
             }
             .frame(width: 9, height: 9)
-        case .needsInput: Image(systemName: "exclamationmark.circle.fill").font(.system(size: 12, weight: .semibold))
+        case .needsInput: Image(systemName: "exclamationmark.circle.fill").font(.ui(.body, .semibold))
         case .done: Circle().frame(width: 7, height: 7)
         case .idle: Circle().strokeBorder(lineWidth: 1.5).frame(width: 7, height: 7)
-        case .exited: Image(systemName: "xmark").font(.system(size: 8, weight: .bold))
+        case .exited: Image(systemName: "xmark").font(.ui(.glyph, .bold))
         }
     }
 }

@@ -11,15 +11,15 @@ struct ColorSlotRow: View {
 
     var body: some View {
         let themes = Preferences.shared, hex = String(format: "#%06X", themes.current[slot])
-        HStack(spacing: 8) {
-            Text(label).font(.system(size: 13)).foregroundStyle(Theme.terminalText).lineLimit(1)
+        HStack(spacing: Space.m) {
+            Text(label).font(.ui(.large)).foregroundStyle(Theme.terminalText).lineLimit(1)
             Spacer(minLength: 4)
             if editable {
                 TextField("Hex", text: $text)
-                    .textFieldStyle(.plain).font(.system(size: 11.5, design: .monospaced))
-                    .padding(.horizontal, 6).frame(width: 74, height: 22)
-                    .background(Theme.inset, in: RoundedRectangle(cornerRadius: 5))
-                    .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(focused ? Theme.focus : Theme.line, lineWidth: 1).allowsHitTesting(false))
+                    .textFieldStyle(.plain).font(.mono(.caption))
+                    .padding(.horizontal, Space.s).frame(width: 74, height: Height.small)
+                    .background(Theme.inset, in: RoundedRectangle(cornerRadius: Radius.s))
+                    .overlay(RoundedRectangle(cornerRadius: Radius.s).strokeBorder(focused ? Theme.focus : Theme.line, lineWidth: 1).allowsHitTesting(false))
                     .focused($focused)
                     .onSubmit(commit)
                     .onChange(of: focused) { if !focused { commit() } }
@@ -30,9 +30,9 @@ struct ColorSlotRow: View {
                     if let v = new.hex { themes.edit { $0[slot] = v } }
                 }), supportsOpacity: false).labelsHidden().accessibilityLabel(label)
             } else {  // a disabled picker would show the color faded
-                Text(hex).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(Theme.secondary).textSelection(.enabled)
-                RoundedRectangle(cornerRadius: 5).fill(Color(hex: themes.current[slot])).frame(width: 38, height: 18)
-                    .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Theme.focus, lineWidth: 1))
+                Text(hex).font(.mono(.caption)).foregroundStyle(Theme.secondary).textSelection(.enabled)
+                RoundedRectangle(cornerRadius: Radius.s).fill(Color(hex: themes.current[slot])).frame(width: 38, height: 18)
+                    .overlay(RoundedRectangle(cornerRadius: Radius.s).strokeBorder(Theme.focus, lineWidth: 1))
                     .accessibilityLabel("\(label), \(hex)")
             }
         }

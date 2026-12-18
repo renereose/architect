@@ -13,9 +13,9 @@ struct UpdateNotice: View {
         case .failed(let why): card { Text(why).foregroundStyle(Theme.error); Spacer(); Button("OK") { updates.dismiss() } }
         case .available(let r):
             card {
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: Space.s) {
                     HStack {
-                        Text("Architect \(r.version) is available").font(.system(size: 13, weight: .semibold))
+                        Text("Architect \(r.version) is available").font(.ui(.large, .semibold))
                         Spacer()
                         Button("Download") { updates.download(r) }.buttonStyle(ArchButton(primary: true))
                         Button("Skip This Version") { updates.skip(r) }
@@ -26,10 +26,10 @@ struct UpdateNotice: View {
                             ScrollView {
                                 // ponytail: inline markdown only (bold, links, code); headings and lists show as plain lines.
                                 Text((try? AttributedString(markdown: r.notes, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(r.notes))
-                                    .font(.system(size: 12)).foregroundStyle(Theme.secondary)
+                                    .font(.ui(.body)).foregroundStyle(Theme.secondary)
                                     .frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
                             }.frame(maxHeight: 160)
-                        }.font(.system(size: 12))
+                        }.font(.ui(.body))
                     }
                 }
             }
@@ -44,10 +44,10 @@ struct UpdateNotice: View {
     }
 
     private func card<C: View>(@ViewBuilder _ content: () -> C) -> some View {
-        HStack(spacing: 10) { content() }
-            .font(.system(size: 12)).foregroundStyle(Theme.primary).buttonStyle(ArchButton())
-            .padding(10).background(Theme.card, in: RoundedRectangle(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.line))
-            .padding(10)
+        HStack(spacing: Space.m) { content() }
+            .font(.ui(.body)).foregroundStyle(Theme.primary).buttonStyle(ArchButton())
+            .padding(Space.m).background(Theme.card, in: RoundedRectangle(cornerRadius: Radius.m))
+            .overlay(RoundedRectangle(cornerRadius: Radius.m).stroke(Theme.line))
+            .padding(Space.m)
     }
 }

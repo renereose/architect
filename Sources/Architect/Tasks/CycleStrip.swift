@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// The strip above the board: the active cycle with its progress, days left and blocked tasks, "Start cycle", and the
-/// way into the cycle page and the cycles and milestones sheets. Owns those sheets, so the board mounts one view.
+/// The cycle part of the board's top row: the active cycle with its progress, days left and blocked tasks, "Start
+/// cycle", and a menu into the cycles and milestones sheets. Without an active cycle only the menu shows. Owns those
+/// sheets, so the board mounts one view.
 struct CycleStrip: View {
     @EnvironmentObject private var terminals: Terminals
     @Binding var project: Project
@@ -17,13 +18,16 @@ struct CycleStrip: View {
 
     var body: some View {
         let now = Date(), active = project.activeCycle(now: now)
-        HStack(spacing: 10) {
-            if let c = active { current(c, now: now) } else {
-                Text("No cycle").font(.system(size: 12)).foregroundStyle(Theme.secondary)
+        HStack(spacing: Space.m) {
+            if let c = active { current(c, now: now) }
+            Menu {
+                Button("Cycles…") { sheet = .cycles }
+                Button("Milestones…") { sheet = .milestones }
+            } label: {
+                Image(systemName: "arrow.triangle.2.circlepath").font(.ui(.large)).frame(width: Height.small, height: Height.small)
             }
-            Spacer(minLength: 0)
-            Button("Cycles…") { sheet = .cycles }.buttonStyle(ArchButton())
-            Button("Milestones…") { sheet = .milestones }.buttonStyle(ArchButton())
+            .menuStyle(.button).buttonStyle(IconStyle()).menuIndicator(.hidden).fixedSize()
+            .help(active == nil ? "No cycle running: plan cycles and milestones" : "Cycles and milestones").accessibilityLabel("Cycles and milestones")
         }
         .onChange(of: active?.id) { old, new in
             // The last task of an undated cycle closed: offer the one after it.
@@ -57,21 +61,21 @@ struct CycleStrip: View {
     private func current(_ c: Cycle, now: Date) -> some View {
         let progress = CycleProgress(of: project.tasks(inCycle: c.id))
         let blocked = project.blocked(in: c).count
-        return HStack(spacing: 10) {
+        return HStack(spacing: Space.m) {
             Button { sheet = .page(c.id) } label: {
-                Text(c.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.primary)
+                Text(c.name).font(.ui(.large, .semibold)).foregroundStyle(Theme.primary)
             }
-            .buttonStyle(.plain).help("Open the cycle page")
+            .buttonStyle(LinkStyle()).help("Open the cycle page")
             ProgressView(value: progress.fraction).tint(Theme.green).frame(width: 90)
             Text("\(progress.done)/\(progress.total)" + (progress.totalPoints > 0 ? " · \(progress.donePoints)/\(progress.totalPoints) pts" : ""))
-                .font(.system(size: 12)).foregroundStyle(Theme.secondary)
+                .font(.ui(.body)).foregroundStyle(Theme.secondary)
             if let left = project.daysLeft(c, now: now) {
-                Text("\(left) day\(left == 1 ? "" : "s") left").font(.system(size: 12)).foregroundStyle(left <= 1 ? Theme.orange : Theme.secondary)
+                Text("\(left) day\(left == 1 ? "" : "s") left").font(.ui(.body)).foregroundStyle(left <= 1 ? Theme.orange : Theme.secondary)
             } else if let s = c.start, s > now {
-                Text("starts " + s.formatted(.dateTime.month(.abbreviated).day())).font(.system(size: 12)).foregroundStyle(Theme.secondary)
+                Text("starts " + s.formatted(.dateTime.month(.abbreviated).day())).font(.ui(.body)).foregroundStyle(Theme.secondary)
             }
             if blocked > 0 {
-                Label("\(blocked) blocked", systemImage: "nosign").font(.system(size: 12)).foregroundStyle(Theme.error)
+                Label("\(blocked) blocked", systemImage: "nosign").font(.ui(.body)).foregroundStyle(Theme.error)
             }
             Button("Start cycle") { starting = true }.buttonStyle(ArchButton(primary: true))
                 .disabled(project.startable(in: c).isEmpty).help("Send every Ready task that nothing blocks to dev")
@@ -80,6 +84,8 @@ struct CycleStrip: View {
 
     /// Send to dev for each task, as the board does it: its own terminal, the task's assignee setting.
     private func startAll(_ c: Cycle) {
+        let n = project.startable(in: c).count
+        defer { if n > 0 { Toast.shared.show(n == 1 ? "Sent 1 task to dev" : "Sent \(n) tasks to dev", icon: "paperplane") } }
         for t in project.startable(in: c) {
             let with = t.sendWith ?? project.sendWith ?? ""
             guard let session = terminals.startClaude(in: project, prompt: "Task \(project.ref(t)): " + t.prompt, with: with) else { continue }

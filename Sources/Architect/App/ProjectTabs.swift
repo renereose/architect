@@ -63,28 +63,101 @@ struct TabEntry: Identifiable {
     }
 }
 
-/// The project's tabs, as icons. The current one also shows its name.
+/// The project's tabs, in the owner's order and without the hidden ones, named where there is room; the rest in a menu
+/// at the end, which also holds the hidden ones. Each tab's menu moves or hides it. The selection slides to the tab
+/// picked. See `TabBar` for the rules.
 struct ProjectTabs: View {
     @Binding var tab: ProjectTab
     let project: UUID
+    @State private var width: CGFloat = 0
+    @Namespace private var pill
+    private var prefs: Preferences { .shared }
 
     var body: some View {
-        let shown = TabEntry.shown(tab, in: project).tab
+        let current = TabEntry.shown(tab, in: project)
+        let entries = TabEntry.tabs(of: project)
+        let byID = Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let all = TabBar.ordered(entries.map(\.id), order: prefs[.generalTabOrder])
+        let hidden = Set(prefs[.generalHiddenTabs])
+        let inBar = all.filter { !hidden.contains($0) || $0 == current.id }
+        let fit = TabBar.fit(inBar, current: current.id, width: width, mode: prefs[.appearanceTabLabels], menuWidth: Height.small + 1) { id in
+            let icon = Space.m * 2 + Theme.points(.caption) * 1.5
+            let name = byID[id].map { ($0.title as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: Theme.points(.body), weight: .medium)]).width } ?? 0
+            return (icon + 1, icon + Space.xs + name.rounded(.up) + 1)
+        }
         HStack(spacing: 1) {
-            ForEach(Array(TabEntry.tabs(of: project).enumerated()), id: \.element.id) { i, t in
-                Button { tab = t.tab } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: t.icon).font(.system(size: 11))
-                        if shown == t.tab { Text(t.title).font(.system(size: 12, weight: .medium)).fixedSize() }
-                    }
-                    .foregroundStyle(shown == t.tab ? Theme.primary : Theme.secondary)
-                    .padding(.horizontal, 8).frame(height: 26)
-                    .hoverRow(selected: shown == t.tab)
-                }
-                .buttonStyle(.plain)
-                .help(t.title + (i < 9 ? " (⌘\(i + 1))" : ""))
-                .accessibilityLabel(t.title)
+            ForEach(fit.shown.compactMap { byID[$0] }) { t in
+                button(t, on: t.id == current.id, named: fit.labeled.contains(t.id), shown: fit.shown, all: all)
+            }
+            let more = fit.overflow.compactMap { byID[$0] }, away = all.filter { hidden.contains($0) && $0 != current.id }.compactMap { byID[$0] }
+            if !more.isEmpty || !away.isEmpty { overflow(more, hidden: away) }
+        }
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .background(GeometryReader { g in
+            Color.clear.onAppear { width = g.size.width }.onChange(of: g.size.width) { _, w in width = w }
+        })
+        .animation(Motion.slow, value: current.id)
+        .animation(Motion.slow, value: fit)
+    }
+
+    private func button(_ t: TabEntry, on: Bool, named: Bool, shown: [String], all: [String]) -> some View {
+        Button { tab = t.tab } label: {
+            HStack(spacing: Space.xs) {
+                Image(systemName: t.icon).font(.ui(.caption))
+                if named { Text(t.title).font(.ui(.body, .medium)).fixedSize() }
+            }
+            .foregroundStyle(on ? Theme.primary : Theme.secondary)
+            .padding(.horizontal, Space.m).frame(height: Height.control)
+            .background {
+                if on { RoundedRectangle(cornerRadius: Radius.m).fill(Theme.selected).matchedGeometryEffect(id: "selected", in: pill) }
             }
         }
+        .buttonStyle(RowStyle())
+        .help(t.title + (shortcut(t).map { " (\($0))" } ?? ""))
+        .accessibilityLabel(t.title)
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .contextMenu {
+            Button("Move Left") { prefs.set(.generalTabOrder, TabBar.move(t.id, by: -1, shown: shown, all: all)) }.disabled(shown.first == t.id)
+            Button("Move Right") { prefs.set(.generalTabOrder, TabBar.move(t.id, by: 1, shown: shown, all: all)) }.disabled(shown.last == t.id)
+            Button("Hide Tab") { hide(t, shown: shown) }.disabled(shown.count < 2)
+            Divider()
+            names
+        }
+    }
+
+    /// The tabs that do not fit, and the hidden ones, which open from here and can be put back.
+    private func overflow(_ more: [TabEntry], hidden: [TabEntry]) -> some View {
+        Menu {
+            ForEach(more) { t in Button { tab = t.tab } label: { Label(t.title, systemImage: t.icon) } }
+            if !hidden.isEmpty {
+                Section("Hidden") {
+                    ForEach(hidden) { t in Button { tab = t.tab } label: { Label(t.title, systemImage: t.icon) } }
+                    Button("Show All Tabs") { prefs.set(.generalHiddenTabs, nil) }
+                }
+            }
+            Divider()
+            names
+            if !prefs[.generalTabOrder].isEmpty { Button("Reset Tab Order") { prefs.set(.generalTabOrder, nil) } }
+        } label: {
+            Image(systemName: "chevron.down").font(.ui(.tiny, .semibold)).frame(width: Height.small, height: Height.control)
+        }
+        .menuStyle(.button).buttonStyle(IconStyle()).menuIndicator(.hidden).fixedSize()
+        .help(more.isEmpty ? "Hidden tabs" : "\(more.count) more tab\(more.count == 1 ? "" : "s")").accessibilityLabel("More tabs")
+    }
+
+    private var names: some View {
+        Picker("Tab Names", selection: Binding(get: { prefs[.appearanceTabLabels] }, set: { prefs.set(.appearanceTabLabels, $0) })) {
+            ForEach(Array(zip(Setting.appearanceTabLabels.options, Setting.appearanceTabLabels.optionTitles)), id: \.0) { Text($1).tag($0) }
+        }
+    }
+
+    private func hide(_ t: TabEntry, shown: [String]) {
+        prefs.set(.generalHiddenTabs, prefs[.generalHiddenTabs].filter { $0 != t.id } + [t.id])
+        if t.tab == tab, let next = shown.first(where: { $0 != t.id }), let e = TabEntry.tabs(of: project).first(where: { $0.id == next }) { tab = e.tab }
+    }
+
+    private func shortcut(_ t: TabEntry) -> String? {
+        let r = CommandRegistry.shared
+        return r.command("tab.\(t.tab)").flatMap(r.shortcut(for:))?.display
     }
 }

@@ -20,17 +20,17 @@ struct TaskViewTabs: View {
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 2) {
+            HStack(spacing: Space.xxs) {
                 ForEach(views) { v in
                     let on = v.id == picked.id
                     Button { pick(v) } label: {
-                        Text(v.name).font(.system(size: 12, weight: on ? .semibold : .regular))
+                        Text(v.name).font(.ui(.body, on ? .semibold : .regular))
                             .foregroundStyle(on ? Theme.primary : Theme.secondary).lineLimit(1)
-                            .padding(.horizontal, 9).frame(height: 24)
-                            .background(on ? Theme.selected : .clear, in: RoundedRectangle(cornerRadius: 6))
+                            .padding(.horizontal, Space.m).frame(height: Height.small)
+                            .background(on ? Theme.selected : .clear, in: RoundedRectangle(cornerRadius: Radius.m))
                             .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+                    .buttonStyle(TileStyle()).accessibilityAddTraits(on ? .isSelected : [])
                     .contextMenu {
                         if !v.isBuiltIn {
                             Button("Rename…") { name = v.name; renaming = v.id }
@@ -42,14 +42,14 @@ struct TaskViewTabs: View {
                     IconButton("plus", "Save what the board shows as a new view…") { saving = true }
                 } else {
                     if picked.isBuiltIn {
-                        Button("Save View…") { saving = true }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Theme.accent).padding(.leading, 6)
+                        Button("Save View…") { saving = true }.buttonStyle(LinkStyle(tint: Theme.accent)).font(.ui(.body)).padding(.leading, Space.s)
                     } else {
                         Menu("Save") {
                             Button("Save Changes to \u{201C}\(picked.name)\u{201D}") { update(picked.id) }
                             Button("Save as New View…") { saving = true }
                             Button("Discard Changes") { pick(picked) }
                         }
-                        .menuStyle(.borderlessButton).fixedSize().padding(.leading, 6)
+                        .menuStyle(.borderlessButton).fixedSize().padding(.leading, Space.s)
                     }
                 }
             }

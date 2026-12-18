@@ -6,33 +6,33 @@ struct TaskPeek: View {
     let task: TaskItem
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                Text(project.ref(task)).font(.system(size: 11, design: .monospaced)).foregroundStyle(Theme.secondary)
-                Text(task.status.title).font(.system(size: 11)).foregroundStyle(Theme.secondary)
-                if task.priority != .none { Image(systemName: "flag.fill").font(.system(size: 10)).foregroundStyle(TaskCard.color(task.priority)) }
+        VStack(alignment: .leading, spacing: Space.m) {
+            HStack(spacing: Space.s) {
+                Text(project.ref(task)).font(.mono(.caption)).foregroundStyle(Theme.secondary)
+                Text(task.status.title).font(.ui(.caption)).foregroundStyle(Theme.secondary)
+                if task.priority != .none { Image(systemName: "flag.fill").font(.ui(.tiny)).foregroundStyle(TaskCard.color(task.priority)) }
                 Spacer()
-                if let e = task.estimate { Text("\(e) pt").font(.system(size: 11)).foregroundStyle(Theme.secondary) }
-                if let d = task.dueDate { Text("Due " + d.formatted(.dateTime.month(.abbreviated).day())).font(.system(size: 11)).foregroundStyle(Theme.secondary) }
+                if let e = task.estimate { Text("\(e) pt").font(.ui(.caption)).foregroundStyle(Theme.secondary) }
+                if let d = task.dueDate { Text("Due " + d.formatted(.dateTime.month(.abbreviated).day())).font(.ui(.caption)).foregroundStyle(Theme.secondary) }
             }
-            Text(task.title).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.primary)
-            if task.assignee != nil { Text("Assigned to " + TaskItem.assigneeTitle(task.assignee)).font(.system(size: 11)).foregroundStyle(Theme.secondary) }
+            Text(task.title).font(.ui(.title, .semibold)).foregroundStyle(Theme.primary)
+            if task.assignee != nil { Text("Assigned to " + TaskItem.assigneeTitle(task.assignee)).font(.ui(.caption)).foregroundStyle(Theme.secondary) }
             let blockers = project.tasks.openBlockers(of: task.id)
             if !blockers.isEmpty {
-                Text("Blocked by " + blockers.map(project.ref).joined(separator: ", ")).font(.system(size: 11)).foregroundStyle(Theme.error)
+                Text("Blocked by " + blockers.map(project.ref).joined(separator: ", ")).font(.ui(.caption)).foregroundStyle(Theme.error)
             }
             if let p = project.tasks.progress(of: task.id) {
-                Text("Sub-tasks \(p.done)/\(p.total)").font(.system(size: 11)).foregroundStyle(Theme.secondary)
+                Text("Sub-tasks \(p.done)/\(p.total)").font(.ui(.caption)).foregroundStyle(Theme.secondary)
             }
             if let detail = task.detail {
                 ScrollView {
-                    Text(TaskText.markdown(detail)).font(.system(size: 12)).foregroundStyle(Theme.terminalText)
+                    Text(TaskText.markdown(detail)).font(.ui(.body)).foregroundStyle(Theme.terminalText)
                         .frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
                 }
                 .frame(maxHeight: 260)
             }
-            Text("Return opens it, Space or Esc closes this.").font(.system(size: 10)).foregroundStyle(Theme.secondary)
+            Text("Return opens it, Space or Esc closes this.").font(.ui(.tiny)).foregroundStyle(Theme.secondary)
         }
-        .padding(14).frame(width: 400)
+        .padding(Space.l).frame(width: 400)
     }
 }

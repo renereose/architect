@@ -18,23 +18,23 @@ struct TaskBoardColumns: View {
         GeometryReader { g in
             let n = CGFloat(max(groups.count, 1)), width = max(190, (g.size.width - (n - 1) * 10) / n)
             if groups.isEmpty {
-                Text("No tasks match.").font(.system(size: 12)).foregroundStyle(Theme.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
+                EmptyState("line.3.horizontal.decrease", "No tasks match the search and filters.")
             } else if lanes.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(alignment: .top, spacing: 10) {
+                    HStack(alignment: .top, spacing: Space.m) {
                         ForEach(groups) { column($0, nil).frame(width: width) }
                     }
                 }
             } else {
                 ScrollView([.horizontal, .vertical], showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: Space.l) {
+                        HStack(spacing: Space.m) {
                             ForEach(groups) { c in TaskGroupHeader(group: c, count: c.tasks.count) { act(.new(c, nil)) }.frame(width: width) }
                         }
                         ForEach(lanes) { lane in
-                            VStack(alignment: .leading, spacing: 6) {
+                            VStack(alignment: .leading, spacing: Space.s) {
                                 TaskGroupHeader(group: lane, count: lane.tasks.count, level: 1)
-                                HStack(alignment: .top, spacing: 10) {
+                                HStack(alignment: .top, spacing: Space.m) {
                                     ForEach(groups) { column($0, lane).frame(width: width) }
                                 }
                             }

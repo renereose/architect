@@ -6,7 +6,7 @@ struct DecisionsView: View {
     @State private var deleting: Decision?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Space.l) {
             HStack {
                 TextField("New decision", text: $newTitle)
                     .archField()
@@ -15,15 +15,15 @@ struct DecisionsView: View {
                     .disabled(newTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
             ScrollView {
-                LazyVStack(spacing: 10) { ForEach($project.decisions) { card($0) } }
+                LazyVStack(spacing: Space.m) { ForEach($project.decisions) { card($0) } }
             }
-            .overlay { if project.decisions.isEmpty { Text("No decisions yet.").font(.system(size: 13)).foregroundStyle(Theme.secondary) } }
+            .overlay { if project.decisions.isEmpty { EmptyState("signpost.right", "No decisions yet. Write one above, or an agent proposes one.") } }
         }
         .confirmationDialog("Delete \u{201C}\(deleting?.title ?? "")\u{201D}?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { d in
             Button("Delete", role: .destructive) { project.decisions.removeAll { $0.id == d.id } }
         } message: { _ in Text("This can't be undone.") }
         .frame(maxWidth: 860)
-        .padding(16)
+        .padding(Space.xl)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -33,26 +33,26 @@ struct DecisionsView: View {
 
     private func card(_ decision: Binding<Decision>) -> some View {
         let d = decision.wrappedValue
-        return VStack(alignment: .leading, spacing: 6) {
+        return VStack(alignment: .leading, spacing: Space.s) {
             HStack(alignment: .firstTextBaseline) {
-                Text(d.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.primary)
+                Text(d.title).font(.ui(.large, .semibold)).foregroundStyle(Theme.primary)
                 Spacer()
-                Text(d.status.rawValue.capitalized).font(.system(size: 12)).foregroundStyle(tint(d.status))
+                Text(d.status.rawValue.capitalized).font(.ui(.body)).foregroundStyle(tint(d.status))
             }
             TextField("Why", text: decision.rationale, axis: .vertical)
-                .textFieldStyle(.plain).font(.system(size: 13)).foregroundStyle(Theme.terminalText)
-            Text(d.source).font(.system(size: 11)).foregroundStyle(Theme.secondary)
+                .textFieldStyle(.plain).font(.ui(.large)).foregroundStyle(Theme.terminalText)
+            Text(d.source).font(.ui(.caption)).foregroundStyle(Theme.secondary)
             if d.status == .proposed {
-                HStack(spacing: 8) {
+                HStack(spacing: Space.m) {
                     Button("Accept") { decision.wrappedValue.status = .accepted }.buttonStyle(ArchButton(primary: true))
                     Button("Reject") { decision.wrappedValue.status = .rejected }
                 }
-                .padding(.top, 2)
+                .padding(.top, Space.xxs)
             }
         }
-        .padding(.vertical, 12).padding(.horizontal, 14)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.line, lineWidth: 1))
+        .padding(.vertical, Space.l).padding(.horizontal, Space.l)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: Radius.l))
+        .overlay(RoundedRectangle(cornerRadius: Radius.l).strokeBorder(Theme.line, lineWidth: 1))
         .contextMenu {
             ForEach(DecisionStatus.allCases.filter { $0 != d.status && $0 != .proposed }, id: \.self) { s in
                 Button("Mark \(s.rawValue)") { decision.wrappedValue.status = s }

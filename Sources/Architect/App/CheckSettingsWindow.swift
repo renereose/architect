@@ -76,7 +76,7 @@ extension Check {
         return MainActor.assumeIsolated {
             SettingsPanes.shared.add(SettingsPane(id: "check.pane", section: "plugins", title: "Installed", icon: "shippingbox") { Text("x") })
             defer { SettingsPanes.shared.remove(id: "check.pane") }
-            return SettingsPanes.shared.panes(in: "plugins").map(\.id) == ["plugins.list", "check.pane"] && SettingsPanes.shared.handledKeys == ["keys"] ? nil : "custom pane"
+            return SettingsPanes.shared.panes(in: "plugins").map(\.id) == ["plugins.list", "check.pane"] && SettingsPanes.shared.handledKeys == ["keys", "general.tabOrder", "general.hiddenTabs"] ? nil : "custom pane: \(SettingsPanes.shared.handledKeys)"
         }
     }
 

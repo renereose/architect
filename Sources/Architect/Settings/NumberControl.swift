@@ -25,12 +25,12 @@ struct NumberControl: View {
     }
 
     var body: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: Space.xxs) {
             TextField(setting.title, text: $text)
-                .textFieldStyle(.plain).font(.system(size: 12.5).monospacedDigit()).multilineTextAlignment(.trailing)
-                .padding(.horizontal, 7).frame(width: 68, height: 24)
-                .background(Theme.inset, in: RoundedRectangle(cornerRadius: 6))
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(focused ? Theme.focus : Theme.line, lineWidth: 1).allowsHitTesting(false))
+                .textFieldStyle(.plain).font(.ui(.body).monospacedDigit()).multilineTextAlignment(.trailing)
+                .padding(.horizontal, Space.s).frame(width: 68, height: Height.small)
+                .background(Theme.inset, in: RoundedRectangle(cornerRadius: Radius.m))
+                .overlay(RoundedRectangle(cornerRadius: Radius.m).strokeBorder(focused ? Theme.focus : Theme.line, lineWidth: 1).allowsHitTesting(false))
                 .focused($focused)
                 .onSubmit(commit)
                 .onChange(of: focused) { if !focused { commit() } }

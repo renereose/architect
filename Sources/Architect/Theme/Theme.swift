@@ -13,7 +13,9 @@ enum Theme {
     static var primary: Color { color(.primary) }
     static var terminalText: Color { color(.text) }
     static var accent: Color { color(.accent) }
-    static var onAccent: Color { Palette.luminance(palette[.accent]) > 0.3 ? Color(hex: 0x1A1305) : .white }
+    static var onAccent: Color { on(.accent) }
+    /// Text or a mark drawn on a fill of this slot's color: dark on a light fill, white on a dark one.
+    static func on(_ slot: Palette.Slot) -> Color { Palette.luminance(palette[slot]) > 0.3 ? Color(hex: 0x1A1305) : .white }
     static var green: Color { color(.green) }
     static var blue: Color { color(.blue) }
     static var error: Color { color(.error) }
@@ -26,6 +28,8 @@ enum Theme {
     static var selected: Color { color(.selected) }
     static var focus: Color { color(.focus) }        // border of the focused panel or field
     static var hover: Color { (palette.dark ? Color.white : .black).opacity(0.05) }
+    static var pressed: Color { (palette.dark ? Color.white : .black).opacity(0.1) }
+    static var scrim: Color { Color.black.opacity(palette.dark ? 0.4 : 0.2) }   // behind a floating panel
     static let barHeight: CGFloat = 34           // top row, centered on the window buttons
     static let trafficLights: CGFloat = 68       // room for the window buttons when the sidebar is hidden
 }

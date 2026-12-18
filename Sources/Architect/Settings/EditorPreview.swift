@@ -25,7 +25,7 @@ struct EditorPreview: View {
             t("}"),
         ]
         let cursorLine = 2
-        return HStack(alignment: .top, spacing: 14) {
+        return HStack(alignment: .top, spacing: Space.l) {
             if numbers != "off" {
                 VStack(alignment: .trailing, spacing: 0) {
                     ForEach(code.indices, id: \.self) { i in
@@ -39,21 +39,21 @@ struct EditorPreview: View {
             }
             Spacer(minLength: 0)
             if prefs[.editorMinimap, project: project] {
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: Space.xxs) {
                     ForEach([30, 18, 26, 34, 6, 0, 22, 14] as [CGFloat], id: \.self) { w in
                         Capsule().fill(c(.comment).opacity(0.45)).frame(width: w, height: 2)
                     }
                 }
-                .padding(.top, 4)
+                .padding(.top, Space.xs)
             }
         }
         .font(Font(ns)).lineLimit(1).fixedSize(horizontal: false, vertical: true)
-        .padding(14)
+        .padding(Space.l)
         .frame(maxWidth: .infinity, maxHeight: 190, alignment: .topLeading)
         .fixedSize(horizontal: false, vertical: true)  // as tall as its lines, up to the cap
         .background(c(.bg))
-        .clipShape(RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.line, lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: Radius.l))
+        .overlay(RoundedRectangle(cornerRadius: Radius.l).strokeBorder(Theme.line, lineWidth: 1))
         .accessibilityElement().accessibilityLabel("Editor preview")
     }
 }

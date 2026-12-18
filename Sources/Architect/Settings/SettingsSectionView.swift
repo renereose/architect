@@ -12,17 +12,17 @@ struct SettingsSectionView: View {
         let rows = SettingsSearch.rows(in: section.id, of: Preferences.shared.declarations, hidden: SettingsPanes.shared.handledKeys)
         VStack(spacing: 0) {
             ForEach(panes.filter(\.pinned)) { pane in
-                pane.view().padding(.horizontal, 24).padding(.top, 18).padding(.bottom, 4)
+                pane.view().padding(.horizontal, Space.xxl).padding(.top, Space.xl).padding(.bottom, Space.xs)
                     .frame(maxWidth: 760, alignment: .leading).frame(maxWidth: .infinity, alignment: .leading)
             }
             ScrollView {
-                VStack(alignment: .leading, spacing: 26) {
+                VStack(alignment: .leading, spacing: Space.xxl) {
                     if let project, !rows.isEmpty { projectNote(project) }
                     ForEach(panes.filter { !$0.pinned }) { pane in
-                        VStack(alignment: .leading, spacing: 10) {
-                            HStack(spacing: 6) {
-                                Label(pane.title, systemImage: pane.icon).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.secondary)
-                                if project != nil { Text("· the same in every project").font(.system(size: 11.5)).foregroundStyle(Theme.secondary) }
+                        VStack(alignment: .leading, spacing: Space.m) {
+                            HStack(spacing: Space.s) {
+                                Label(pane.title, systemImage: pane.icon).font(.ui(.body, .semibold)).foregroundStyle(Theme.secondary)
+                                if project != nil { Text("· the same in every project").font(.ui(.caption)).foregroundStyle(Theme.secondary) }
                             }
                             pane.view()
                         }
@@ -30,7 +30,7 @@ struct SettingsSectionView: View {
                     if !rows.isEmpty { SettingsGroup(settings: rows, project: project) }
                     if rows.isEmpty && panes.isEmpty { empty }
                 }
-                .padding(24)
+                .padding(Space.xxl)
                 .frame(maxWidth: 760, alignment: .leading).frame(maxWidth: .infinity, alignment: .leading)
             }
         }
@@ -38,22 +38,17 @@ struct SettingsSectionView: View {
 
     private func projectNote(_ project: String) -> some View {
         let problems = Preferences.shared.problems(project: project).filter { Preferences.shared.setting($0.key) == nil }
-        return VStack(alignment: .leading, spacing: 4) {
+        return VStack(alignment: .leading, spacing: Space.xs) {
             Text("Values you set here are saved in \(projectName ?? "the project")/.architect/settings.json and win over yours. Rows marked This project override your setting.")
-                .font(.system(size: 12)).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
+                .font(.ui(.body)).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
             ForEach(problems, id: \.self) { p in
-                Label("\(p.key) \(p.reason).", systemImage: "exclamationmark.triangle.fill").font(.system(size: 12)).foregroundStyle(Theme.error)
+                Label("\(p.key) \(p.reason).", systemImage: "exclamationmark.triangle.fill").font(.ui(.body)).foregroundStyle(Theme.error)
             }
         }
     }
 
     private var empty: some View {
-        VStack(spacing: 8) {
-            Image(systemName: section.icon).font(.system(size: 26)).foregroundStyle(Theme.secondary)
-            Text("Nothing to set here yet").font(.system(size: 14, weight: .semibold)).foregroundStyle(Theme.primary)
-            Text(section.blurb.isEmpty ? "Settings for \(section.title) will appear here." : section.blurb)
-                .font(.system(size: 12.5)).foregroundStyle(Theme.secondary).multilineTextAlignment(.center)
-        }
-        .frame(maxWidth: .infinity).padding(.top, 60)
+        EmptyState(section.icon, section.blurb.isEmpty ? "Nothing to set here yet. Settings for \(section.title) will appear here." : section.blurb)
+            .padding(.top, Space.xxl)
     }
 }

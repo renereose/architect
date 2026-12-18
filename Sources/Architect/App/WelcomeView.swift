@@ -46,8 +46,8 @@ struct WelcomeView: View {
     var body: some View {
         let steps = WelcomeStep.steps(Preferences.shared.declarations), page = steps[min(step, steps.count - 1)]
         VStack(alignment: .leading, spacing: 0) {
-            Text(page.title).font(.system(size: 20, weight: .semibold)).foregroundStyle(Theme.primary)
-            Text(page.detail).font(.system(size: 13)).foregroundStyle(Theme.secondary).padding(.top, 4)
+            Text(page.title).font(.ui(.display, .semibold)).foregroundStyle(Theme.primary)
+            Text(page.detail).font(.ui(.large)).foregroundStyle(Theme.secondary).padding(.top, Space.xs)
             Group {
                 switch page.id {
                 case "theme": themes
@@ -56,9 +56,9 @@ struct WelcomeView: View {
                 default: ScrollView { SettingsGroup(settings: page.settings, project: nil) }
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(.top, 22)
-            HStack(spacing: 8) {
-                HStack(spacing: 6) {
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(.top, Space.xxl)
+            HStack(spacing: Space.m) {
+                HStack(spacing: Space.s) {
                     ForEach(steps.indices, id: \.self) { Circle().fill($0 == step ? Theme.accent : Theme.selected).frame(width: 7, height: 7) }
                 }
                 .accessibilityElement().accessibilityLabel("Step \(step + 1) of \(steps.count)")
@@ -70,7 +70,7 @@ struct WelcomeView: View {
             }
             .buttonStyle(ArchButton())
         }
-        .padding(28)
+        .padding(Space.xxl)
         .frame(width: 620, height: 470)
         .background(Theme.bg)
         .fileImporter(isPresented: $picking, allowedContentTypes: [.folder], allowsMultipleSelection: true) { result in
@@ -80,39 +80,39 @@ struct WelcomeView: View {
     }
 
     private var themes: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: 3), spacing: 14) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Space.l), count: 3), spacing: Space.l) {
             ForEach(Palette.builtIn) { p in
                 let on = p.id == Preferences.shared.current.id
                 Button { Preferences.shared.select(p) } label: { ThemeTile(palette: p, selected: on) }
-                    .buttonStyle(.plain).accessibilityLabel(p.name).accessibilityAddTraits(on ? .isSelected : [])
+                    .buttonStyle(TileStyle(radius: Radius.l)).accessibilityLabel(p.name).accessibilityAddTraits(on ? .isSelected : [])
             }
         }
     }
 
     private var projects: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Space.m) {
             ScrollView {
-                VStack(spacing: 6) {
+                VStack(spacing: Space.s) {
                     ForEach(store.projects.filter { added.contains($0.id) }) { p in
-                        HStack(spacing: 8) {
+                        HStack(spacing: Space.m) {
                             Image(systemName: "folder.fill").foregroundStyle(Theme.secondary)
-                            Text(p.name).font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.primary)
-                            Text(p.path.abbreviatingHome).font(.system(size: 12)).foregroundStyle(Theme.secondary).lineLimit(1).truncationMode(.middle)
+                            Text(p.name).font(.ui(.large, .medium)).foregroundStyle(Theme.primary)
+                            Text(p.path.abbreviatingHome).font(.ui(.body)).foregroundStyle(Theme.secondary).lineLimit(1).truncationMode(.middle)
                             Spacer(minLength: 0)
                             IconButton("xmark", "Take \(p.name) off the list") { added.removeAll { $0 == p.id }; store.removeProject(p.id) }
                         }
-                        .padding(.leading, 10).padding(.trailing, 4).frame(height: 34)
-                        .background(Theme.card, in: RoundedRectangle(cornerRadius: 7))
+                        .padding(.leading, Space.m).padding(.trailing, Space.xs).frame(height: Height.bar)
+                        .background(Theme.card, in: RoundedRectangle(cornerRadius: Radius.m))
                     }
                 }
             }
             .overlay {
                 if added.isEmpty {
-                    Text("No folders added yet. You can also do this later with + in the sidebar.").font(.system(size: 13)).foregroundStyle(Theme.secondary)
+                    Text("No folders added yet. You can also do this later with + in the sidebar.").font(.ui(.large)).foregroundStyle(Theme.secondary)
                 }
             }
             Button("Add folders…") { picking = true }.buttonStyle(ArchButton())
         }
-        .padding(.bottom, 14)
+        .padding(.bottom, Space.l)
     }
 }

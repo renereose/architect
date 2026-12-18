@@ -8,11 +8,11 @@ struct SettingsGroup: View {
     var body: some View {
         VStack(spacing: 0) {
             ForEach(Array(settings.enumerated()), id: \.element.key) { i, setting in
-                if i > 0 { Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, 14) }
+                if i > 0 { Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, Space.l) }
                 SettingRow(setting: setting, project: project)
             }
         }
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.line, lineWidth: 1).allowsHitTesting(false))
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: Radius.l))
+        .overlay(RoundedRectangle(cornerRadius: Radius.l).strokeBorder(Theme.line, lineWidth: 1).allowsHitTesting(false))
     }
 }

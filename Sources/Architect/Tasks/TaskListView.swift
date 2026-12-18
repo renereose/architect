@@ -11,25 +11,25 @@ struct TaskListView: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 2, pinnedViews: [.sectionHeaders]) {
+            LazyVStack(alignment: .leading, spacing: Space.xxs, pinnedViews: [.sectionHeaders]) {
                 ForEach(groups) { g in
                     Section {
                         if g.subgroups.isEmpty {
                             rows(g.tasks)
                         } else {
                             ForEach(g.subgroups) { s in
-                                TaskGroupHeader(group: s, count: s.tasks.count, level: 1) { act(.new(g, s)) }.padding(.vertical, 4)
+                                TaskGroupHeader(group: s, count: s.tasks.count, level: 1) { act(.new(g, s)) }.padding(.vertical, Space.xs)
                                 rows(s.tasks)
                             }
                         }
                     } header: {
                         TaskGroupHeader(group: g, count: g.tasks.count) { act(.new(g, nil)) }
-                            .padding(.vertical, 6).background(Theme.bg)
+                            .padding(.vertical, Space.s).background(Theme.bg)
                     }
                 }
-                if groups.isEmpty { Text("No tasks match.").font(.system(size: 12)).foregroundStyle(Theme.secondary).padding(8) }
             }
         }
+        .overlay { if groups.isEmpty { EmptyState("line.3.horizontal.decrease", "No tasks match the search and filters.") } }
     }
 
     // ponytail: blocked and progress scan every task for every row, quadratic; fine for hundreds of tasks.

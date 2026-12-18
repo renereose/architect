@@ -31,23 +31,22 @@ struct ConsolePanel: View {
         let rows = page.log.filter(filter.shows)
         let errors = page.log.contains { $0.kind == "error" }
         VStack(spacing: 0) {
-            HStack(spacing: 2) {
+            HStack(spacing: Space.xxs) {
                 ForEach(Filter.allCases, id: \.self) { f in
                     Button { filter = f } label: {
-                        Text(f.rawValue).font(.system(size: 12, weight: .medium))
+                        Text(f.rawValue).font(.ui(.body, .medium))
                             .foregroundStyle(filter == f ? Theme.primary : Theme.secondary)
-                            .padding(.horizontal, 8).frame(height: 26).hoverRow(selected: filter == f)
+                            .padding(.horizontal, Space.m).frame(height: Height.control)
                     }
-                    .buttonStyle(.plain).accessibilityAddTraits(filter == f ? .isSelected : [])
+                    .buttonStyle(RowStyle(selected: filter == f)).accessibilityAddTraits(filter == f ? .isSelected : [])
                 }
                 Spacer()
                 IconButton("trash", "Clear console", action: page.clear).disabled(page.log.isEmpty)
             }
-            .padding(.horizontal, 8).frame(height: 42).background(Theme.window)
+            .padding(.horizontal, Space.m).frame(height: Height.bar).background(Theme.window)
             Rectangle().fill(Theme.line).frame(height: 1)
             if rows.isEmpty {
-                Text("Console messages and requests show up here.").font(.system(size: 12)).foregroundStyle(Theme.secondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                EmptyState("text.alignleft", "Console messages and requests show up here.")
             } else {
                 ScrollViewReader { proxy in
                     ScrollView {
@@ -63,10 +62,10 @@ struct ConsolePanel: View {
                 Rectangle().fill(Theme.line).frame(height: 1)
                 HStack {
                     Button("Send last error to Tasks", action: send).buttonStyle(ArchButton(primary: true))
-                    if added { Label("Added", systemImage: "checkmark").font(.system(size: 12)).foregroundStyle(Theme.green) }
+                    if added { Label("Added", systemImage: "checkmark").font(.ui(.body)).foregroundStyle(Theme.green) }
                     Spacer()
                 }
-                .padding(10)
+                .padding(Space.m)
             }
         }
         .onChange(of: page.log.last?.id) { added = false }
@@ -74,13 +73,13 @@ struct ConsolePanel: View {
 
     private func row(_ e: BrowserPage.Entry) -> some View {
         let (icon, color) = look(e.kind)
-        return HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Image(systemName: icon).font(.system(size: 9)).foregroundStyle(color).frame(width: 12)
-            Text(e.text).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(color)
+        return HStack(alignment: .firstTextBaseline, spacing: Space.m) {
+            Image(systemName: icon).font(.ui(.tiny)).foregroundStyle(color).frame(width: 12)
+            Text(e.text).font(.mono(.caption)).foregroundStyle(color)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Text(e.at.formatted(date: .omitted, time: .standard)).font(.system(size: 10, design: .monospaced)).foregroundStyle(Theme.secondary).fixedSize()
+            Text(e.at.formatted(date: .omitted, time: .standard)).font(.mono(.tiny)).foregroundStyle(Theme.secondary).fixedSize()
         }
-        .padding(.horizontal, 10).padding(.vertical, 5)
+        .padding(.horizontal, Space.m).padding(.vertical, Space.xs)
         .background(e.kind == "error" ? Theme.error.opacity(0.08) : .clear)
         .overlay(alignment: .bottom) { Rectangle().fill(Theme.line.opacity(0.6)).frame(height: 1) }
     }

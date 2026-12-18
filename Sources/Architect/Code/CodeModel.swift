@@ -499,6 +499,9 @@ final class CodeModel: ObservableObject {
         }
     }
 
+    /// Marks a tree row as selected without opening it (the arrow keys in the tree).
+    func select(_ path: String, in root: String) { states[root, default: State()].selected = path }
+
     /// Unfolds the tree down to a file or folder and selects it (a click in the breadcrumb).
     func revealInTree(_ path: String, in root: String) {
         reveal(path, in: root)

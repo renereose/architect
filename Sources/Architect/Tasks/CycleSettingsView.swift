@@ -10,8 +10,8 @@ struct CycleSettingsView: View {
 
     var body: some View {
         let s = settings
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Settings for dated cycles").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.secondary)
+        VStack(alignment: .leading, spacing: Space.m) {
+            Text("Settings for dated cycles").font(.ui(.body, .semibold)).foregroundStyle(Theme.secondary)
             Stepper("Length: \(s.wrappedValue.length) week\(s.wrappedValue.length == 1 ? "" : "s")",
                     value: Binding(get: { s.wrappedValue.length }, set: { s.wrappedValue.weeks = $0 }), in: 1...8)
             Picker("Starts on", selection: Binding(get: { s.wrappedValue.weekday }, set: { s.wrappedValue.startWeekday = $0 })) {
@@ -23,8 +23,8 @@ struct CycleSettingsView: View {
                     value: Binding(get: { s.wrappedValue.upcoming }, set: { s.wrappedValue.ahead = $0 }), in: 0...6)
             Toggle("Put newly accepted tasks into the active cycle", isOn: Binding(get: { s.wrappedValue.addsAccepted }, set: { s.wrappedValue.autoAdd = $0 }))
                 .toggleStyle(.checkbox)
-            Text("A dated cycle ends after its last day: its unfinished tasks move to the next cycle.").font(.system(size: 11)).foregroundStyle(Theme.secondary)
+            Text("A dated cycle ends after its last day: its unfinished tasks move to the next cycle.").font(.ui(.caption)).foregroundStyle(Theme.secondary)
         }
-        .font(.system(size: 12))
+        .font(.ui(.body))
     }
 }

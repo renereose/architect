@@ -32,7 +32,7 @@ struct BranchMenu: View {
                     }
                 } label: {
                     Label(git.branch, systemImage: "arrow.triangle.branch")
-                        .font(.system(size: 12, design: .monospaced))
+                        .font(.mono(.body))
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize()

@@ -9,13 +9,13 @@ struct ThemeSettingsView: View {
     @State private var importProblem: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
+        VStack(alignment: .leading, spacing: Space.xl) {
             gallery(Palette.builtIn, heading: nil)
             if !themes.custom.isEmpty { gallery(themes.custom, heading: "Yours") }
             // A plugin's themes under its title; they cannot be edited, only duplicated.
             let sources = themes.pluginThemes.compactMap(\.source).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
             ForEach(sources, id: \.self) { source in gallery(themes.pluginThemes.filter { $0.source == source }, heading: source) }
-            HStack(spacing: 8) {
+            HStack(spacing: Space.m) {
                 Button("New Theme", action: themes.duplicate).help("Starts as a copy of the selected theme")
                 Button("Import…", action: importTheme).help("A theme exported from Architect, an iTerm2 .itermcolors file or a Ghostty theme")
                 Button("Export…", action: exportTheme).help("Saves the selected theme as a JSON file")
@@ -30,13 +30,13 @@ struct ThemeSettingsView: View {
     }
 
     private func gallery(_ list: [Palette], heading: String?) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if let heading { Text(heading).font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.secondary) }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 220), spacing: 14)], spacing: 14) {
+        VStack(alignment: .leading, spacing: Space.m) {
+            if let heading { Text(heading).font(.ui(.caption, .semibold)).foregroundStyle(Theme.secondary) }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 220), spacing: Space.l)], spacing: Space.l) {
                 ForEach(list) { p in
                     let on = p.id == themes.current.id
                     Button { themes.select(p) } label: { ThemeTile(palette: p, selected: on) }
-                        .buttonStyle(.plain).accessibilityLabel(p.name).accessibilityAddTraits(on ? .isSelected : [])
+                        .buttonStyle(TileStyle(radius: Radius.l)).accessibilityLabel(p.name).accessibilityAddTraits(on ? .isSelected : [])
                 }
             }
         }
@@ -44,9 +44,9 @@ struct ThemeSettingsView: View {
 
     private var colors: some View {
         let current = themes.current, custom = themes.isCustom(current.id)
-        return VStack(alignment: .leading, spacing: 18) {
+        return VStack(alignment: .leading, spacing: Space.xl) {
             if custom {
-                HStack(spacing: 10) {
+                HStack(spacing: Space.m) {
                     TextField("Name", text: Binding(get: { current.name }, set: { new in themes.edit { $0.name = new } })).archField()
                         .accessibilityLabel("Theme name")
                     Picker("Appearance", selection: Binding(get: { current.dark }, set: { new in themes.edit { $0.dark = new } })) {
@@ -62,16 +62,16 @@ struct ThemeSettingsView: View {
                 }
             } else {
                 HStack {
-                    Text(current.name).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.primary)
+                    Text(current.name).font(.ui(.title, .semibold)).foregroundStyle(Theme.primary)
                     Spacer()
-                    Text(current.source.map { "From the plugin \($0). Make a new theme from it to change colors." } ?? "Built in. Make a new theme from it to change colors.").font(.system(size: 12)).foregroundStyle(Theme.secondary)
+                    Text(current.source.map { "From the plugin \($0). Make a new theme from it to change colors." } ?? "Built in. Make a new theme from it to change colors.").font(.ui(.body)).foregroundStyle(Theme.secondary)
                 }
-                .frame(height: 30)
+                .frame(height: Height.control)
             }
             ForEach(Self.groups, id: \.title) { group in
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(group.title).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.secondary)
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 24), GridItem(.flexible())], spacing: 6) {
+                VStack(alignment: .leading, spacing: Space.m) {
+                    Text(group.title).font(.ui(.body, .semibold)).foregroundStyle(Theme.secondary)
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: Space.xxl), GridItem(.flexible())], spacing: Space.s) {
                         ForEach(group.slots, id: \.slot) { slot, label in ColorSlotRow(slot: slot, label: label, editable: custom) }
                     }
                 }

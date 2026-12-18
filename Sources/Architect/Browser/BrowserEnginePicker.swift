@@ -13,7 +13,7 @@ struct BrowserEnginePicker: View {
     var body: some View {
         let id = current
         let shown = id == "builtin" ? "Built-in" : (ChromiumEngine.browser(bundleID: id)?.name ?? "\(id) (not installed)")
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: Space.xs) {
             Menu {
                 if project != nil { Button("Same as the app") { prefs.set(.browserEngine, nil, project: project) }; Divider() }
                 Button("Built-in") { choose("builtin") }
@@ -25,7 +25,7 @@ struct BrowserEnginePicker: View {
             }
             .fixedSize()
             Text(id == "builtin" ? "Pages show inside Architect." : "Pages open in that browser's own window, on a profile of its own. Sign-in popups and extensions work.")
-                .font(.system(size: 11.5)).foregroundStyle(Theme.secondary)
+                .font(.ui(.caption)).foregroundStyle(Theme.secondary)
         }
         .onAppear { found = ChromiumEngine.detect() }
     }

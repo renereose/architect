@@ -4,7 +4,7 @@ import Foundation
 extension Setting {
     /// In the order the Settings window shows them; its sections come in the order of their first setting here.
     static let builtIn: [Setting] = [
-        .generalStartupTab, .generalQuitKeepsTerminals, .generalConfirmCloseRunning, .generalCheckForUpdates,
+        .generalStartupTab, .generalQuitKeepsTerminals, .generalConfirmCloseRunning, .generalCheckForUpdates, .generalTabOrder, .generalHiddenTabs,
         .appearanceDensity, .appearanceFontSizeOffset, .appearanceTabLabels, .appearanceReduceMotion,
         .terminalFontFamily, .terminalFontSize, .terminalLineHeight, .terminalCursorShape, .terminalCursorBlink, .terminalScrollback,
         .terminalShell, .terminalShellArgs, .terminalEnv, .terminalBell, .terminalCopyOnSelect, .terminalOptionAsMeta,
@@ -29,14 +29,22 @@ extension Setting {
     static let generalCheckForUpdates = bool("general.checkForUpdates", true, "Check for updates",
         "Asks GitHub for the latest release once a day. Nothing about you or your projects is sent.")
 
+    /// Set from the tab bar's menus and Settings › General › Tabs, which edit them in place of generated rows.
+    static let generalTabOrder = list("general.tabOrder", [], "Tab order",
+        "Tab ids in the order the bar shows them; tabs not listed follow in their own order.")
+    static let generalHiddenTabs = list("general.hiddenTabs", [], "Hidden tabs",
+        "Tab ids left out of the bar. Their shortcuts and the overflow menu still open them.")
+
     // MARK: Appearance
 
     static let appearanceDensity = choice("appearance.density", "regular", "Density",
-        "Compact fits more rows into the window, with smaller margins.", options: ["compact", "regular"])
+        "Compact fits more rows into the window with smaller margins and controls; roomy gives them more space.",
+        options: ["compact", "regular", "roomy"])
     static let appearanceFontSizeOffset = int("appearance.fontSizeOffset", 0, "Text size",
         "Points added to all text outside the terminals and the editor.", in: -2...6)
-    static let appearanceTabLabels = choice("appearance.tabLabels", "active", "Tab names",
-        "Which project tabs show their name beside the icon.", options: ["active", "always", "never"], titles: ["Current tab only", "Always", "Never"])
+    static let appearanceTabLabels = choice("appearance.tabLabels", "always", "Tab names",
+        "Which project tabs show their name beside the icon. Where there is no room for all, only the current one does.",
+        options: ["active", "always", "never"], titles: ["Current tab only", "Where there is room", "Never"])
     static let appearanceReduceMotion = bool("appearance.reduceMotion", false, "Reduce motion",
         "Panels, tabs and sheets change without animating.")
 

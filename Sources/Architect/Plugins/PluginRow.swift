@@ -19,28 +19,28 @@ struct PluginRow: View {
     private var notGranted: [String] { asked.filter { !(manager.state[plugin.id]?.granted ?? []).contains($0) } }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(plugin.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.primary)
-                    if let v = plugin.manifest?.version, !v.isEmpty { Text(v).font(.system(size: 11)).foregroundStyle(Theme.secondary) }
-                    Text(source).font(.system(size: 11)).foregroundStyle(Theme.secondary)
+        HStack(alignment: .top, spacing: Space.l) {
+            VStack(alignment: .leading, spacing: Space.xs) {
+                HStack(alignment: .firstTextBaseline, spacing: Space.s) {
+                    Text(plugin.title).font(.ui(.large, .semibold)).foregroundStyle(Theme.primary)
+                    if let v = plugin.manifest?.version, !v.isEmpty { Text(v).font(.ui(.caption)).foregroundStyle(Theme.secondary) }
+                    Text(source).font(.ui(.caption)).foregroundStyle(Theme.secondary)
                 }
                 if let d = plugin.manifest?.description, !d.isEmpty {
-                    Text(d).font(.system(size: 12)).foregroundStyle(Theme.terminalText).fixedSize(horizontal: false, vertical: true)
+                    Text(d).font(.ui(.body)).foregroundStyle(Theme.terminalText).fixedSize(horizontal: false, vertical: true)
                 }
                 if plugin.manifest != nil {
                     Text(plugin.counts + (manager.allowed(plugin).isEmpty ? "" : " · commands allowed"))
-                        .font(.system(size: 11)).foregroundStyle(Theme.secondary)
+                        .font(.ui(.caption)).foregroundStyle(Theme.secondary)
                 }
                 if !notGranted.isEmpty {
-                    Text("Not granted: " + notGranted.joined(separator: ", ")).font(.system(size: 11)).foregroundStyle(Theme.secondary)
+                    Text("Not granted: " + notGranted.joined(separator: ", ")).font(.ui(.caption)).foregroundStyle(Theme.secondary)
                 }
                 ForEach(plugin.problems + (manager.notes[plugin.id] ?? []), id: \.self) { line in
-                    Label(line, systemImage: "exclamationmark.triangle").font(.system(size: 11))
+                    Label(line, systemImage: "exclamationmark.triangle").font(.ui(.caption))
                         .foregroundStyle(plugin.manifest == nil ? Theme.error : Theme.yellow).fixedSize(horizontal: false, vertical: true)
                 }
-                actions.padding(.top, 4)
+                actions.padding(.top, Space.xs)
             }
             Spacer(minLength: 0)
             if plugin.manifest != nil, !isProject || trusted {
@@ -48,9 +48,7 @@ struct PluginRow: View {
                     .toggleStyle(.switch).labelsHidden().controlSize(.small).help("Turn it on or off")
             }
         }
-        .padding(12)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.line, lineWidth: 1))
+        .padding(Space.l)
     }
 
     private var source: String {
@@ -60,7 +58,7 @@ struct PluginRow: View {
     }
 
     @ViewBuilder private var actions: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: Space.s) {
             if isProject, !trusted, plugin.manifest != nil {
                 Button("Trust…") { review(PluginReview(kind: .trust, plugin: plugin, existing: nil)) }.buttonStyle(ArchButton(primary: true))
                     .help("See what it adds and runs, then turn it on for this project")

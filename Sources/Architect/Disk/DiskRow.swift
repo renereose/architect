@@ -27,21 +27,22 @@ struct DiskRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: Space.l) {
             VStack(alignment: .leading, spacing: 1) {
-                Text(item.name).font(.system(size: 13, design: item.path == nil ? .default : .monospaced))
+                Text(item.name).font(item.path == nil ? .ui(.large) : .mono(.large))
                     .foregroundStyle(Theme.primary).lineLimit(1).truncationMode(.middle)
-                Text(item.detail).font(.system(size: 11)).foregroundStyle(Theme.secondary).lineLimit(1)
+                Text(item.detail).font(.ui(.caption)).foregroundStyle(Theme.secondary).lineLimit(1)
             }
             Spacer(minLength: 8)
             Rectangle().fill(Theme.line).frame(width: 140, height: 4).overlay(alignment: .leading) {
                 Rectangle().fill(Theme.accent).frame(width: 140 * CGFloat(item.bytes) / CGFloat(max(largest, 1)), height: 4)
             }
-            Text(size).font(.system(size: 12, design: .monospaced)).foregroundStyle(Theme.secondary).frame(width: 72, alignment: .trailing)
+            Text(size).font(.mono(.body)).foregroundStyle(Theme.secondary).frame(width: 72, alignment: .trailing)
             Menu { actions } label: { Image(systemName: "ellipsis").foregroundStyle(Theme.secondary) }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width: 24)
+                .help("Actions").accessibilityLabel("Actions for \(item.name)")
         }
-        .padding(.horizontal, 24).padding(.vertical, 6)
+        .padding(.horizontal, Space.xxl).padding(.vertical, Space.s)
         .contentShape(Rectangle())
         .contextMenu { actions }
         .confirmationDialog("\(verb.replacingOccurrences(of: "…", with: "")) \(item.name) (\(size))?", isPresented: $confirming) {

@@ -13,8 +13,8 @@ struct CodeChangeRow: View {
 
     var body: some View {
         let name = (change.path as NSString).lastPathComponent, dir = (change.path as NSString).deletingLastPathComponent
-        HStack(spacing: 6) {
-            Text(change.letter).font(.system(size: 10.5, weight: .bold, design: .monospaced)).foregroundStyle(color).frame(width: 12)
+        HStack(spacing: Space.s) {
+            Text(change.letter).font(.mono(.tiny, .bold)).foregroundStyle(color).frame(width: 12)
             Text(name).foregroundStyle(Theme.primary).lineLimit(1)
             if !dir.isEmpty { Text(dir).foregroundStyle(Theme.secondary).lineLimit(1).truncationMode(.head) }
             Spacer(minLength: 2)
@@ -28,11 +28,11 @@ struct CodeChangeRow: View {
             }
             counts
         }
-        .font(.system(size: 11.5)).padding(.horizontal, 6).frame(height: 24)
-        .hoverRow(selected: selected, radius: 5)
+        .font(.ui(.caption)).padding(.horizontal, Space.s).frame(height: Height.small)
+        .hoverRow(selected: selected, radius: Radius.s)
         .contentShape(Rectangle())
         .onHover { hover = $0 }
-        .onTapGesture(perform: open)
+        .keyRow(radius: Radius.s, open)
         .help(change.oldPath.map { "\($0) \u{2192} \(change.path)" } ?? change.path)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(change.path), \(change.letter)")
@@ -42,16 +42,16 @@ struct CodeChangeRow: View {
         if change.binary {
             Text("binary").foregroundStyle(Theme.secondary)
         } else if let a = change.added, let r = change.removed {
-            HStack(spacing: 4) {
+            HStack(spacing: Space.xs) {
                 if a > 0 { Text("+\(a)").foregroundStyle(Theme.green) }
                 if r > 0 { Text("\u{2212}\(r)").foregroundStyle(Theme.error) }
-            }.font(.system(size: 10.5, design: .monospaced))
+            }.font(.mono(.tiny))
         }
     }
 
     private func small(_ icon: String, _ help: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) { Image(systemName: icon).font(.system(size: 11)).frame(width: 18, height: 18).contentShape(Rectangle()) }
-            .buttonStyle(.plain).foregroundStyle(Theme.secondary).help(help).accessibilityLabel(help)
+        Button(action: action) { Image(systemName: icon).font(.ui(.caption)).frame(width: 18, height: 18).contentShape(Rectangle()) }
+            .buttonStyle(IconStyle()).help(help).accessibilityLabel(help)
     }
 
     private var color: Color {

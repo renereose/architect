@@ -12,39 +12,39 @@ struct SettingsSearchResults: View {
         let groups = SettingsSearch.results(query, sections: sections, declarations: Preferences.shared.declarations,
                                             panes: SettingsPanes.shared.all, hidden: SettingsPanes.shared.handledKeys)
         ScrollView {
-            VStack(alignment: .leading, spacing: 26) {
+            VStack(alignment: .leading, spacing: Space.xxl) {
                 if groups.isEmpty {
-                    Text("No settings match “\(query)”.").font(.system(size: 13)).foregroundStyle(Theme.secondary)
-                        .frame(maxWidth: .infinity).padding(.top, 60)
+                    Text("No settings match “\(query)”.").font(.ui(.large)).foregroundStyle(Theme.secondary)
+                        .frame(maxWidth: .infinity).padding(.top, Space.xxxl)
                 }
                 ForEach(groups) { group in
-                    VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: Space.m) {
                         Button { open(group.section.id) } label: {
-                            Label(group.section.title, systemImage: group.section.icon).font(.system(size: 12, weight: .semibold))
+                            Label(group.section.title, systemImage: group.section.icon).font(.ui(.body, .semibold))
                                 .foregroundStyle(Theme.secondary)
                         }
-                        .buttonStyle(.plain).help("Open \(group.section.title)")
+                        .buttonStyle(LinkStyle()).help("Open \(group.section.title)")
                         ForEach(group.panes) { pane in
                             Button { open(group.section.id) } label: {
-                                HStack(spacing: 8) {
+                                HStack(spacing: Space.m) {
                                     Image(systemName: pane.icon).foregroundStyle(Theme.secondary).frame(width: 18)
-                                    Text(pane.title).font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.primary)
+                                    Text(pane.title).font(.ui(.large, .medium)).foregroundStyle(Theme.primary)
                                     Spacer()
-                                    Text("Open in \(group.section.title)").font(.system(size: 12)).foregroundStyle(Theme.secondary)
-                                    Image(systemName: "chevron.right").font(.system(size: 11)).foregroundStyle(Theme.secondary)
+                                    Text("Open in \(group.section.title)").font(.ui(.body)).foregroundStyle(Theme.secondary)
+                                    Image(systemName: "chevron.right").font(.ui(.caption)).foregroundStyle(Theme.secondary)
                                 }
-                                .padding(.horizontal, 14).frame(height: 40)
-                                .background(Theme.card, in: RoundedRectangle(cornerRadius: 10))
-                                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.line, lineWidth: 1))
+                                .padding(.horizontal, Space.l).frame(height: 40)
+                                .background(Theme.card, in: RoundedRectangle(cornerRadius: Radius.l))
+                                .overlay(RoundedRectangle(cornerRadius: Radius.l).strokeBorder(Theme.line, lineWidth: 1))
                                 .contentShape(Rectangle())
                             }
-                            .buttonStyle(.plain).accessibilityLabel("\(pane.title), open in \(group.section.title)")
+                            .buttonStyle(TileStyle(radius: Radius.l)).accessibilityLabel("\(pane.title), open in \(group.section.title)")
                         }
                         if !group.settings.isEmpty { SettingsGroup(settings: group.settings, project: project) }
                     }
                 }
             }
-            .padding(24)
+            .padding(Space.xxl)
             .frame(maxWidth: 760, alignment: .leading).frame(maxWidth: .infinity, alignment: .leading)
         }
     }

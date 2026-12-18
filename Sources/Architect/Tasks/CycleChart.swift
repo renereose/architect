@@ -7,7 +7,7 @@ struct CycleChart: View {
 
     var body: some View {
         if points.count < 2 {
-            Text("The chart appears once the cycle has run for a day.").font(.system(size: 11)).foregroundStyle(Theme.secondary)
+            Text("The chart appears once the cycle has run for a day.").font(.ui(.caption)).foregroundStyle(Theme.secondary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             Chart {

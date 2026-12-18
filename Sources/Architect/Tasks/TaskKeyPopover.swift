@@ -7,13 +7,13 @@ struct TaskKeyPopover: View {
     @State private var key = ""
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Task ids").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.primary)
-            HStack(spacing: 6) {
+        VStack(alignment: .leading, spacing: Space.m) {
+            Text("Task ids").font(.ui(.body, .semibold)).foregroundStyle(Theme.primary)
+            HStack(spacing: Space.s) {
                 TextField("Key", text: $key).archField().frame(width: 90).onSubmit(save).accessibilityLabel("Task id key")
-                Text("-\(project.lastNumber.map { $0 + 1 } ?? 1)").font(.system(size: 13, design: .monospaced)).foregroundStyle(Theme.secondary)
+                Text("-\(project.lastNumber.map { $0 + 1 } ?? 1)").font(.mono(.large)).foregroundStyle(Theme.secondary)
             }
-            Text("Two to five letters. Every task's id follows a new key; numbers stay.").font(.system(size: 11)).foregroundStyle(Theme.secondary)
+            Text("Two to five letters. Every task's id follows a new key; numbers stay.").font(.ui(.caption)).foregroundStyle(Theme.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
                 Spacer()
@@ -21,7 +21,7 @@ struct TaskKeyPopover: View {
                 Button("Save", action: save).buttonStyle(ArchButton(primary: true)).disabled(Project.cleanKey(key) == nil)
             }
         }
-        .padding(14).frame(width: 260)
+        .padding(Space.l).frame(width: 260)
         .onAppear { key = project.taskKey }
     }
 

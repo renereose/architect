@@ -14,12 +14,7 @@ struct SessionsView: View {
         let columns = terminals.columns(project.id)
         Group {
             if columns.isEmpty {
-                VStack(spacing: 12) {
-                    Image(systemName: "terminal").font(.system(size: 26)).foregroundStyle(Theme.secondary)
-                    Text("No terminal open in this project").font(.system(size: 13)).foregroundStyle(Theme.secondary)
-                    Button("New terminal") { terminals.newTerminal(in: project.id) }.buttonStyle(ArchButton(primary: true))
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity).panel()
+                EmptyState("terminal", "No terminal open in this project.", action: ("New Terminal", { terminals.newTerminal(in: project.id) })).panel()
             } else {
                 GeometryReader { geo in panes(columns, in: geo.size) }
             }

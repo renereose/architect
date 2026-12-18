@@ -15,9 +15,9 @@ struct ListEditor: View {
     var body: some View {
         VStack(spacing: 0) {
             ForEach(Array($rows.enumerated()), id: \.element.id) { i, $line in
-                HStack(spacing: 2) {
+                HStack(spacing: Space.xxs) {
                     TextField("Value", text: $line.text)
-                        .textFieldStyle(.plain).font(.system(size: 12, design: .monospaced))
+                        .textFieldStyle(.plain).font(.mono(.body))
                         .focused($focus, equals: line.id).onSubmit(commit)
                         .accessibilityLabel("\(title), item \(i + 1)")
                     IconButton("minus.circle", "Remove \(line.text.isEmpty ? "this line" : line.text)") {
@@ -25,7 +25,7 @@ struct ListEditor: View {
                         commit()
                     }
                 }
-                .padding(.leading, 9).padding(.trailing, 2).frame(height: 28)
+                .padding(.leading, Space.m).padding(.trailing, Space.xxs).frame(height: Height.control)
                 Rectangle().fill(Theme.line).frame(height: 1)
             }
             Button {
@@ -33,15 +33,15 @@ struct ListEditor: View {
                 rows.append(line)
                 focus = line.id
             } label: {
-                Label("Add", systemImage: "plus").font(.system(size: 12)).foregroundStyle(Theme.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 9).frame(height: 28).contentShape(Rectangle())
+                Label("Add", systemImage: "plus").font(.ui(.body)).foregroundStyle(Theme.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Space.m).frame(height: Height.control).contentShape(Rectangle())
             }
-            .buttonStyle(.plain).accessibilityLabel("Add to \(title)")
+            .buttonStyle(RowStyle()).accessibilityLabel("Add to \(title)")
         }
         .frame(width: 260)
-        .background(Theme.inset, in: RoundedRectangle(cornerRadius: 7))
-        .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Theme.line, lineWidth: 1).allowsHitTesting(false))
-        .clipShape(RoundedRectangle(cornerRadius: 7))
+        .background(Theme.inset, in: RoundedRectangle(cornerRadius: Radius.m))
+        .overlay(RoundedRectangle(cornerRadius: Radius.m).strokeBorder(Theme.line, lineWidth: 1).allowsHitTesting(false))
+        .clipShape(RoundedRectangle(cornerRadius: Radius.m))
         .onAppear { rows = items.map { Line(text: $0) } }
         .onChange(of: items) { if items != current { rows = items.map { Line(text: $0) } } }
         .onChange(of: focus) { commit() }  // leaving a line saves it

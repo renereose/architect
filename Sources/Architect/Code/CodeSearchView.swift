@@ -12,14 +12,14 @@ struct CodeSearchView: View {
         let r = search.result
         VStack(spacing: 0) {
             HStack(spacing: 0) {
-                Text("Search").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.primary)
+                Text("Search").font(.ui(.body, .semibold)).foregroundStyle(Theme.primary)
                 Spacer(minLength: 4)
                 IconButton("folder", "Back to the files") { code.searching = false }
             }
-            .padding(.leading, 14).padding(.trailing, 6).frame(height: 34)
-            HStack(spacing: 2) {
+            .padding(.leading, Space.l).padding(.trailing, Space.s).frame(height: Height.bar)
+            HStack(spacing: Space.xxs) {
                 TextField("Find in files", text: $search.query)
-                    .textFieldStyle(.plain).font(.system(size: 12.5)).focused($focused)
+                    .textFieldStyle(.plain).font(.ui(.body)).focused($focused)
                     .onSubmit { open(at: search.picked, preview: false) }
                     .onKeyPress(.downArrow) { search.move(1); return .handled }
                     .onKeyPress(.upArrow) { search.move(-1); return .handled }
@@ -27,10 +27,10 @@ struct CodeSearchView: View {
                 IconButton("textformat", "Match case", on: search.caseSensitive) { search.caseSensitive.toggle() }
                 IconButton("asterisk", "Regular expression", on: search.regex) { search.regex.toggle() }
             }
-            .padding(.leading, 10).padding(.trailing, 4).frame(height: 30)
-            .background(Theme.inset, in: RoundedRectangle(cornerRadius: 6))
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(focused ? Theme.focus : Theme.line))
-            .padding(.horizontal, 8).padding(.bottom, 6)
+            .padding(.leading, Space.m).padding(.trailing, Space.xs).frame(height: Height.control)
+            .background(Theme.inset, in: RoundedRectangle(cornerRadius: Radius.m))
+            .overlay(RoundedRectangle(cornerRadius: Radius.m).strokeBorder(focused ? Theme.focus : Theme.line))
+            .padding(.horizontal, Space.m).padding(.bottom, Space.s)
             summary(r)
             Rectangle().fill(Theme.line).frame(height: 1)
             ScrollViewReader { proxy in
@@ -41,7 +41,7 @@ struct CodeSearchView: View {
                             ForEach(group.hits) { row($0) }
                         }
                     }
-                    .padding(.horizontal, 6).padding(.vertical, 4)
+                    .padding(.horizontal, Space.s).padding(.vertical, Space.xs)
                 }
                 .onChange(of: search.picked) { if r.hits.indices.contains(search.picked) { proxy.scrollTo(r.hits[search.picked].id) } }
             }
@@ -64,34 +64,34 @@ struct CodeSearchView: View {
             else if r.capped { "The first \(r.hits.count) lines in \(files) \(files == 1 ? "file" : "files"). More exist: narrow the search." }
             else { "\(r.hits.count) \(r.hits.count == 1 ? "result" : "results") in \(files) \(files == 1 ? "file" : "files")" }
         if let text {
-            Text(text).font(.system(size: 11)).foregroundStyle(r.error != nil ? Theme.error : r.capped ? Theme.accent : Theme.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).padding(.bottom, 6)
+            Text(text).font(.ui(.caption)).foregroundStyle(r.error != nil ? Theme.error : r.capped ? Theme.accent : Theme.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Space.l).padding(.bottom, Space.s)
         }
     }
 
     private func fileHeader(_ path: String, _ count: Int) -> some View {
-        HStack(spacing: 6) {
+        HStack(spacing: Space.s) {
             FileIcon(name: (path as NSString).lastPathComponent)
             Text((path as NSString).lastPathComponent).foregroundStyle(Theme.primary)
             Text((path as NSString).deletingLastPathComponent).foregroundStyle(Theme.secondary).truncationMode(.middle)
             Spacer(minLength: 4)
             Text("\(count)").foregroundStyle(Theme.secondary)
         }
-        .font(.system(size: 11.5, weight: .medium)).lineLimit(1).padding(.horizontal, 6).frame(height: 24).padding(.top, 4)
+        .font(.ui(.caption, .medium)).lineLimit(1).padding(.horizontal, Space.s).frame(height: Height.small).padding(.top, Space.xs)
     }
 
     private func row(_ hit: SearchHit) -> some View {
         let i = search.result.hits.firstIndex(of: hit) ?? 0  // ponytail: a scan per row; fine at the 2,000 cap
-        return HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text("\(hit.line)").font(.system(size: 10.5, design: .monospaced)).foregroundStyle(Theme.secondary)
+        return HStack(alignment: .firstTextBaseline, spacing: Space.m) {
+            Text("\(hit.line)").font(.mono(.tiny)).foregroundStyle(Theme.secondary)
                 .frame(minWidth: 26, alignment: .trailing)
-            Text(highlighted(hit.text)).font(.system(size: 11.5, design: .monospaced)).lineLimit(1).truncationMode(.tail)
+            Text(highlighted(hit.text)).font(.mono(.caption)).lineLimit(1).truncationMode(.tail)
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 6).frame(height: 22)
-        .hoverRow(selected: i == search.picked, radius: 5)
+        .padding(.horizontal, Space.s).frame(height: Height.small)
+        .hoverRow(selected: i == search.picked, radius: Radius.s)
         .contentShape(Rectangle())
-        .onTapGesture { open(at: i, preview: true) }
+        .keyRow(radius: Radius.s) { open(at: i, preview: true) }
         .simultaneousGesture(TapGesture(count: 2).onEnded { open(at: i, preview: false) })
         .id(hit.id)
     }

@@ -11,7 +11,7 @@ struct CommandPalette: View {
         let list = CommandRegistry.filter(query, in: registry.commands, recent: registry.recent)
         VStack(spacing: 0) {
             TextField("Run a command…", text: $query)
-                .textFieldStyle(.plain).font(.system(size: 14)).padding(14)
+                .textFieldStyle(.plain).font(.ui(.large)).padding(Space.l)
                 .focused($focused)
                 .onSubmit { if list.indices.contains(picked) { choose(list[picked]) } }
                 .onKeyPress(.downArrow) { picked = min(picked + 1, max(list.count - 1, 0)); return .handled }
@@ -23,26 +23,26 @@ struct CommandPalette: View {
                 ScrollView {
                     LazyVStack(spacing: 0) {
                         ForEach(Array(list.enumerated()), id: \.element.id) { i, c in
-                            HStack(spacing: 8) {
+                            HStack(spacing: Space.m) {
                                 Text(c.title()).foregroundStyle(Theme.primary)
                                 if let g = c.group { Text(g).foregroundStyle(Theme.secondary) }
                                 Spacer(minLength: 0)
                                 if let s = registry.shortcut(for: c) { Text(s.display).foregroundStyle(Theme.secondary) }
                             }
-                            .font(.system(size: 12)).lineLimit(1).padding(.horizontal, 8).frame(height: 28)
+                            .font(.ui(.body)).lineLimit(1).padding(.horizontal, Space.m).frame(height: Height.control)
                             .hoverRow(selected: i == picked).onTapGesture { choose(c) }
                             .id(c.id)
                         }
                     }
-                    .padding(6)
+                    .padding(Space.s)
                 }
                 .onChange(of: picked) { if list.indices.contains(picked) { proxy.scrollTo(list[picked].id) } }
             }
             .frame(maxHeight: 340)
         }
         .frame(width: 560)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.focus.opacity(0.6)))
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: Radius.l))
+        .overlay(RoundedRectangle(cornerRadius: Radius.l).strokeBorder(Theme.focus.opacity(0.6)))
         .shadow(color: .black.opacity(0.5), radius: 16, y: 6)
         .onAppear { focused = true }
     }

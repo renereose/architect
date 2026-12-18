@@ -6,20 +6,20 @@ struct CodeCommitBox: View {
 
     var body: some View {
         let staged = changes.list.staged.count, all = changes.list.fileCount
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: Space.s) {
             ZStack(alignment: .topLeading) {
-                TextEditor(text: $changes.message).font(.system(size: 12.5)).scrollContentBackground(.hidden)
-                    .padding(.horizontal, 4).padding(.vertical, 2)
+                TextEditor(text: $changes.message).font(.ui(.body)).scrollContentBackground(.hidden)
+                    .padding(.horizontal, Space.xs).padding(.vertical, Space.xxs)
                 if changes.message.isEmpty {
-                    Text("Message: the first line is the title").font(.system(size: 12.5)).foregroundStyle(Theme.secondary)
-                        .padding(.horizontal, 9).padding(.vertical, 6).allowsHitTesting(false)
+                    Text("Message: the first line is the title").font(.ui(.body)).foregroundStyle(Theme.secondary)
+                        .padding(.horizontal, Space.m).padding(.vertical, Space.s).allowsHitTesting(false)
                 }
             }
-            .frame(height: 64).background(Theme.inset, in: RoundedRectangle(cornerRadius: 6))
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.line))
+            .frame(height: 64).background(Theme.inset, in: RoundedRectangle(cornerRadius: Radius.m))
+            .overlay(RoundedRectangle(cornerRadius: Radius.m).strokeBorder(Theme.line))
             .accessibilityLabel("Commit message")
             if let why = changes.problem {
-                ScrollView { Text(why).font(.system(size: 11, design: .monospaced)).foregroundStyle(Theme.error).textSelection(.enabled)
+                ScrollView { Text(why).font(.mono(.caption)).foregroundStyle(Theme.error).textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading) }.frame(maxHeight: 90)
             }
             Button(staged > 0 ? "Commit \(staged) staged" : all > 0 ? "Commit all \(all)\u{2026}" : "Commit") { changes.commitAsking() }
@@ -28,7 +28,7 @@ struct CodeCommitBox: View {
                 .disabled(all == 0 || changes.message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || changes.busy)
                 .frame(maxWidth: .infinity)
         }
-        .padding(8)
+        .padding(Space.m)
         .overlay(alignment: .top) { Rectangle().fill(Theme.line).frame(height: 1) }
     }
 }

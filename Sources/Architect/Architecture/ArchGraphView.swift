@@ -14,7 +14,7 @@ struct ArchGraphView: View {
         return ScrollView([.horizontal, .vertical]) {
             ZStack(alignment: .topLeading) {
                 Canvas { ctx, _ in
-                    let texts = edges.map { e in (e.label ?? "").isEmpty ? nil : ctx.resolve(Text(e.label!).font(.system(size: 11)).foregroundColor(Theme.secondary)) }
+                    let texts = edges.map { e in (e.label ?? "").isEmpty ? nil : ctx.resolve(Text(e.label!).font(.ui(.caption)).foregroundColor(Theme.secondary)) }
                     let sizes = texts.map { $0?.measure(in: CGSize(width: 200, height: 30)) ?? .zero }
                     let spots = ArchScan.placeLabels(curves, sizes: sizes.map { CGSize(width: $0.width + 10, height: $0.height + 4) })
                     for i in edges.indices { draw(curves[i], texts[i], sizes[i], spots[i], &ctx) }
@@ -25,8 +25,8 @@ struct ArchGraphView: View {
             }.frame(width: size.width, height: size.height)
         }
         .background(Theme.bg)
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.line, lineWidth: 1))
-        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: Radius.l).stroke(Theme.line, lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: Radius.l))
     }
 
     private func draw(_ k: ArchCurve, _ txt: GraphicsContext.ResolvedText?, _ sz: CGSize, _ mid: CGPoint, _ ctx: inout GraphicsContext) {
@@ -43,7 +43,7 @@ struct ArchGraphView: View {
         ar.closeSubpath()
         ctx.fill(ar, with: .color(col))
         if let txt {
-            ctx.fill(Path(roundedRect: CGRect(x: mid.x - sz.width / 2 - 5, y: mid.y - sz.height / 2 - 2, width: sz.width + 10, height: sz.height + 4), cornerRadius: 8), with: .color(Theme.bg))
+            ctx.fill(Path(roundedRect: CGRect(x: mid.x - sz.width / 2 - 5, y: mid.y - sz.height / 2 - 2, width: sz.width + 10, height: sz.height + 4), cornerRadius: Radius.m), with: .color(Theme.bg))
             ctx.draw(txt, at: mid, anchor: .center)
         }
     }
@@ -54,14 +54,14 @@ private struct NodeBox: View {
     let card: RuntimeCard?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(node.name ?? node.id).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.primary).lineLimit(1)
-            Text(subtitle).font(.system(size: 12)).foregroundStyle(Theme.secondary).lineLimit(2)
+        VStack(alignment: .leading, spacing: Space.xxs) {
+            Text(node.name ?? node.id).font(.ui(.large, .semibold)).foregroundStyle(Theme.primary).lineLimit(1)
+            Text(subtitle).font(.ui(.body)).foregroundStyle(Theme.secondary).lineLimit(2)
             Spacer(minLength: 0)
         }
-        .padding(10).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(border, lineWidth: 1.5))
+        .padding(Space.m).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: Radius.l))
+        .overlay(RoundedRectangle(cornerRadius: Radius.l).stroke(border, lineWidth: 1.5))
     }
 
     private var border: Color {

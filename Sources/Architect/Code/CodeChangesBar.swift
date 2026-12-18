@@ -9,7 +9,7 @@ struct CodeChangesBar: View {
     var body: some View {
         let at = changes.at
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
+            HStack(spacing: Space.m) {
                 Image(systemName: "plusminus").foregroundStyle(Theme.accent)
                 Text(change.path).foregroundStyle(Theme.primary).lineLimit(1).truncationMode(.head)
                 Text(side).foregroundStyle(Theme.secondary).lineLimit(1)
@@ -21,20 +21,20 @@ struct CodeChangesBar: View {
                 Button("Open in editor") { changes.openInEditor() }.disabled(change.letter == "D")
                 IconButton("xmark", "Close the diff") { changes.leave() }
             }
-            .padding(.horizontal, 14).padding(.vertical, 5)
+            .padding(.horizontal, Space.l).padding(.vertical, Space.xs)
             let actions = changes.hunkActions
             if !actions.isEmpty || at.total > 0 {
-                HStack(spacing: 8) {
+                HStack(spacing: Space.m) {
                     Text(at.total == 0 ? "" : "Change \(at.index + 1) of \(at.total)").foregroundStyle(Theme.secondary)
                     Spacer(minLength: 8)
                     if actions.contains(.stage) { Button("Stage this hunk") { changes.hunk(.stage) } }
                     if actions.contains(.unstage) { Button("Unstage this hunk") { changes.hunk(.unstage) } }
                     if actions.contains(.revert) { Button("Revert this hunk\u{2026}") { revertHunk() } }
                 }
-                .padding(.horizontal, 14).padding(.bottom, 5).disabled(changes.busy)
+                .padding(.horizontal, Space.l).padding(.bottom, Space.xs).disabled(changes.busy)
             }
         }
-        .font(.system(size: 12))
+        .font(.ui(.body))
         .background(Theme.card)
         .overlay(alignment: .bottom) { Rectangle().fill(Theme.line).frame(height: 1) }
     }

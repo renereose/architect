@@ -21,19 +21,19 @@ struct TaskGroupHeader: View {
     }
 
     var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: mark.icon).font(.system(size: group.field == .status ? 7 : 10)).foregroundStyle(mark.tint).frame(width: 12)
-            Text(group.title).font(.system(size: 12, weight: level == 0 ? .semibold : .medium)).foregroundStyle(Theme.primary).lineLimit(1)
-            Text("\(count)").font(.system(size: 12)).foregroundStyle(Theme.secondary)
+        HStack(spacing: Space.m) {
+            Image(systemName: mark.icon).font(.ui(group.field == .status ? .glyph : .tiny)).foregroundStyle(mark.tint).frame(width: 12)
+            Text(group.title).font(.ui(.body, level == 0 ? .semibold : .medium)).foregroundStyle(Theme.primary).lineLimit(1)
+            Text("\(count)").font(.ui(.body)).foregroundStyle(Theme.secondary)
             Spacer()
             if let onNew {
                 Button(action: onNew) {
-                    Image(systemName: "plus").font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.secondary).frame(width: 18, height: 18).contentShape(Rectangle())
+                    Image(systemName: "plus").font(.ui(.tiny, .semibold)).foregroundStyle(Theme.secondary).frame(width: 18, height: 18).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).help("New task in \(group.title)").accessibilityLabel("New task in \(group.title)")
+                .buttonStyle(IconStyle()).help("New task in \(group.title)").accessibilityLabel("New task in \(group.title)")
             }
         }
-        .padding(.leading, CGFloat(level) * 14).padding(.horizontal, 4)
+        .padding(.leading, CGFloat(level) * 14).padding(.horizontal, Space.xs)
     }
 }
 

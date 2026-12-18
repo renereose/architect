@@ -6,7 +6,7 @@ struct TaskDisplayOptions: View {
     @Binding var options: TaskViewOptions
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Space.m) {
             row("Grouping") {
                 Picker("Grouping", selection: $options.group) { ForEach(TaskField.groupings) { Text($0.title).tag($0) } }
             }
@@ -25,23 +25,23 @@ struct TaskDisplayOptions: View {
             Toggle("Show empty groups", isOn: $options.showEmptyGroups).toggleStyle(.checkbox)
             Toggle("Show canceled tasks", isOn: $options.showCanceled).toggleStyle(.checkbox)
             Rectangle().fill(Theme.line).frame(height: 1)
-            Text("Properties").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.secondary)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 80), spacing: 6)], alignment: .leading, spacing: 6) {
+            Text("Properties").font(.ui(.caption, .semibold)).foregroundStyle(Theme.secondary)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 80), spacing: Space.s)], alignment: .leading, spacing: Space.s) {
                 ForEach(TaskProperty.allCases, id: \.self) { p in
                     let on = options.shown.contains(p)
                     Button { options.toggle(p) } label: {
-                        Text(p.title).font(.system(size: 11.5)).foregroundStyle(on ? Theme.primary : Theme.secondary)
-                            .padding(.horizontal, 8).frame(height: 22).frame(maxWidth: .infinity)
+                        Text(p.title).font(.ui(.caption)).foregroundStyle(on ? Theme.primary : Theme.secondary)
+                            .padding(.horizontal, Space.m).frame(height: Height.small).frame(maxWidth: .infinity)
                             .background(on ? Theme.selected : .clear, in: Capsule())
                             .overlay(Capsule().strokeBorder(Theme.line, lineWidth: on ? 0 : 1))
                             .contentShape(Capsule())
                     }
-                    .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+                    .buttonStyle(TileStyle(radius: Radius.l)).accessibilityAddTraits(on ? .isSelected : [])
                 }
             }
         }
-        .font(.system(size: 12))
-        .padding(14).frame(width: 300)
+        .font(.ui(.body))
+        .padding(Space.l).frame(width: 300)
     }
 
     private func row(_ name: String, @ViewBuilder _ control: () -> some View) -> some View {

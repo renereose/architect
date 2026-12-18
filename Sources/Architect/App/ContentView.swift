@@ -27,15 +27,19 @@ struct ContentView: View {
             detail
         }
         .overlay(alignment: .top) { UpdateNotice(updates: updates).frame(maxWidth: 560) }
+        .overlay(alignment: .bottom) { ToastView() }
         .overlay {
             if commands.paletteOpen {
                 ZStack(alignment: .top) {
-                    Color.black.opacity(0.35).contentShape(Rectangle()).onTapGesture { commands.paletteOpen = false }
-                    CommandPalette(registry: commands).padding(.top, 80)
+                    Theme.scrim.contentShape(Rectangle()).onTapGesture { commands.paletteOpen = false }
+                    CommandPalette(registry: commands).padding(.top, Space.xxxl)
+                        .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
                 }
                 .ignoresSafeArea()
+                .transition(.opacity)
             }
         }
+        .animation(Motion.fast, value: commands.paletteOpen)
         .ignoresSafeArea(edges: .top)  // content runs up beside the traffic lights
         .background(Theme.window.ignoresSafeArea())
         .task {
@@ -72,19 +76,9 @@ struct ContentView: View {
             ), tab: $tab)
             .id(id)
         } else {
-            VStack(spacing: 8) {
-                Image(systemName: "folder").font(.system(size: 28))
-                Text("No project selected").font(.headline)
-                Text("Add a project folder to get started.")
-                HStack {
-                    if !sidebar { Button("Show sidebar") { sidebar = true } }
-                    Button("Add project folder") { showingImporter = true }.buttonStyle(ArchButton(primary: true))
-                }
-                .buttonStyle(ArchButton()).padding(.top, 8)
-            }
-            .foregroundStyle(Theme.secondary)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(WindowDragArea())
+            EmptyState("folder", store.projects.isEmpty ? "No project yet. Add a folder to get started." : "No project selected. Pick one in the sidebar (⌘B shows it).",
+                       action: ("Add Project Folder…", { showingImporter = true }))
+                .background(WindowDragArea())
         }
     }
 }

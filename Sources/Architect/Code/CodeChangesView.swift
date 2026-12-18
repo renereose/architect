@@ -11,8 +11,8 @@ struct CodeChangesView: View {
     var body: some View {
         let list = changes.list
         VStack(spacing: 0) {
-            HStack(spacing: 6) {
-                Text("Compare with").font(.system(size: 11.5)).foregroundStyle(Theme.secondary)
+            HStack(spacing: Space.s) {
+                Text("Compare with").font(.ui(.caption)).foregroundStyle(Theme.secondary)
                 Picker("Compare with", selection: Binding(get: { changes.base }, set: { changes.setBase($0) })) {
                     Text("Last commit").tag(CodeChangesModel.Base.lastCommit)
                     Text("Branch point").tag(CodeChangesModel.Base.branchPoint)
@@ -20,11 +20,11 @@ struct CodeChangesView: View {
                 .pickerStyle(.menu).labelsHidden().fixedSize()
                 Spacer(minLength: 0)
             }
-            .padding(.leading, 12).padding(.trailing, 8).frame(height: 32)
+            .padding(.leading, Space.l).padding(.trailing, Space.m).frame(height: Height.row)
             if changes.readOnly, !changes.baseName.isEmpty {
                 Text("Everything on this branch since it left \(changes.baseName). Read only.")
-                    .font(.system(size: 11)).foregroundStyle(Theme.secondary).frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 12).padding(.bottom, 6)
+                    .font(.ui(.caption)).foregroundStyle(Theme.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, Space.l).padding(.bottom, Space.s)
             }
             Rectangle().fill(Theme.line).frame(height: 1)
             if let note = list.note {
@@ -40,7 +40,7 @@ struct CodeChangesView: View {
                             group("Changes", list.unstaged, bulk: ("Stage all", { changes.stage(list.unstaged) }))
                             group("Untracked", list.untracked, bulk: ("Stage all", { changes.stage(list.untracked) }))
                         }
-                        .padding(.horizontal, 6).padding(.vertical, 4)
+                        .padding(.horizontal, Space.s).padding(.vertical, Space.xs)
                     }
                     .onChange(of: changes.picked) { if let id = changes.picked { proxy.scrollTo(id) } }
                 }
@@ -55,7 +55,7 @@ struct CodeChangesView: View {
         .panel()
         .onAppear { focused = true }
         .overlay(alignment: .bottom) {
-            if changes.readOnly, let why = changes.problem { Text(why).font(.system(size: 11)).foregroundStyle(Theme.error).padding(8) }
+            if changes.readOnly, let why = changes.problem { Text(why).font(.ui(.caption)).foregroundStyle(Theme.error).padding(Space.m) }
         }
     }
 
@@ -78,13 +78,13 @@ struct CodeChangesView: View {
 
     @ViewBuilder private func group(_ title: String, _ items: [Change], bulk: (String, () -> Void)?) -> some View {
         if !items.isEmpty {
-            HStack(spacing: 6) {
-                Text(title).font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.secondary)
-                Text("\(items.count)").font(.system(size: 11)).foregroundStyle(Theme.secondary)
+            HStack(spacing: Space.s) {
+                Text(title).font(.ui(.caption, .semibold)).foregroundStyle(Theme.secondary)
+                Text("\(items.count)").font(.ui(.caption)).foregroundStyle(Theme.secondary)
                 Spacer(minLength: 4)
-                if let bulk, !changes.readOnly { Button(bulk.0, action: bulk.1).buttonStyle(.plain).font(.system(size: 11)).foregroundStyle(Theme.accent) }
+                if let bulk, !changes.readOnly { Button(bulk.0, action: bulk.1).buttonStyle(LinkStyle(tint: Theme.accent)).font(.ui(.caption)) }
             }
-            .padding(.horizontal, 6).frame(height: 24).padding(.top, 4)
+            .padding(.horizontal, Space.s).frame(height: Height.small).padding(.top, Space.xs)
             ForEach(items) { c in
                 CodeChangeRow(change: c, selected: c.id == changes.picked, open: { focused = true; Task { await changes.show(c) } },
                               stage: { changes.stage([c]) }, unstage: { changes.unstage([c]) }, revert: { code.confirmRevert(c, root: root) })
@@ -93,8 +93,5 @@ struct CodeChangesView: View {
         }
     }
 
-    private func empty(_ text: String) -> some View {
-        Text(text).font(.system(size: 12)).foregroundStyle(Theme.secondary).multilineTextAlignment(.center)
-            .padding(16).frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
+    private func empty(_ text: String) -> some View { EmptyState("checkmark.circle", text) }
 }

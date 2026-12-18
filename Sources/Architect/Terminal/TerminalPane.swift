@@ -47,6 +47,7 @@ struct TerminalPane: View {
     let zoomed: Bool
     let size: CGSize
     @State private var hover = false
+    @State private var shown = false
     @State private var dropping = false
     @State private var edge: PaneEdge?
 
@@ -57,20 +58,20 @@ struct TerminalPane: View {
         let mark = terminals.mark(id)
         let padding = CGFloat(Preferences.shared[.terminalPadding])
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
+            HStack(spacing: Space.m) {
                 PromptTile(title: info?.title ?? "", mark: mark)
-                Text(info.map(terminals.name) ?? "shell").font(.system(size: 12, weight: .medium))
+                Text(info.map(terminals.name) ?? "shell").font(.ui(.body, .medium))
                     .foregroundStyle(focused ? Theme.primary : Theme.secondary).lineLimit(1).layoutPriority(1)
                     .onTapGesture(count: 2) { terminals.renaming = id }
                     .help("Double-click to rename")
                 if let mark { WorkStatusMark(mark: mark, label: true) }
                 Text((info.map(terminals.folder) ?? cwd).abbreviatingHome)
-                    .font(.system(size: 11.5)).foregroundStyle(Theme.secondary)
+                    .font(.ui(.caption)).foregroundStyle(Theme.secondary)
                     .lineLimit(1).truncationMode(.middle)
                 if zoomed {
                     Label("Zoomed", systemImage: "arrow.up.left.and.arrow.down.right")
-                        .font(.system(size: 10.5, weight: .semibold)).foregroundStyle(Theme.accent).fixedSize()
-                        .padding(.horizontal, 6).frame(height: 18)
+                        .font(.ui(.tiny, .semibold)).foregroundStyle(Theme.accent).fixedSize()
+                        .padding(.horizontal, Space.s).frame(height: 18)
                         .background(Capsule().fill(Theme.accent.opacity(0.15)))
                 }
                 Spacer(minLength: 4)
@@ -88,8 +89,9 @@ struct TerminalPane: View {
                     IconButton("xmark", "Close pane; the terminal keeps running (⌘W)") { terminals.hide(id, in: project.id) }
                 }
                 .opacity(focused || hover ? 1 : 0)
+                .animation(Motion.fast, value: focused || hover)
             }
-            .padding(.leading, 12).padding(.trailing, 6).frame(height: 34)
+            .padding(.leading, Space.l).padding(.trailing, Space.s).frame(height: Height.bar)
             .contentShape(Rectangle())
             .simultaneousGesture(TapGesture().onEnded { terminals.focus(id) })
             .onDrag {
@@ -101,9 +103,12 @@ struct TerminalPane: View {
                 .padding(padding)
         }
         .panel()
+        // Fades in by itself: an animated frame would resize the running terminals at every step.
+        .opacity(shown ? 1 : 0).scaleEffect(shown ? 1 : 0.985)
+        .onAppear { withAnimation(Motion.slow) { shown = true } }
         .overlay {
             if !alone {
-                RoundedRectangle(cornerRadius: 10)
+                RoundedRectangle(cornerRadius: Radius.l)
                     .fill(focused ? Color.clear : Theme.bg.opacity(0.3))
                     .strokeBorder(focused ? Theme.accent : .clear, lineWidth: 1.5)
                     .allowsHitTesting(false)
@@ -111,22 +116,22 @@ struct TerminalPane: View {
         }
         .overlay {
             if dropping {
-                RoundedRectangle(cornerRadius: 10).fill(Theme.bg.opacity(0.8))
+                RoundedRectangle(cornerRadius: Radius.l).fill(Theme.bg.opacity(0.8))
                     .strokeBorder(Theme.accent, style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
                     .overlay {
                         Label(claude ? "Drop to add to Claude's prompt" : "Drop to paste the path", systemImage: "arrow.down.doc")
-                            .font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.primary)
+                            .font(.ui(.large, .medium)).foregroundStyle(Theme.primary)
                     }
                     .allowsHitTesting(false)
             }
         }
         .overlay(alignment: alignment) {
             if let edge {  // where a dragged pane would go
-                RoundedRectangle(cornerRadius: 8).fill(Theme.accent.opacity(0.18))
+                RoundedRectangle(cornerRadius: Radius.m).fill(Theme.accent.opacity(0.18))
                     .strokeBorder(Theme.accent, lineWidth: 1.5)
                     .frame(width: edge == .left || edge == .right ? size.width / 2 : nil,
                            height: edge == .top || edge == .bottom ? size.height / 2 : nil)
-                    .padding(4)
+                    .padding(Space.xs)
                     .allowsHitTesting(false)
             }
         }

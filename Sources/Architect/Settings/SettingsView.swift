@@ -36,29 +36,32 @@ struct SettingsView: View {
                 Rectangle().fill(Theme.line).frame(height: 1)
                 if query.isEmpty {
                     SettingsSectionView(section: current, project: scope, projectName: project?.name).id(current.id)
+                        .transition(.asymmetric(insertion: .opacity, removal: .identity))
                 } else {
                     SettingsSearchResults(query: query, sections: sections, project: scope) { selection = $0; query = "" }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Theme.bg)
+            .overlay(alignment: .bottom) { ToastView() }
         }
         .environment(\.settingsProject, scope)
         .background(Theme.window)
         .ignoresSafeArea(edges: .top)  // the sidebar runs up behind the window buttons
         .frame(minWidth: 780, idealWidth: 960, maxWidth: .infinity, minHeight: 500, idealHeight: 700, maxHeight: .infinity)
         .background(SettingsWindowSetup())
+        .animation(Motion.fast, value: current.id)
         .onExitCommand { query = "" }
         .navigationTitle("Settings")
     }
 
     private var header: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: Space.m) {
             if query.isEmpty {
-                Image(systemName: current.icon).font(.system(size: 15)).foregroundStyle(Theme.secondary)
-                Text(current.title).font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.primary)
+                Image(systemName: current.icon).font(.ui(.title)).foregroundStyle(Theme.secondary)
+                Text(current.title).font(.ui(.title, .semibold)).foregroundStyle(Theme.primary)
             } else {
-                Text("Search").font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.primary)
+                Text("Search").font(.ui(.title, .semibold)).foregroundStyle(Theme.primary)
             }
             Spacer(minLength: 12)
             if let project {
@@ -69,12 +72,12 @@ struct SettingsView: View {
                 .pickerStyle(.segmented).labelsHidden().fixedSize()
                 .help("User settings apply everywhere. A project's own win over them, saved in its .architect/settings.json.")
                 .accessibilityLabel("Scope")
-                Label(project.name, systemImage: "folder").font(.system(size: 12, weight: .medium))
+                Label(project.name, systemImage: "folder").font(.ui(.body, .medium))
                     .foregroundStyle(projectScope ? Theme.primary : Theme.secondary).lineLimit(1)
                     .help(project.path)
             }
         }
-        .padding(.horizontal, 24).frame(height: 56)
+        .padding(.horizontal, Space.xxl).frame(height: 56)
         .background(WindowDragArea())
     }
 }

@@ -22,27 +22,38 @@ struct FileTreeView: View {
         let marks = code.marks[root] ?? Marks()
         VStack(spacing: 0) {
             HStack(spacing: 0) {
-                Text((root as NSString).lastPathComponent).font(.system(size: 12, weight: .semibold))
+                Text((root as NSString).lastPathComponent).font(.ui(.body, .semibold))
                     .foregroundStyle(Theme.primary).lineLimit(1).help(root.abbreviatingHome)
                 Spacer(minLength: 4)
                 IconButton("doc.badge.plus", "New file…") { code.askNew(in: root) }
                 IconButton("folder.badge.plus", "New folder") { code.askNew(folder: true, in: root) }
-                IconButton("magnifyingglass", "Go to file (⌘P)") { code.quickOpen = true }
-                IconButton("text.magnifyingglass", "Search in files (⇧⌘F)") { code.showSearch() }
                 IconButton("arrow.down.right.and.arrow.up.left", "Collapse all folders") { code.collapseAll(root) }
                     .disabled(state.expanded.isEmpty)
             }
-            .padding(.leading, 14).padding(.trailing, 6).frame(height: 34)
+            .padding(.leading, Space.l).padding(.trailing, Space.s).frame(height: Height.bar)
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(spacing: 0) {
                         ForEach(rows(root, depth: 0, expanded: state.expanded)) { row($0, state, marks) }
                     }
-                    .padding(.horizontal, 6).padding(.bottom, 6)
+                    .padding(.horizontal, Space.s).padding(.bottom, Space.s)
                 }
                 .onChange(of: state.active) { _, path in if let path { proxy.scrollTo(path) } }
                 .onChange(of: state.selected) { _, path in if let path { proxy.scrollTo(path) } }
                 .focusable().focused($focused).focusEffectDisabled()
+                .onKeyPress(keys: [.upArrow, .downArrow]) { press in  // the selection moves; Space opens it
+                    let list = rows(root, depth: 0, expanded: state.expanded)
+                    guard !list.isEmpty else { return .ignored }
+                    let at = list.firstIndex { $0.id == state.selected }
+                    let next = at.map { min(max($0 + (press.key == .downArrow ? 1 : -1), 0), list.count - 1) } ?? 0
+                    code.select(list[next].id, in: root)
+                    return .handled
+                }
+                .onKeyPress(.space) {
+                    guard let path = state.selected, let row = rows(root, depth: 0, expanded: state.expanded).first(where: { $0.id == path }) else { return .ignored }
+                    code.pick(row.entry, in: root)
+                    return .handled
+                }
                 .onKeyPress(.return) {
                     guard let path = state.selected else { return .ignored }
                     code.askRename(path, in: root)
@@ -69,14 +80,14 @@ struct FileTreeView: View {
                 Rectangle().fill(Theme.line).frame(width: 1).frame(width: 14)
             }
             Image(systemName: open ? "chevron.down" : "chevron.right")
-                .font(.system(size: 9, weight: .semibold)).frame(width: 14).foregroundStyle(Theme.secondary).opacity(e.isDir ? 1 : 0)
-            FileIcon(name: e.name, folder: e.isDir, open: open).padding(.trailing, 6)
-            Text(e.name).font(.system(size: 12.5)).foregroundStyle(tint ?? Theme.terminalText).lineLimit(1).truncationMode(.middle)
+                .font(.ui(.tiny, .semibold)).frame(width: 14).foregroundStyle(Theme.secondary).opacity(e.isDir ? 1 : 0)
+            FileIcon(name: e.name, folder: e.isDir, open: open).padding(.trailing, Space.s)
+            Text(e.name).font(.ui(.body)).foregroundStyle(tint ?? Theme.terminalText).lineLimit(1).truncationMode(.middle)
             Spacer(minLength: 4)
-            if let mark { Text(mark.letter).font(.system(size: 11, weight: .medium, design: .monospaced)).foregroundStyle(mark.color) }
+            if let mark { Text(mark.letter).font(.mono(.caption, .medium)).foregroundStyle(mark.color) }
         }
-        .padding(.leading, 2).padding(.trailing, 8).frame(height: 24)
-        .hoverRow(selected: e.path == state.selected, radius: 5)
+        .padding(.leading, Space.xxs).padding(.trailing, Space.m).frame(height: Height.small)
+        .hoverRow(selected: e.path == state.selected, radius: Radius.s)
         .onTapGesture { code.pick(e, in: root); focused = true }
         .simultaneousGesture(TapGesture(count: 2).onEnded { if !e.isDir { code.keep(e.path, in: root) } })
         .contextMenu {
@@ -87,6 +98,7 @@ struct FileTreeView: View {
         }
         .help(rel)
         .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
+        .accessibilityAction { code.pick(e, in: root) }
     }
 }
 
@@ -107,8 +119,5 @@ struct FileMenu: View {
         Button("Move to Trash…", role: .destructive) { code.askTrash(path, in: root) }
     }
 
-    private func copy(_ s: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(s, forType: .string)
-    }
+    private func copy(_ s: String) { Toast.shared.copy(s, "Path copied") }
 }

@@ -13,12 +13,12 @@ struct PluginInstallSheet: View {
         if let review {
             PluginReviewSheet(review: review) { dismiss() }
         } else {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Install a Plugin from Git").font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.primary)
+            VStack(alignment: .leading, spacing: Space.l) {
+                Text("Install a Plugin from Git").font(.ui(.title, .semibold)).foregroundStyle(Theme.primary)
                 Text("The address of a Git repository with a plugin.json at its top, like https://github.com/owner/repo.git or git@github.com:owner/repo.git. It is downloaded and shown to you first.")
-                    .font(.system(size: 12)).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
+                    .font(.ui(.body)).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
                 TextField("https://github.com/owner/repo.git", text: $url).archField().onSubmit(fetch).disabled(busy)
-                if let problem { Text(problem).font(.system(size: 12)).foregroundStyle(Theme.error).fixedSize(horizontal: false, vertical: true) }
+                if let problem { Text(problem).font(.ui(.body)).foregroundStyle(Theme.error).fixedSize(horizontal: false, vertical: true) }
                 HStack {
                     Spacer()
                     if busy { ProgressView().controlSize(.small) }
@@ -26,7 +26,7 @@ struct PluginInstallSheet: View {
                     Button("Download", action: fetch).buttonStyle(ArchButton(primary: true)).disabled(busy || url.isEmpty)
                 }
             }
-            .padding(20).frame(width: 560).background(Theme.bg)
+            .padding(Space.xl).frame(width: 560).background(Theme.bg)
         }
     }
 

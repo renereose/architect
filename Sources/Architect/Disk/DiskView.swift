@@ -19,8 +19,9 @@ struct DiskView: View {
                     ForEach(sorted(report.items)) { DiskRow(item: $0, largest: largest, roots: roots) }
                 }
             }
-            .padding(.bottom, 24)
+            .padding(.bottom, Space.xxl)
         }
+        .overlay { if report == nil { EmptyState("internaldrive", "Measuring this project's folders…", loading: true) } }
         .background(Theme.bg)
         .task(id: project.id) {
             if report.map({ Date().timeIntervalSince($0.scanned) > 600 }) ?? true { disk.scan(projects: store.projects) }
@@ -28,19 +29,19 @@ struct DiskView: View {
     }
 
     private func header(_ report: DiskReport?) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
+        HStack(alignment: .firstTextBaseline, spacing: Space.l) {
             if let report {
                 Text(ByteCountFormatter.string(fromByteCount: report.total, countStyle: .file))
-                    .font(.system(size: 28, weight: .semibold)).foregroundStyle(Theme.primary)
-                Text("Scanned \(report.scanned.formatted(.relative(presentation: .named)))").font(.system(size: 12)).foregroundStyle(Theme.secondary)
+                    .font(.ui(.hero, .semibold)).foregroundStyle(Theme.primary)
+                Text("Scanned \(report.scanned.formatted(.relative(presentation: .named)))").font(.ui(.body)).foregroundStyle(Theme.secondary)
             } else {
-                Text("Scanning…").font(.system(size: 18)).foregroundStyle(Theme.secondary)
+                Text("Scanning…").font(.ui(.title)).foregroundStyle(Theme.secondary)
             }
             Spacer()
-            if let note = disk.dockerNote { Text(note).font(.system(size: 12)).foregroundStyle(Theme.accent) }
+            if let note = disk.dockerNote { Text(note).font(.ui(.body)).foregroundStyle(Theme.accent) }
             if disk.scanning { ProgressView().controlSize(.small) }
             Button("Rescan") { disk.scan(projects: store.projects) }.disabled(disk.scanning)
         }
-        .padding(.horizontal, 24).padding(.vertical, 16)
+        .padding(.horizontal, Space.xxl).padding(.vertical, Space.xl)
     }
 }

@@ -23,30 +23,31 @@ struct RunMessagesView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Messages").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.primary)
+        VStack(alignment: .leading, spacing: Space.m) {
+            Text("Messages").font(.ui(.large, .semibold)).foregroundStyle(Theme.primary)
             if let a = ([run.main] + run.agents).first(where: { $0.id == selected }) {
                 Text("\(a.name): input \(RunsScan.tokens(a.input)) · output \(RunsScan.tokens(a.output)) · cache write \(RunsScan.tokens(a.cacheWrite)) · cache read \(RunsScan.tokens(a.cacheRead))")
-                    .font(.system(size: 11)).foregroundStyle(Theme.secondary)
+                    .font(.ui(.caption)).foregroundStyle(Theme.secondary)
             }
             ScrollView {
-                LazyVStack(spacing: 8) {
+                LazyVStack(spacing: Space.m) {
                     ForEach(messages) { item in
                         let open = expanded.contains(item.id)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(item.route).font(.system(size: 12)).foregroundStyle(Theme.accent)
-                            Text(item.text).font(.system(size: 12)).foregroundStyle(Theme.terminalText)
+                        VStack(alignment: .leading, spacing: Space.xs) {
+                            Text(item.route).font(.ui(.body)).foregroundStyle(Theme.accent)
+                            Text(item.text).font(.ui(.body)).foregroundStyle(Theme.terminalText)
                                 .lineLimit(open ? nil : 6).textSelection(.enabled)
                             Text("\(item.at.map { $0.formatted(date: .omitted, time: .shortened) } ?? "") · \(item.kind)")
-                                .font(.system(size: 11, design: .monospaced)).foregroundStyle(Theme.secondary)
+                                .font(.mono(.caption)).foregroundStyle(Theme.secondary)
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(10)
-                        .background(Theme.bg, in: RoundedRectangle(cornerRadius: 6))
-                        .onTapGesture { if open { expanded.remove(item.id) } else { expanded.insert(item.id) } }
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(Space.m)
+                        .background(Theme.bg, in: RoundedRectangle(cornerRadius: Radius.m))
+                        .keyRow { if open { expanded.remove(item.id) } else { expanded.insert(item.id) } }
+                        .accessibilityHint(open ? "Shows less" : "Shows all of it")
                     }
                 }
             }
         }
-        .padding(14).frame(width: 320).background(Theme.card, in: RoundedRectangle(cornerRadius: 10))
+        .padding(Space.l).frame(width: 320).background(Theme.card, in: RoundedRectangle(cornerRadius: Radius.l))
     }
 }

@@ -11,10 +11,10 @@ struct TextControl: View {
     var body: some View {
         let placeholder = { if case .string(let d) = setting.defaultValue, !d.isEmpty { d } else { "Default" } }()
         TextField(setting.title, text: $text, prompt: Text(placeholder).foregroundColor(Theme.secondary))
-            .textFieldStyle(.plain).font(.system(size: 12.5))
-            .padding(.horizontal, 8).frame(width: 230, height: 26)
-            .background(Theme.inset, in: RoundedRectangle(cornerRadius: 6))
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(focused ? Theme.focus : Theme.line, lineWidth: 1).allowsHitTesting(false))
+            .textFieldStyle(.plain).font(.ui(.body))
+            .padding(.horizontal, Space.m).frame(width: 230, height: Height.control)
+            .background(Theme.inset, in: RoundedRectangle(cornerRadius: Radius.m))
+            .overlay(RoundedRectangle(cornerRadius: Radius.m).strokeBorder(focused ? Theme.focus : Theme.line, lineWidth: 1).allowsHitTesting(false))
             .focused($focused)
             .onSubmit { if text != value { set(text) } }
             .onChange(of: focused) { if !focused, text != value { set(text) } }

@@ -8,16 +8,16 @@ struct AdvancedPane: View {
     var body: some View {
         let prefs = Preferences.shared, file = supportDir.appendingPathComponent("settings.json")
         let exists = FileManager.default.fileExists(atPath: file.path)
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: Space.l) {
             VStack(spacing: 0) {
                 line("Data folder", supportDir.path.abbreviatingHome) {
                     Button("Reveal") { NSWorkspace.shared.activateFileViewerSelecting([exists ? file : supportDir]) }
                 }
-                Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, 14)
+                Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, Space.l)
                 line("settings.json", exists ? "Every setting as text. A change saved there applies at once." : "Not written yet: every setting has its default.") {
                     Button("Open settings.json") { NSWorkspace.shared.open(file) }.disabled(!exists)
                 }
-                Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, 14)
+                Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, Space.l)
                 line("Reset all settings", "Every setting goes back to its default. Themes, projects and the Claude Code choice stay.") {
                     Button("Reset All…", role: .destructive) { confirming = true }
                         .disabled(!prefs.declarations.contains { prefs.isSet($0.key) })
@@ -27,16 +27,16 @@ struct AdvancedPane: View {
                 }
             }
             .buttonStyle(ArchButton())
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.line, lineWidth: 1).allowsHitTesting(false))
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: Radius.l))
+            .overlay(RoundedRectangle(cornerRadius: Radius.l).strokeBorder(Theme.line, lineWidth: 1).allowsHitTesting(false))
             if !prefs.problems.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Problems in settings.json").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.error)
+                VStack(alignment: .leading, spacing: Space.s) {
+                    Text("Problems in settings.json").font(.ui(.body, .semibold)).foregroundStyle(Theme.error)
                     ForEach(prefs.problems, id: \.self) { p in
-                        Text("\(p.key) \(p.reason).").font(.system(size: 12, design: .monospaced)).foregroundStyle(Theme.error)
+                        Text("\(p.key) \(p.reason).").font(.mono(.body)).foregroundStyle(Theme.error)
                             .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                     }
-                    Text("Each of these keeps its default until the file is fixed.").font(.system(size: 11.5)).foregroundStyle(Theme.secondary)
+                    Text("Each of these keeps its default until the file is fixed.").font(.ui(.caption)).foregroundStyle(Theme.secondary)
                 }
             }
         }
@@ -48,15 +48,15 @@ struct AdvancedPane: View {
     }
 
     private func line<C: View>(_ title: String, _ detail: String, @ViewBuilder control: () -> C) -> some View {
-        HStack(spacing: 14) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.primary)
-                Text(detail).font(.system(size: 11.5)).foregroundStyle(Theme.secondary).textSelection(.enabled)
+        HStack(spacing: Space.l) {
+            VStack(alignment: .leading, spacing: Space.xxs) {
+                Text(title).font(.ui(.large, .medium)).foregroundStyle(Theme.primary)
+                Text(detail).font(.ui(.caption)).foregroundStyle(Theme.secondary).textSelection(.enabled)
                     .lineLimit(2).truncationMode(.middle)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             control()
         }
-        .padding(.horizontal, 14).padding(.vertical, 10)
+        .padding(.horizontal, Space.l).padding(.vertical, Space.m)
     }
 }

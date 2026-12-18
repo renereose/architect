@@ -10,9 +10,9 @@ struct TaskTriageBar: View {
     @State private var duplicating = false
 
     var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "tray.and.arrow.down").font(.system(size: 12)).foregroundStyle(Theme.blue)
-            Text("Filed by an agent. Triage it:").font(.system(size: 12)).foregroundStyle(Theme.secondary)
+        HStack(spacing: Space.m) {
+            Image(systemName: "tray.and.arrow.down").font(.ui(.body)).foregroundStyle(Theme.blue)
+            Text("Filed by an agent. Triage it:").font(.ui(.body)).foregroundStyle(Theme.secondary)
             Spacer()
             Menu("Accept") {
                 Button("Into Backlog") { project.tasks.accept(id, into: .backlog) }
@@ -25,8 +25,8 @@ struct TaskTriageBar: View {
                     TaskPicker(project: project, title: "Duplicate of", allowed: { $0.id != id }) { project.tasks.markDuplicate(id, of: $0) }
                 }
         }
-        .padding(.horizontal, 12).padding(.vertical, 8)
-        .background(Theme.blue.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+        .padding(.horizontal, Space.l).padding(.vertical, Space.m)
+        .background(Theme.blue.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.m))
         .alert("Decline this task?", isPresented: $declining) {
             TextField("Reason (optional)", text: $reason)
             Button("Decline", role: .destructive) { project.tasks.decline(id, reason: reason) }

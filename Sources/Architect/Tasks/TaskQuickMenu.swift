@@ -29,9 +29,9 @@ struct TaskQuickMenu: View {
         let q = query.trimmingCharacters(in: .whitespaces)
         let list = items(query).filter { $0.always || q.isEmpty || $0.title.localizedCaseInsensitiveContains(q) }
         VStack(alignment: .leading, spacing: 0) {
-            Text(title).font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.secondary).padding([.horizontal, .top], 12)
+            Text(title).font(.ui(.caption, .semibold)).foregroundStyle(Theme.secondary).padding([.horizontal, .top], Space.l)
             TextField("Type to filter…", text: $query)
-                .textFieldStyle(.plain).font(.system(size: 13)).padding(.horizontal, 12).padding(.vertical, 8)
+                .textFieldStyle(.plain).font(.ui(.large)).padding(.horizontal, Space.l).padding(.vertical, Space.m)
                 .focused($focused)
                 .onSubmit { if list.indices.contains(picked) { choose(list[picked]) } }
                 .onKeyPress(.downArrow) { picked = min(picked + 1, max(list.count - 1, 0)); return .handled }
@@ -44,29 +44,29 @@ struct TaskQuickMenu: View {
                 ScrollView {
                     LazyVStack(spacing: 0) {
                         ForEach(Array(list.enumerated()), id: \.element.id) { i, item in
-                            HStack(spacing: 8) {
-                                Image(systemName: "checkmark").font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.accent)
+                            HStack(spacing: Space.m) {
+                                Image(systemName: "checkmark").font(.ui(.tiny, .semibold)).foregroundStyle(Theme.accent)
                                     .opacity(item.checked ? 1 : 0).frame(width: 12)
                                 Text(item.title).foregroundStyle(Theme.primary)
                                 Spacer(minLength: 0)
                                 if let d = item.detail { Text(d).foregroundStyle(Theme.secondary) }
                             }
-                            .font(.system(size: 12)).lineLimit(1).padding(.horizontal, 8).frame(height: 28)
+                            .font(.ui(.body)).lineLimit(1).padding(.horizontal, Space.m).frame(height: Height.control)
                             .hoverRow(selected: i == picked).onTapGesture { choose(item) }
                             .accessibilityElement(children: .combine).accessibilityAddTraits(item.checked ? [.isButton, .isSelected] : .isButton)
                             .id(item.id)
                         }
-                        if list.isEmpty { Text("Nothing matches.").font(.system(size: 12)).foregroundStyle(Theme.secondary).padding(8) }
+                        if list.isEmpty { Text("Nothing matches.").font(.ui(.body)).foregroundStyle(Theme.secondary).padding(Space.m) }
                     }
-                    .padding(6)
+                    .padding(Space.s)
                 }
                 .onChange(of: picked) { if list.indices.contains(picked) { proxy.scrollTo(list[picked].id) } }
             }
             .frame(maxHeight: 300)
         }
         .frame(width: 360)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.focus.opacity(0.6)).allowsHitTesting(false))
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: Radius.l))
+        .overlay(RoundedRectangle(cornerRadius: Radius.l).strokeBorder(Theme.focus.opacity(0.6)).allowsHitTesting(false))
         .shadow(color: .black.opacity(0.4), radius: 14, y: 6)
         .onAppear { focused = true }
     }

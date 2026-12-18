@@ -8,9 +8,9 @@ struct CycleMark: View {
 
     var body: some View {
         if let id, let name = store.projects.lazy.compactMap({ $0.cycle(id)?.name }).first {
-            HStack(spacing: 2) {
-                Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 9))
-                Text(name).font(.system(size: 10)).lineLimit(1)
+            HStack(spacing: Space.xxs) {
+                Image(systemName: "arrow.triangle.2.circlepath").font(.ui(.tiny))
+                Text(name).font(.ui(.tiny)).lineLimit(1)
             }
             .foregroundStyle(Theme.secondary).help("Cycle: \(name)").accessibilityElement(children: .combine).accessibilityLabel("Cycle: \(name)")
         }

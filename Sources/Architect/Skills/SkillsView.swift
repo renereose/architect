@@ -8,21 +8,20 @@ struct SkillsView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: Space.xl) {
                 Text("Read from this project's .claude folder: commands, agents and skills, and who calls whom.")
-                    .font(.system(size: 13)).foregroundStyle(Theme.secondary)
-                if items.isEmpty {
-                    Text("No commands, agents or skills in this project's .claude folder.").foregroundStyle(Theme.secondary)
-                } else {
+                    .font(.ui(.large)).foregroundStyle(Theme.secondary)
+                if !items.isEmpty {
                     SkillsGraphView(items: items, selected: $selected)
                     let names = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0.name) })
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: 12, alignment: .top)], spacing: 12) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: Space.l, alignment: .top)], spacing: Space.l) {
                         ForEach(items) { SkillCard(item: $0, names: names) }
                     }
                 }
             }
-            .padding(20).frame(maxWidth: .infinity, alignment: .leading)
+            .padding(Space.xl).frame(maxWidth: .infinity, alignment: .leading)
         }
+        .overlay { if items.isEmpty { EmptyState("wand.and.stars", "No commands, agents or skills in this project's .claude folder yet.") } }
         .background(Theme.bg)
         .task(id: project.activePath) {
             let root = project.activePath

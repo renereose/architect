@@ -49,15 +49,19 @@ struct TasksView: View {
                 board
             }
         }
+        .transition(.asymmetric(insertion: .opacity, removal: .identity))
+        .animation(Motion.fast, value: draft == nil ? opened : draft?.id)
         .background(TaskWindowAnchor(view: anchor))
         .overlay(alignment: .top) {
             if let m = menu {
                 ZStack(alignment: .top) {
                     Color.clear.contentShape(Rectangle()).onTapGesture(perform: closeMenu)
-                    TaskQuickMenu(title: menuTitle(m), items: { menuItems(m, $0) }, onClose: closeMenu).padding(.top, 64).id(m.kind)
+                    TaskQuickMenu(title: menuTitle(m), items: { menuItems(m, $0) }, onClose: closeMenu).padding(.top, Space.xxxl).id(m.kind)
+                        .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
                 }
             }
         }
+        .animation(Motion.fast, value: menu == nil)
         .confirmationDialog(deleting.count == 1 ? "Delete \(project.ref(deleting[0])) \u{201C}\(deleting[0].title)\u{201D}?" : "Delete \(deleting.count) tasks?",
                             isPresented: Binding(get: { !deleting.isEmpty }, set: { if !$0 { deleting = [] } })) {
             Button("Delete", role: .destructive) { delete(Set(deleting.map(\.id))) }
@@ -145,17 +149,15 @@ struct TasksView: View {
 
     private var board: some View {
         let shown = arrangement
-        return VStack(alignment: .leading, spacing: 12) {
-            CycleStrip(project: $project)
-            HStack(spacing: 8) {
+        // Two rows: what to look at (views, the cycle, new task), then how (search, filters, send with, layout).
+        return VStack(alignment: .leading, spacing: Space.m) {
+            HStack(spacing: Space.m) {
                 TaskViewTabs(project: $project, saving: $savingView)
-                Spacer(minLength: 8)
-                Button("New task") { newDraft() }.buttonStyle(ArchButton(primary: true))
-                Text("Send to dev with").font(.system(size: 12)).foregroundStyle(Theme.secondary)
-                SendWithMenu(selection: Binding(get: { project.sendWith ?? "" }, set: { project.sendWith = ($0 ?? "").isEmpty ? nil : $0 }),
-                             root: project.activePath)
+                Spacer(minLength: Space.m)
+                CycleStrip(project: $project)
                 IconButton("gearshape", "Task ids…") { settings = true }
                     .popover(isPresented: $settings) { TaskKeyPopover(project: $project) }
+                Button("New task") { newDraft() }.buttonStyle(ArchButton(primary: true))
             }
             TaskFilterBar(project: $project, query: $query, searchFocus: $searchFocus, selected: selection.count) { boardFocus = true }
             Group {
@@ -168,8 +170,9 @@ struct TasksView: View {
             }
             .focusable().focusEffectDisabled().focused($boardFocus)
             .overlay(alignment: .topTrailing) { peekPanel }
+            .animation(Motion.fast, value: peek)
         }
-        .padding(16)
+        .padding(Space.xl)
         .onAppear { boardFocus = true }
     }
 
@@ -177,12 +180,13 @@ struct TasksView: View {
         if let peek, let task = project.tasks.task(peek) {
             VStack(alignment: .leading, spacing: 0) {
                 TaskPeek(project: project, task: task)
-                Button("Open") { open(task.id) }.buttonStyle(ArchButton()).padding([.horizontal, .bottom], 14)
+                Button("Open") { open(task.id) }.buttonStyle(ArchButton()).padding([.horizontal, .bottom], Space.l)
             }
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.line, lineWidth: 1).allowsHitTesting(false))
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: Radius.l))
+            .overlay(RoundedRectangle(cornerRadius: Radius.l).strokeBorder(Theme.line, lineWidth: 1).allowsHitTesting(false))
             .shadow(color: .black.opacity(0.3), radius: 10, y: 4)
-            .padding(8)
+            .padding(Space.m)
+            .transition(.opacity.combined(with: .move(edge: .trailing)))
         }
     }
 
@@ -215,5 +219,6 @@ struct TasksView: View {
             $0.session = TaskSession(id: session, name: SendWith.label(with))
             if $0.assignee == nil { $0.assignee = with }
         }
+        Toast.shared.show("Sent \(project.ref(t)) to dev", icon: "paperplane")
     }
 }

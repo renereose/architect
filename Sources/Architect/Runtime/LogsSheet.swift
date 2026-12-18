@@ -10,13 +10,13 @@ struct LogsSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.primary)
+                Text(title).font(.ui(.large, .semibold)).foregroundStyle(Theme.primary)
                 Spacer()
                 Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
-            }.padding(12)
+            }.padding(Space.l)
             ScrollView {
-                Text(text).font(.system(size: 11, design: .monospaced)).foregroundStyle(Theme.terminalText)
-                    .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(12)
+                Text(text).font(.mono(.caption)).foregroundStyle(Theme.terminalText)
+                    .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(Space.l)
             }.background(Theme.bg)
         }
         .frame(width: 720, height: 480)

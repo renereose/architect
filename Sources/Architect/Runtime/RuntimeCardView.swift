@@ -13,21 +13,21 @@ struct RuntimeCardView: View {
     private var isDocker: Bool { card.container != nil }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Space.m) {
             HStack {
-                Text(card.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.primary).lineLimit(1)
+                Text(card.name).font(.ui(.large, .semibold)).foregroundStyle(Theme.primary).lineLimit(1)
                 Spacer()
-                Text(card.origin.rawValue).font(.system(size: 12)).foregroundStyle(tint)
+                Text(card.origin.rawValue).font(.ui(.body)).foregroundStyle(tint)
             }
-            Text(card.command).font(.system(size: 12, design: .monospaced)).foregroundStyle(Theme.terminalText).lineLimit(2)
-            HStack(spacing: 6) {
+            Text(card.command).font(.mono(.body)).foregroundStyle(Theme.terminalText).lineLimit(2)
+            HStack(spacing: Space.s) {
                 ForEach(card.ports, id: \.self) { p in
                     Button(":" + String(p)) { NSWorkspace.shared.open(URL(string: "http://localhost:\(p)")!) }
-                        .buttonStyle(.plain).font(.system(size: 12, design: .monospaced)).foregroundStyle(Theme.accent).fixedSize()
+                        .buttonStyle(LinkStyle(tint: Theme.accent)).font(.mono(.body)).fixedSize()
                 }
-                Text(card.meta).font(.system(size: 12)).foregroundStyle(Theme.secondary).lineLimit(1).truncationMode(.middle)
+                Text(card.meta).font(.ui(.body)).foregroundStyle(Theme.secondary).lineLimit(1).truncationMode(.middle)
             }
-            HStack(spacing: 8) {
+            HStack(spacing: Space.m) {
                 if isDocker {
                     if card.origin == .docker { button("Restart") { confirm = true } } else { button("Start") { docker("start") } }
                     button("Logs") { logs = true }
@@ -39,9 +39,9 @@ struct RuntimeCardView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(14)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(border, lineWidth: 1))
+        .padding(Space.l)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: Radius.l))
+        .overlay(RoundedRectangle(cornerRadius: Radius.l).stroke(border, lineWidth: 1))
         .confirmationDialog(isDocker ? "Restart \(card.name)?" : "Stop \(card.name) (pid \(card.pid ?? 0))?", isPresented: $confirm) {
             if isDocker { Button("Restart") { docker("restart") } }
             else { Button("Stop", role: .destructive) { if let p = card.pid { kill(p, SIGTERM) }; done() } }

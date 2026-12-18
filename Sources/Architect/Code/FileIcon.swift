@@ -24,7 +24,7 @@ struct FileIcon: View {
 
     var body: some View {
         let look = folder ? Look(open ? "folder" : "folder.fill", "secondary") : Self.look(name, plugins: PluginManager.shared.icons)
-        Image(systemName: look.symbol).font(.system(size: 11)).foregroundStyle(look.swiftColor).frame(width: 16)
+        Image(systemName: look.symbol).font(.ui(.caption)).foregroundStyle(look.swiftColor).frame(width: 16)
     }
 
     /// Plugins first (see Plugins/), then the built-in table. A key is compared with the whole file name, then with its

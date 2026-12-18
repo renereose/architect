@@ -22,12 +22,12 @@ struct MapEditor: View {
                     Text("Value")
                     Spacer()
                 }
-                .font(.system(size: 10.5, weight: .semibold)).foregroundStyle(Theme.secondary)
-                .padding(.leading, 9).frame(height: 22)
+                .font(.ui(.tiny, .semibold)).foregroundStyle(Theme.secondary)
+                .padding(.leading, Space.m).frame(height: Height.small)
                 Rectangle().fill(Theme.line).frame(height: 1)
             }
             ForEach($rows) { $pair in
-                HStack(spacing: 6) {
+                HStack(spacing: Space.s) {
                     TextField("NAME", text: $pair.key).frame(width: 106)
                         .focused($focus, equals: pair.id).onSubmit(commit)
                         .accessibilityLabel("\(title), name")
@@ -40,8 +40,8 @@ struct MapEditor: View {
                         commit()
                     }
                 }
-                .textFieldStyle(.plain).font(.system(size: 12, design: .monospaced))
-                .padding(.leading, 9).padding(.trailing, 2).frame(height: 28)
+                .textFieldStyle(.plain).font(.mono(.body))
+                .padding(.leading, Space.m).padding(.trailing, Space.xxs).frame(height: Height.control)
                 Rectangle().fill(Theme.line).frame(height: 1)
             }
             Button {
@@ -49,15 +49,15 @@ struct MapEditor: View {
                 rows.append(pair)
                 focus = pair.id
             } label: {
-                Label("Add", systemImage: "plus").font(.system(size: 12)).foregroundStyle(Theme.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 9).frame(height: 28).contentShape(Rectangle())
+                Label("Add", systemImage: "plus").font(.ui(.body)).foregroundStyle(Theme.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Space.m).frame(height: Height.control).contentShape(Rectangle())
             }
-            .buttonStyle(.plain).accessibilityLabel("Add to \(title)")
+            .buttonStyle(RowStyle()).accessibilityLabel("Add to \(title)")
         }
         .frame(width: 300)
-        .background(Theme.inset, in: RoundedRectangle(cornerRadius: 7))
-        .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Theme.line, lineWidth: 1).allowsHitTesting(false))
-        .clipShape(RoundedRectangle(cornerRadius: 7))
+        .background(Theme.inset, in: RoundedRectangle(cornerRadius: Radius.m))
+        .overlay(RoundedRectangle(cornerRadius: Radius.m).strokeBorder(Theme.line, lineWidth: 1).allowsHitTesting(false))
+        .clipShape(RoundedRectangle(cornerRadius: Radius.m))
         .onAppear(perform: load)
         .onChange(of: pairs) { if pairs != current { load() } }
         .onChange(of: focus) { commit() }

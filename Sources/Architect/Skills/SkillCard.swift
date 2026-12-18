@@ -12,24 +12,24 @@ struct SkillCard: View {
     var body: some View {
         let usedBy = item.usedBy.compactMap { names[$0] }.joined(separator: ", ")
         let uses = item.uses.compactMap { names[$0] }.joined(separator: ", ")
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: Space.s) {
             HStack {
-                Text(item.name).font(.system(size: 13, weight: .semibold, design: .monospaced)).foregroundStyle(Theme.primary).lineLimit(1)
+                Text(item.name).font(.mono(.large, .semibold)).foregroundStyle(Theme.primary).lineLimit(1)
                 Spacer()
-                Text(item.kindLabel).font(.system(size: 12)).foregroundStyle(item.color)
+                Text(item.kindLabel).font(.ui(.body)).foregroundStyle(item.color)
             }
             if item.kind == .skill, !usedBy.isEmpty { line("Used by " + usedBy) }
             else if item.kind != .skill, !item.model.isEmpty { line(item.model) }
             if !item.description.isEmpty {
-                Text(item.description).font(.system(size: 12)).foregroundStyle(Theme.terminalText).lineLimit(4)
+                Text(item.description).font(.ui(.body)).foregroundStyle(Theme.terminalText).lineLimit(4)
             }
-            if !uses.isEmpty { Text("Uses: " + uses).font(.system(size: 12)).foregroundStyle(Theme.secondary) }
+            if !uses.isEmpty { Text("Uses: " + uses).font(.ui(.body)).foregroundStyle(Theme.secondary) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(14)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 10))
+        .padding(Space.l)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: Radius.l))
         .contextMenu { Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: item.file)]) } }
     }
 
-    private func line(_ s: String) -> some View { Text(s).font(.system(size: 12)).foregroundStyle(Theme.blue) }
+    private func line(_ s: String) -> some View { Text(s).font(.ui(.body)).foregroundStyle(Theme.blue) }
 }

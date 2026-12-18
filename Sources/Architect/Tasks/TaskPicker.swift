@@ -16,30 +16,30 @@ struct TaskPicker: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.secondary)
+        VStack(alignment: .leading, spacing: Space.m) {
+            Text(title).font(.ui(.body, .semibold)).foregroundStyle(Theme.secondary)
             TextField("Id or title", text: $query).archField()
                 .onSubmit { if let first = shown.first { pick(first.id) } }
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 2) {
+                LazyVStack(alignment: .leading, spacing: Space.xxs) {
                     ForEach(shown.prefix(100)) { t in
                         Button { pick(t.id) } label: {
-                            HStack(spacing: 8) {
-                                Text(project.ref(t)).font(.system(size: 11, design: .monospaced)).foregroundStyle(Theme.secondary)
-                                Text(t.title).font(.system(size: 12)).foregroundStyle(Theme.primary).lineLimit(1)
+                            HStack(spacing: Space.m) {
+                                Text(project.ref(t)).font(.mono(.caption)).foregroundStyle(Theme.secondary)
+                                Text(t.title).font(.ui(.body)).foregroundStyle(Theme.primary).lineLimit(1)
                                 Spacer(minLength: 0)
-                                Text(t.status.title).font(.system(size: 10)).foregroundStyle(Theme.secondary)
+                                Text(t.status.title).font(.ui(.tiny)).foregroundStyle(Theme.secondary)
                             }
-                            .padding(.horizontal, 6).padding(.vertical, 4).hoverRow()
+                            .padding(.horizontal, Space.s).padding(.vertical, Space.xs)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(RowStyle())
                     }
-                    if shown.isEmpty { Text("No task to pick.").font(.system(size: 12)).foregroundStyle(Theme.secondary).padding(6) }
+                    if shown.isEmpty { Text("No task to pick.").font(.ui(.body)).foregroundStyle(Theme.secondary).padding(Space.s) }
                 }
             }
             .frame(height: 240)
         }
-        .padding(12).frame(width: 380)
+        .padding(Space.l).frame(width: 380)
     }
 
     private func pick(_ id: UUID) {

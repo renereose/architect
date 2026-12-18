@@ -13,26 +13,26 @@ struct SettingRow: View {
         let prefs = Preferences.shared
         let model = SettingRowModel(setting, prefs: prefs, project: project)
         let wide = model.control == .list || model.control == .map
-        HStack(alignment: wide ? .top : .center, spacing: 14) {
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Text(setting.title).font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.primary)
+        HStack(alignment: wide ? .top : .center, spacing: Space.l) {
+            VStack(alignment: .leading, spacing: Space.xxs) {
+                HStack(spacing: Space.s) {
+                    Text(setting.title).font(.ui(.large, .medium)).foregroundStyle(Theme.primary)
                     if model.changed {
                         Circle().fill(Theme.accent).frame(width: 6, height: 6)
                             .help(model.overrides ? "Set for this project" : "Changed from the default")
                             .accessibilityLabel(model.overrides ? "Set for this project" : "Changed")
                     }
                     if model.overrides {
-                        Text("This project").font(.system(size: 10.5, weight: .semibold)).foregroundStyle(Theme.accent)
-                            .padding(.horizontal, 6).padding(.vertical, 1)
+                        Text("This project").font(.ui(.tiny, .semibold)).foregroundStyle(Theme.accent)
+                            .padding(.horizontal, Space.s).padding(.vertical, 1)
                             .overlay(Capsule().strokeBorder(Theme.accent.opacity(0.6), lineWidth: 1))
                             .help("Overrides your setting in this project")
                     }
                 }
-                Text(setting.detail).font(.system(size: 11.5)).foregroundStyle(Theme.secondary)
+                Text(setting.detail).font(.ui(.caption)).foregroundStyle(Theme.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 if let why = refused ?? model.problem.map({ "The value in \(project == nil ? "settings.json" : ".architect/settings.json") is not used: it \($0)." }) {
-                    Label(why, systemImage: "exclamationmark.triangle.fill").font(.system(size: 11.5)).foregroundStyle(Theme.error)
+                    Label(why, systemImage: "exclamationmark.triangle.fill").font(.ui(.caption)).foregroundStyle(Theme.error)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -41,7 +41,7 @@ struct SettingRow: View {
             Group {
                 if model.changed {
                     Button("Reset") { refused = model.reset(prefs) }
-                        .buttonStyle(.plain).font(.system(size: 11.5, weight: .medium)).foregroundStyle(Theme.secondary)
+                        .buttonStyle(LinkStyle()).font(.ui(.caption, .medium))
                         .help(project == nil ? "Back to the default" : "Remove this project's value; yours applies")
                         .accessibilityLabel("Reset \(setting.title)")
                 } else {
@@ -50,15 +50,12 @@ struct SettingRow: View {
             }
             .frame(width: 38, alignment: .trailing)
         }
-        .padding(.horizontal, 14).padding(.vertical, 10)
+        .padding(.horizontal, Space.l).padding(.vertical, Space.m)
         .contentShape(Rectangle())
         .help(setting.key)
         .contextMenu {
             Button(project == nil ? "Reset to Default" : "Remove Project Value") { refused = model.reset(prefs) }.disabled(!model.changed)
-            Button("Copy Setting ID") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(setting.key, forType: .string)
-            }
+            Button("Copy Setting ID") { Toast.shared.copy(setting.key) }
         }
         .accessibilityElement(children: .contain)
     }

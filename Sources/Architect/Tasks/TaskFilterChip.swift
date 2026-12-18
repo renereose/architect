@@ -15,10 +15,10 @@ struct TaskFilterChip: View {
             Button("Remove Filter") { project.board.filters[field] = [] }
         } label: {
             Text(yesNo ? names.joined(separator: " or ") : field.title + ": " + (names.count > 2 ? "\(names.count) values" : names.joined(separator: ", ")))
-                .font(.system(size: 11.5))
+                .font(.ui(.caption))
         }
         .menuStyle(.borderlessButton).fixedSize()
-        .padding(.horizontal, 8).frame(height: 24)
+        .padding(.horizontal, Space.m).frame(height: Height.small)
         .background(Theme.selected, in: Capsule())
         .accessibilityLabel("Filter \(field.title): \(names.joined(separator: ", "))")
     }

@@ -36,8 +36,8 @@ struct TerminalPreview: View {
         .frame(maxWidth: .infinity, maxHeight: 190, alignment: .topLeading)
         .fixedSize(horizontal: false, vertical: true)  // as tall as its lines, up to the cap
         .background(c(.bg))
-        .clipShape(RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.line, lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: Radius.l))
+        .overlay(RoundedRectangle(cornerRadius: Radius.l).strokeBorder(Theme.line, lineWidth: 1))
         .accessibilityElement().accessibilityLabel("Terminal preview")
     }
 

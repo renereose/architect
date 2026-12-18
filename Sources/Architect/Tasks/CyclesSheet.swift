@@ -13,25 +13,25 @@ struct CyclesSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: Space.l) {
             HStack {
-                Text("Cycles").font(.system(size: 16, weight: .semibold))
+                Text("Cycles").font(.ui(.title, .semibold))
                 Spacer()
                 Button("Add cycle") { add() }.buttonStyle(ArchButton())
                 Button("Done") { dismiss() }.buttonStyle(ArchButton(primary: true)).keyboardShortcut(.defaultAction)
             }
             Text("Without dates a cycle is a wave: it ends when all its tasks are closed. With dates it is a sprint and ends on its last day.")
-                .font(.system(size: 11)).foregroundStyle(Theme.secondary)
+                .font(.ui(.caption)).foregroundStyle(Theme.secondary)
             ScrollView {
-                VStack(spacing: 8) {
+                VStack(spacing: Space.m) {
                     ForEach(cycles) { $c in row($c) }
-                    if project.cycleList.isEmpty { Text("No cycles yet.").font(.system(size: 12)).foregroundStyle(Theme.secondary).padding(8) }
+                    if project.cycleList.isEmpty { Text("No cycles yet.").font(.ui(.body)).foregroundStyle(Theme.secondary).padding(Space.m) }
                 }
             }
             Divider()
             CycleSettingsView(project: $project)
         }
-        .padding(18).frame(width: 560, height: 620)
+        .padding(Space.xl).frame(width: 560, height: 620)
         .confirmationDialog("Delete this cycle?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
             Button("Delete", role: .destructive) { if let d = deleting { project.deleteCycle(d) } }
         } message: { Text("Its tasks stay on the board and lose the cycle.") }
@@ -40,8 +40,8 @@ struct CyclesSheet: View {
     private func row(_ c: Binding<Cycle>) -> some View {
         let i = project.cycleList.firstIndex { $0.id == c.wrappedValue.id } ?? 0
         let last = project.cycleList.count - 1
-        return VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
+        return VStack(alignment: .leading, spacing: Space.s) {
+            HStack(spacing: Space.s) {
                 TextField("Name", text: c.name).archField()
                 IconButton("chevron.up", "Move up") { project.cycles?.swapAt(i, i - 1) }.disabled(i == 0)
                 IconButton("chevron.down", "Move down") { project.cycles?.swapAt(i, i + 1) }.disabled(i == last)
@@ -49,7 +49,7 @@ struct CyclesSheet: View {
                 IconButton("trash", "Delete the cycle") { deleting = c.wrappedValue.id }
             }
             TextField("Goal", text: Binding(get: { c.wrappedValue.goal ?? "" }, set: { c.wrappedValue.goal = $0.isEmpty ? nil : $0 })).archField()
-            HStack(spacing: 8) {
+            HStack(spacing: Space.m) {
                 Toggle("Dates", isOn: Binding(get: { c.wrappedValue.isDated }, set: { on in
                     if on {
                         let start = Calendar.current.startOfDay(for: Date())
@@ -62,13 +62,13 @@ struct CyclesSheet: View {
                     Text("to").foregroundStyle(Theme.secondary)
                     DatePicker("End", selection: Binding(get: { e }, set: { c.wrappedValue.end = Calendar.current.startOfDay(for: $0) }), in: s..., displayedComponents: .date).labelsHidden().fixedSize()
                 }
-                if c.wrappedValue.record != nil { Text("ended").font(.system(size: 11)).foregroundStyle(Theme.secondary) }
+                if c.wrappedValue.record != nil { Text("ended").font(.ui(.caption)).foregroundStyle(Theme.secondary) }
                 Spacer()
-                Text("\(project.tasks(inCycle: c.wrappedValue.id).count) tasks").font(.system(size: 11)).foregroundStyle(Theme.secondary)
+                Text("\(project.tasks(inCycle: c.wrappedValue.id).count) tasks").font(.ui(.caption)).foregroundStyle(Theme.secondary)
             }
-            .font(.system(size: 12))
+            .font(.ui(.body))
         }
-        .padding(10).background(Theme.card, in: RoundedRectangle(cornerRadius: 8))
+        .padding(Space.m).background(Theme.card, in: RoundedRectangle(cornerRadius: Radius.m))
     }
 
     private func add() {

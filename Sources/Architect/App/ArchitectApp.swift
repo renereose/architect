@@ -147,7 +147,7 @@ struct ArchitectApp: App {
         add("palette.open", "Command Palette…") { registry.paletteOpen = true }
         add("window.close", "Close") { close() }
         add("file.save", "Save", enabled: { openFile != nil }) {
-            if let file = openFile, code.dirty.contains(file) || code.untitled.contains(file) { Task { await code.save(file) } }
+            if let file = openFile, code.dirty.contains(file) || code.untitled.contains(file) { Task { if await code.save(file) { Toast.shared.show("Saved") } } }
         }
         add("app.welcome", "Welcome to Architect…") { Preferences.shared.welcome = true }
         add("app.settings", "Open Settings") { openSettings() }

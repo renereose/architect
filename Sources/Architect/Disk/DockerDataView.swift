@@ -17,22 +17,22 @@ struct DockerDataView: View {
         let largest = all.map(\.bytes).max() ?? 0
         let roots = store.projects.map(\.path)
         VStack(spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text("Docker data").font(.system(size: 18, weight: .semibold)).foregroundStyle(Theme.primary)
-                Text(size(all)).font(.system(size: 13, design: .monospaced)).foregroundStyle(Theme.secondary)
+            HStack(alignment: .firstTextBaseline, spacing: Space.l) {
+                Text("Docker data").font(.ui(.title, .semibold)).foregroundStyle(Theme.primary)
+                Text(size(all)).font(.mono(.large)).foregroundStyle(Theme.secondary)
                 Spacer()
-                if let note = disk.dockerNote { Text(note).font(.system(size: 12)).foregroundStyle(Theme.accent) }
+                if let note = disk.dockerNote { Text(note).font(.ui(.body)).foregroundStyle(Theme.accent) }
                 if disk.scanning { ProgressView().controlSize(.small) }
                 Button("Rescan") { disk.scan(projects: store.projects) }.disabled(disk.scanning)
                 Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
             }
-            .padding(.horizontal, 24).padding(.vertical, 16)
+            .padding(.horizontal, Space.xxl).padding(.vertical, Space.xl)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     section("Not claimed by any project", disk.unclaimed, largest, roots)
                     ForEach(claimed, id: \.project.id) { section($0.project.name, $0.items, largest, roots) }
                 }
-                .padding(.bottom, 24)
+                .padding(.bottom, Space.xxl)
             }
         }
         .frame(width: 900, height: 640)
@@ -46,11 +46,11 @@ struct DockerDataView: View {
     @ViewBuilder private func section(_ title: String, _ items: [DiskItem], _ largest: Int64, _ roots: [String]) -> some View {
         if !items.isEmpty {
             HStack {
-                Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.primary)
+                Text(title).font(.ui(.large, .semibold)).foregroundStyle(Theme.primary)
                 Spacer()
-                Text(size(items)).font(.system(size: 12, design: .monospaced)).foregroundStyle(Theme.secondary)
+                Text(size(items)).font(.mono(.body)).foregroundStyle(Theme.secondary)
             }
-            .padding(.horizontal, 24).padding(.top, 18).padding(.bottom, 6)
+            .padding(.horizontal, Space.xxl).padding(.top, Space.xl).padding(.bottom, Space.s)
             ForEach(items.sorted { $0.bytes > $1.bytes }) { DiskRow(item: $0, largest: largest, roots: roots) }
         }
     }

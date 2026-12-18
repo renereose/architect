@@ -25,17 +25,17 @@ struct KeyboardPane: View {
         let list = registry.commands.filter { c in
             (query.isEmpty || SettingsSearch.matches(query, c.title(), c.id, c.group ?? "")) && (found == nil || ShortcutEdits.effective(c, overrides) == found)
         }
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                HStack(spacing: 6) {
-                    Image(systemName: "line.3.horizontal.decrease").font(.system(size: 11)).foregroundStyle(Theme.secondary)
-                    TextField("Filter commands", text: $query).textFieldStyle(.plain).font(.system(size: 12.5))
+        VStack(alignment: .leading, spacing: Space.l) {
+            HStack(spacing: Space.m) {
+                HStack(spacing: Space.s) {
+                    Image(systemName: "line.3.horizontal.decrease").font(.ui(.caption)).foregroundStyle(Theme.secondary)
+                    TextField("Filter commands", text: $query).textFieldStyle(.plain).font(.ui(.body))
                         .onKeyPress(.escape) { query = ""; return .handled }
                         .accessibilityLabel("Filter commands by name")
                 }
-                .padding(.horizontal, 9).frame(height: 28)
-                .background(Theme.inset, in: RoundedRectangle(cornerRadius: 7))
-                .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Theme.line, lineWidth: 1).allowsHitTesting(false))
+                .padding(.horizontal, Space.m).frame(height: Height.control)
+                .background(Theme.inset, in: RoundedRectangle(cornerRadius: Radius.m))
+                .overlay(RoundedRectangle(cornerRadius: Radius.m).strokeBorder(Theme.line, lineWidth: 1).allowsHitTesting(false))
                 findField
                 Spacer(minLength: 0)
                 Button("Reset All") { resettingAll = true }.buttonStyle(ArchButton()).disabled(overrides.isEmpty)
@@ -46,72 +46,71 @@ struct KeyboardPane: View {
             if list.isEmpty {
                 Text(found.map { s in ShortcutEdits.reserved[s.text].map { "\(s.display) is \($0), which macOS keeps." } ?? "No command uses \(s.display)." }
                      ?? "No command matches “\(query)”.")
-                    .font(.system(size: 12.5)).foregroundStyle(Theme.secondary).padding(.vertical, 8)
+                    .font(.ui(.body)).foregroundStyle(Theme.secondary).padding(.vertical, Space.m)
             }
             ForEach(groups(list), id: \.title) { group in
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(group.title).font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.secondary)
+                VStack(alignment: .leading, spacing: Space.s) {
+                    Text(group.title).font(.ui(.caption, .semibold)).foregroundStyle(Theme.secondary)
                     VStack(spacing: 0) {
                         ForEach(Array(group.commands.enumerated()), id: \.element.id) { i, c in
-                            if i > 0 { Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, 14) }
+                            if i > 0 { Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, Space.l) }
                             row(c, overrides)
                         }
                     }
-                    .background(Theme.card, in: RoundedRectangle(cornerRadius: 10))
-                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.line, lineWidth: 1).allowsHitTesting(false))
+                    .background(Theme.card, in: RoundedRectangle(cornerRadius: Radius.l))
+                    .overlay(RoundedRectangle(cornerRadius: Radius.l).strokeBorder(Theme.line, lineWidth: 1).allowsHitTesting(false))
                 }
             }
             Text("Click a command and press its new keys. Delete removes the shortcut, Escape cancels.")
-                .font(.system(size: 11.5)).foregroundStyle(Theme.secondary)
+                .font(.ui(.caption)).foregroundStyle(Theme.secondary)
         }
         .onDisappear(perform: stop)
     }
 
     private var findField: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "keyboard").font(.system(size: 11)).foregroundStyle(recording == Self.finding ? Theme.accent : Theme.secondary)
+        HStack(spacing: Space.s) {
+            Image(systemName: "keyboard").font(.ui(.caption)).foregroundStyle(recording == Self.finding ? Theme.accent : Theme.secondary)
             if let found {
-                Text(found.display).font(.system(size: 12.5, weight: .medium)).foregroundStyle(Theme.primary)
+                Text(found.display).font(.ui(.body, .medium)).foregroundStyle(Theme.primary)
                 Button { self.found = nil } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.secondary) }
-                    .buttonStyle(.plain).accessibilityLabel("Clear the keys")
+                    .buttonStyle(IconStyle()).accessibilityLabel("Clear the keys")
             } else {
                 Text(recording == Self.finding ? (ShortcutEdits.symbols(held) + "…") : "Press keys to find")
-                    .font(.system(size: 12.5)).foregroundStyle(recording == Self.finding ? Theme.primary : Theme.secondary)
+                    .font(.ui(.body)).foregroundStyle(recording == Self.finding ? Theme.primary : Theme.secondary)
             }
         }
-        .padding(.horizontal, 9).frame(height: 28)
-        .background(Theme.inset, in: RoundedRectangle(cornerRadius: 7))
-        .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(recording == Self.finding ? Theme.accent : Theme.line, lineWidth: 1).allowsHitTesting(false))
+        .padding(.horizontal, Space.m).frame(height: Height.control)
+        .background(Theme.inset, in: RoundedRectangle(cornerRadius: Radius.m))
+        .overlay(RoundedRectangle(cornerRadius: Radius.m).strokeBorder(recording == Self.finding ? Theme.accent : Theme.line, lineWidth: 1).allowsHitTesting(false))
         .contentShape(Rectangle())
-        .onTapGesture { recording == Self.finding ? stop() : record(Self.finding) }
+        .keyRow { recording == Self.finding ? stop() : record(Self.finding) }
         .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
         .accessibilityLabel(found.map { "Showing the command of \($0.display)" } ?? "Press keys to find their command")
         .accessibilityAction { record(Self.finding) }
     }
 
     private func row(_ c: Command, _ overrides: [String: String]) -> some View {
         let s = ShortcutEdits.effective(c, overrides), changed = overrides[c.id] != nil, on = recording == c.id
-        return VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                Text(c.title()).font(.system(size: 13)).foregroundStyle(Theme.primary).lineLimit(1)
+        return VStack(alignment: .leading, spacing: Space.s) {
+            HStack(spacing: Space.m) {
+                Text(c.title()).font(.ui(.large)).foregroundStyle(Theme.primary).lineLimit(1)
                 if changed { Circle().fill(Theme.accent).frame(width: 6, height: 6).accessibilityLabel("Changed") }
                 Spacer(minLength: 8)
                 Button { on ? stop() : record(c.id) } label: {
                     Text(on ? (held.isEmpty ? "Press keys…" : ShortcutEdits.symbols(held) + "…") : s?.display ?? "None")
-                        .font(.system(size: 12.5, weight: s == nil && !on ? .regular : .medium))
+                        .font(.ui(.body, s == nil && !on ? .regular : .medium))
                         .foregroundStyle(on ? Theme.accent : s == nil ? Theme.secondary : Theme.primary)
-                        .padding(.horizontal, 8).frame(minWidth: 72, minHeight: 24)
-                        .background(on ? Theme.accent.opacity(0.12) : Theme.inset, in: RoundedRectangle(cornerRadius: 6))
-                        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(on ? Theme.accent : Theme.line, lineWidth: 1))
+                        .padding(.horizontal, Space.m).frame(minWidth: 72, minHeight: Height.small)
+                        .background(on ? Theme.accent.opacity(0.12) : Theme.inset, in: RoundedRectangle(cornerRadius: Radius.m))
+                        .overlay(RoundedRectangle(cornerRadius: Radius.m).strokeBorder(on ? Theme.accent : Theme.line, lineWidth: 1))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(TileStyle())
                 .accessibilityLabel("\(c.title()), shortcut \(s?.display ?? "none")")
                 .accessibilityHint("Records a new shortcut")
                 Group {
                     if changed {
                         Button("Reset") { put(c.shortcut, for: c.id, taking: false) }
-                            .buttonStyle(.plain).font(.system(size: 11.5, weight: .medium)).foregroundStyle(Theme.secondary)
+                            .buttonStyle(LinkStyle()).font(.ui(.caption, .medium))
                             .help(c.shortcut.map { "Back to \($0.display)" } ?? "Back to no shortcut")
                             .accessibilityLabel("Reset the shortcut of \(c.title())")
                     } else {
@@ -121,8 +120,8 @@ struct KeyboardPane: View {
                 .frame(width: 38, alignment: .trailing)
             }
             if let notice, notice.id == c.id {
-                HStack(spacing: 8) {
-                    Label(notice.text, systemImage: "exclamationmark.triangle.fill").font(.system(size: 11.5)).foregroundStyle(Theme.error)
+                HStack(spacing: Space.m) {
+                    Label(notice.text, systemImage: "exclamationmark.triangle.fill").font(.ui(.caption)).foregroundStyle(Theme.error)
                     Spacer(minLength: 0)
                     if let take = notice.take {
                         Button("Use \(take.display) Here") { put(take, for: c.id, taking: true) }.buttonStyle(ArchButton(primary: true))
@@ -131,9 +130,9 @@ struct KeyboardPane: View {
                 }
             }
         }
-        .padding(.horizontal, 14).padding(.vertical, 8)
+        .padding(.horizontal, Space.l).padding(.vertical, Space.m)
         .contentShape(Rectangle())
-        .onTapGesture { on ? stop() : record(c.id) }
+        .keyRow { on ? stop() : record(c.id) }
         .help(c.id)
     }
 

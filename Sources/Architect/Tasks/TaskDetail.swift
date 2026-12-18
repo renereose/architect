@@ -33,26 +33,26 @@ struct TaskDetail: View {
             Rectangle().fill(Theme.line).frame(height: 1)
             HStack(alignment: .top, spacing: 0) {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 14) {
+                    VStack(alignment: .leading, spacing: Space.l) {
                         if task.status == .inbox && !isDraft { TaskTriageBar(project: $project, id: task.id) }
                         TextField(isDraft ? "Task title" : "Title", text: $title, axis: .vertical)
-                            .textFieldStyle(.plain).font(.system(size: 20, weight: .semibold)).foregroundStyle(Theme.primary)
+                            .textFieldStyle(.plain).font(.ui(.display, .semibold)).foregroundStyle(Theme.primary)
                             .focused($inTitle).onSubmit(commitTitle).accessibilityLabel("Title")
                         description
                         if !isDraft {
                             TaskActivityView(activity: task.activity) { text in
                                 task.activity.append(TaskActivity(date: Date(), who: "you", what: "commented", comment: text))
                             }
-                            .padding(.top, 8)
+                            .padding(.top, Space.m)
                         }
                     }
-                    .padding(20).frame(maxWidth: 820, alignment: .leading).frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(Space.xl).frame(maxWidth: 820, alignment: .leading).frame(maxWidth: .infinity, alignment: .leading)
                 }
                 Rectangle().fill(Theme.line).frame(width: 1)
                 ScrollView {
                     TaskProperties(project: $project, task: $task, isDraft: isDraft, onStatus: onStatus, onOpen: { commitAll(); onOpen($0) },
                                    onAddSubtask: { commitAll(); onAddSubtask() }, onSend: { commitAll(); onSend() }, onSession: onSession, sessionName: sessionName)
-                        .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(Space.xl).frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .frame(width: 280)
             }
@@ -73,14 +73,14 @@ struct TaskDetail: View {
     }
 
     private var header: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: Space.m) {
             Button { commitAll(); onBack() } label: {
-                Label("Board", systemImage: "chevron.left").font(.system(size: 12))
+                Label("Board", systemImage: "chevron.left").font(.ui(.body))
             }
-            .buttonStyle(.plain).foregroundStyle(Theme.secondary).keyboardShortcut(.cancelAction).help(isDraft ? "Discard (Esc)" : "Back to the board (Esc)")
-            Text(isDraft ? "New task" : project.ref(task)).font(.system(size: 12, design: .monospaced)).foregroundStyle(Theme.secondary)
+            .buttonStyle(LinkStyle()).keyboardShortcut(.cancelAction).help(isDraft ? "Discard (Esc)" : "Back to the board (Esc)")
+            Text(isDraft ? "New task" : project.ref(task)).font(.mono(.body)).foregroundStyle(Theme.secondary)
             if !isDraft, project.tasks.isBlocked(task.id) {
-                Label("Blocked", systemImage: "nosign").font(.system(size: 11)).foregroundStyle(Theme.error)
+                Label("Blocked", systemImage: "nosign").font(.ui(.caption)).foregroundStyle(Theme.error)
             }
             Spacer()
             if isDraft {
@@ -98,37 +98,37 @@ struct TaskDetail: View {
                 IconButton("trash", "Delete…") { deleting = true }
             }
         }
-        .padding(.horizontal, 16).frame(height: 44)
+        .padding(.horizontal, Space.xl).frame(height: 44)
     }
 
     private var description: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: Space.s) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Description").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.secondary)
+                Text("Description").font(.ui(.body, .semibold)).foregroundStyle(Theme.secondary)
                 Picker("", selection: Binding(get: { editing }, set: { if !$0 { commitDetail() }; editing = $0 })) {
                     Text("Edit").tag(true); Text("Preview").tag(false)
                 }
                 .pickerStyle(.segmented).labelsHidden().fixedSize().accessibilityLabel("Edit or preview the description")
                 Spacer()
-                if editing { Text("Drop files or images here to add their paths.").font(.system(size: 11)).foregroundStyle(Theme.secondary) }
+                if editing { Text("Drop files or images here to add their paths.").font(.ui(.caption)).foregroundStyle(Theme.secondary) }
             }
             Group {
                 if editing {
                     TextEditor(text: $detail)
-                        .font(.system(size: 13)).foregroundStyle(Theme.terminalText)
+                        .font(.ui(.large)).foregroundStyle(Theme.terminalText)
                         .scrollContentBackground(.hidden).focused($inDetail)
-                        .padding(.horizontal, 5).padding(.vertical, 8)
+                        .padding(.horizontal, Space.xs).padding(.vertical, Space.m)
                         .frame(minHeight: 180)
                         .accessibilityLabel("Description")
                 } else {
-                    Text(TaskText.markdown(detail.isEmpty ? "No description." : detail)).font(.system(size: 13))
+                    Text(TaskText.markdown(detail.isEmpty ? "No description." : detail)).font(.ui(.large))
                         .foregroundStyle(detail.isEmpty ? Theme.secondary : Theme.terminalText)
-                        .frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled).padding(10)
+                        .frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled).padding(Space.m)
                         .onTapGesture(count: 2) { editing = true }
                 }
             }
-            .background(Theme.inset, in: RoundedRectangle(cornerRadius: 7))
-            .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(dropping ? Theme.accent : Theme.line, lineWidth: 1).allowsHitTesting(false))
+            .background(Theme.inset, in: RoundedRectangle(cornerRadius: Radius.m))
+            .overlay(RoundedRectangle(cornerRadius: Radius.m).strokeBorder(dropping ? Theme.accent : Theme.line, lineWidth: 1).allowsHitTesting(false))
             .onDrop(of: DropFiles.types, isTargeted: $dropping) { attach($0); return true }
         }
     }

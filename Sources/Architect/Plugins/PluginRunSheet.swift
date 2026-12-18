@@ -6,25 +6,25 @@ struct PluginRunSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(run.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.primary)
-                    Text(run.line).font(.system(size: 11, design: .monospaced)).foregroundStyle(Theme.secondary).lineLimit(1).truncationMode(.middle)
+            HStack(spacing: Space.m) {
+                VStack(alignment: .leading, spacing: Space.xxs) {
+                    Text(run.title).font(.ui(.large, .semibold)).foregroundStyle(Theme.primary)
+                    Text(run.line).font(.mono(.caption)).foregroundStyle(Theme.secondary).lineLimit(1).truncationMode(.middle)
                 }
                 Spacer()
                 if let status = run.status {
-                    Text(status == 0 ? "Done" : "Ended with status \(status)").font(.system(size: 12)).foregroundStyle(status == 0 ? Theme.green : Theme.error)
+                    Text(status == 0 ? "Done" : "Ended with status \(status)").font(.ui(.body)).foregroundStyle(status == 0 ? Theme.green : Theme.error)
                 } else {
                     ProgressView().controlSize(.small)
                     Button("Stop", action: run.stop).buttonStyle(ArchButton())
                 }
                 Button("Close", action: run.close).buttonStyle(ArchButton(primary: true)).keyboardShortcut(.cancelAction)
             }
-            .padding(12)
+            .padding(Space.l)
             ScrollView {
                 Text(run.output.isEmpty ? (run.status == nil ? "Running…" : "(no output)") : run.output)
-                    .font(.system(size: 11, design: .monospaced)).foregroundStyle(Theme.terminalText)
-                    .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(12)
+                    .font(.mono(.caption)).foregroundStyle(Theme.terminalText)
+                    .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(Space.l)
             }
             .defaultScrollAnchor(.bottom)
             .background(Theme.inset)

@@ -20,7 +20,7 @@ struct CodeView: View {
                         else { FileTreeView(root: root) }
                     }
                 }
-                .frame(minWidth: 220, idealWidth: 250, maxWidth: 480).padding(.trailing, 3)
+                .frame(minWidth: 220, idealWidth: 250, maxWidth: 480).padding(.trailing, Space.xxs)
             }
             VStack(spacing: 0) {
                 CodeTabsView(root: root, tree: $tree)
@@ -48,21 +48,25 @@ struct CodeView: View {
         .overlay {
             if code.gotoLine {
                 ZStack(alignment: .top) {
-                    Color.black.opacity(0.35).contentShape(Rectangle()).onTapGesture { code.gotoLine = false }
-                    GoToLineView().padding(.top, 48)
+                    Theme.scrim.contentShape(Rectangle()).onTapGesture { code.gotoLine = false }
+                    GoToLineView().padding(.top, Space.xxxl).transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
                 }
-                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .clipShape(RoundedRectangle(cornerRadius: Radius.l))
+                .transition(.opacity)
             }
         }
+        .animation(Motion.fast, value: code.gotoLine)
         .overlay {
             if code.quickOpen {
                 ZStack(alignment: .top) {
-                    Color.black.opacity(0.35).contentShape(Rectangle()).onTapGesture { code.quickOpen = false }
-                    QuickOpenView(root: root).padding(.top, 48)
+                    Theme.scrim.contentShape(Rectangle()).onTapGesture { code.quickOpen = false }
+                    QuickOpenView(root: root).padding(.top, Space.xxxl).transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
                 }
-                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .clipShape(RoundedRectangle(cornerRadius: Radius.l))
+                .transition(.opacity)
             }
         }
+        .animation(Motion.fast, value: code.quickOpen)
         .task(id: root) {
             code.appear(root)
             if code.changes.open { await code.changes.refresh(root) }
@@ -85,7 +89,7 @@ struct CodeView: View {
     private func state(_ root: String) -> CodeModel.State { code.state(root) }
 
     private func message(_ text: String) -> some View {
-        Text(text).font(.system(size: 13)).foregroundStyle(Theme.secondary)
+        Text(text).font(.ui(.large)).foregroundStyle(Theme.secondary)
             .frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.bg)
     }
 
@@ -96,16 +100,13 @@ struct CodeView: View {
         case .binary?: "Binary file"
         default: "Cannot read this file"
         }
-        VStack(spacing: 12) {
-            Text(text).font(.system(size: 13)).foregroundStyle(Theme.secondary)
+        Group {
             if let active, code.files[active] == .tooLarge {
-                Button("Open Anyway") { code.openLarge(active) }
-            }
-            if active == nil {
-                HStack(spacing: 8) {
-                    Button("Go to file  ⌘P") { code.quickOpen = true }
-                    Button("New file  ⌘N") { code.newUntitled(in: root) }
-                }
+                EmptyState("doc.badge.ellipsis", text, action: ("Open Anyway", { code.openLarge(active) }))
+            } else if active == nil {
+                EmptyState("doc.text", "No file open. ⌘N starts a new one.", action: ("Go to File…", { code.quickOpen = true }))
+            } else if !text.isEmpty {
+                EmptyState("doc.questionmark", text)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.bg)

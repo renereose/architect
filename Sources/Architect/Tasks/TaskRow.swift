@@ -12,25 +12,25 @@ struct TaskRow: View {
     var shown = TaskProperty.allCases
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: Space.m) {
             if shown.contains(.priority) {
-                Image(systemName: task.priority == .none ? "minus" : "flag.fill").font(.system(size: 10))
+                Image(systemName: task.priority == .none ? "minus" : "flag.fill").font(.ui(.tiny))
                     .foregroundStyle(TaskCard.color(task.priority)).frame(width: 14).help(task.priority.title).accessibilityLabel(task.priority.title)
             }
             if shown.contains(.id) {
-                Text(ref).font(.system(size: 11, design: .monospaced)).foregroundStyle(Theme.secondary).lineLimit(1).frame(width: 64, alignment: .leading)
+                Text(ref).font(.mono(.caption)).foregroundStyle(Theme.secondary).lineLimit(1).frame(width: 64, alignment: .leading)
             }
-            Image(systemName: "circle.fill").font(.system(size: 7)).foregroundStyle(task.status.tint).help(task.status.title).accessibilityLabel(task.status.title)
-            Text(task.title).font(.system(size: 13)).foregroundStyle(task.status == .canceled ? Theme.secondary : Theme.primary)
-                .strikethrough(task.status == .canceled).lineLimit(1)
+            Image(systemName: "circle.fill").font(.ui(.glyph)).foregroundStyle(task.status.tint).help(task.status.title).accessibilityLabel(task.status.title)
+            WordCutText(text: task.title).font(.ui(.large)).foregroundStyle(task.status == .canceled ? Theme.secondary : Theme.primary)
+                .strikethrough(task.status == .canceled).layoutPriority(1)
             if blocked {
-                Image(systemName: "nosign").font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.error).help("Blocked").accessibilityLabel("Blocked")
+                Image(systemName: "nosign").font(.ui(.tiny, .semibold)).foregroundStyle(Theme.error).help("Blocked").accessibilityLabel("Blocked")
             }
             Spacer(minLength: 8)
             if shown.contains(.labels) {
                 ForEach(task.labels.prefix(3), id: \.self) { label in
-                    Text(label).font(.system(size: 10)).foregroundStyle(Theme.secondary).lineLimit(1)
-                        .padding(.horizontal, 6).padding(.vertical, 1.5).background(Theme.selected, in: Capsule())
+                    Text(label).font(.ui(.tiny)).foregroundStyle(Theme.secondary).lineLimit(1)
+                        .padding(.horizontal, Space.s).padding(.vertical, Space.xxs).background(Theme.selected, in: Capsule())
                 }
             }
             if shown.contains(.subtasks), let progress { small("checklist", "\(progress.done)/\(progress.total)", help: "Sub-tasks done") }
@@ -40,20 +40,20 @@ struct TaskRow: View {
                 small("calendar", d.formatted(.dateTime.month(.abbreviated).day()), help: overdue ? "Overdue" : "Due", tint: overdue ? Theme.error : Theme.secondary)
             }
             if shown.contains(.assignee) {
-                Text(task.assignee.map(TaskItem.assigneeTitle) ?? "").font(.system(size: 11)).foregroundStyle(Theme.secondary).lineLimit(1)
+                Text(task.assignee.map(TaskItem.assigneeTitle) ?? "").font(.ui(.caption)).foregroundStyle(Theme.secondary).lineLimit(1)
                     .frame(width: 90, alignment: .trailing).help("Assignee")
             }
         }
-        .padding(.horizontal, 10).frame(height: 32)
-        .background(RoundedRectangle(cornerRadius: 6).fill(selected ? Theme.selected : .clear))
-        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(focused ? Theme.focus : .clear, lineWidth: 1.5))
+        .padding(.horizontal, Space.m).frame(height: Height.row)
+        .background(RoundedRectangle(cornerRadius: Radius.m).fill(selected ? Theme.selected : .clear))
+        .overlay(RoundedRectangle(cornerRadius: Radius.m).strokeBorder(focused ? Theme.focus : .clear, lineWidth: 1.5))
         .contentShape(Rectangle())
     }
 
     private func small(_ icon: String, _ text: String, help: String, tint: Color = Theme.secondary) -> some View {
-        HStack(spacing: 2) {
-            Image(systemName: icon).font(.system(size: 9))
-            Text(text).font(.system(size: 10.5)).lineLimit(1)
+        HStack(spacing: Space.xxs) {
+            Image(systemName: icon).font(.ui(.tiny))
+            Text(text).font(.ui(.tiny)).lineLimit(1)
         }
         .foregroundStyle(tint).help(help).accessibilityElement(children: .combine).accessibilityLabel("\(help): \(text)")
     }

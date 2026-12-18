@@ -9,7 +9,7 @@ struct CodeGitBar: View {
 
     var body: some View {
         let name = (path as NSString).lastPathComponent
-        HStack(spacing: 8) {
+        HStack(spacing: Space.m) {
             if code.diffing == path {
                 Image(systemName: "rectangle.split.2x1").foregroundStyle(Theme.accent)
                 Text("\(name): HEAD on the left, your file on the right").foregroundStyle(Theme.primary).lineLimit(1)
@@ -23,8 +23,8 @@ struct CodeGitBar: View {
                 Button("Revert file to HEAD…") { code.askRevertToHead(path, in: root) }
             }
         }
-        .font(.system(size: 12))
-        .padding(.horizontal, 14).padding(.vertical, 6)
+        .font(.ui(.body))
+        .padding(.horizontal, Space.l).padding(.vertical, Space.s)
         .background(Theme.card)
         .overlay(alignment: .bottom) { Rectangle().fill(Theme.line).frame(height: 1) }
     }
