@@ -47,6 +47,7 @@ enum Check {
         report("commands: shortcut text round trip, unique ids, overrides, palette filter, old ids present", commands())
         report("board: order, move at an index, old and new JSON, filter, multi move, preview cut", board())
         report("settings schema: defaults, only changes written, unknown keys kept, bad values reported, project overrides, hand edits", settingsSchema(homePath))
+        report("updates: versions, release parsing, skip, once a day", updates())
         report("quit: daemon exits, its terminals end, socket removed", daemon.map(quit) ?? "daemon did not start")
         daemon?.terminate()
         daemon?.waitUntilExit()

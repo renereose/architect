@@ -4,7 +4,7 @@ import Foundation
 extension Setting {
     /// In the order the Settings window shows them; its sections come in the order of their first setting here.
     static let builtIn: [Setting] = [
-        .generalStartupTab, .generalQuitKeepsTerminals, .generalConfirmCloseRunning,
+        .generalStartupTab, .generalQuitKeepsTerminals, .generalConfirmCloseRunning, .generalCheckForUpdates,
         .appearanceDensity, .appearanceFontSizeOffset, .appearanceTabLabels, .appearanceReduceMotion,
         .terminalFontFamily, .terminalFontSize, .terminalLineHeight, .terminalCursorShape, .terminalCursorBlink, .terminalScrollback,
         .terminalShell, .terminalShellArgs, .terminalEnv, .terminalBell, .terminalCopyOnSelect, .terminalOptionAsMeta,
@@ -26,6 +26,8 @@ extension Setting {
         "Their programs go on and are there again on the next start. Quit and Stop All Terminals always ends them.")
     static let generalConfirmCloseRunning = bool("general.confirmCloseRunning", false, "Ask before ending a busy terminal",
         "Asks first when a program other than the shell is still running in it.")
+    static let generalCheckForUpdates = bool("general.checkForUpdates", true, "Check for updates",
+        "Asks GitHub for the latest release once a day. Nothing about you or your projects is sent.")
 
     // MARK: Appearance
 

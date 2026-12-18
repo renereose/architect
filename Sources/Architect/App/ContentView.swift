@@ -13,6 +13,7 @@ struct ContentView: View {
     @State private var showingImporter = false
     @State private var showingUnreadable = false
     @Bindable private var preferences = Preferences.shared
+    @State private var updates = Updates.shared
     @AppStorage("sidebar") private var sidebar = true
     private var commands: CommandRegistry { .shared }
     @AppStorage("sidebarWidth") private var sidebarWidth = 250.0
@@ -25,6 +26,7 @@ struct ContentView: View {
             }
             detail
         }
+        .overlay(alignment: .top) { UpdateNotice(updates: updates).frame(maxWidth: 560) }
         .overlay {
             if commands.paletteOpen {
                 ZStack(alignment: .top) {
@@ -37,7 +39,7 @@ struct ContentView: View {
         .ignoresSafeArea(edges: .top)  // content runs up beside the traffic lights
         .background(Theme.window.ignoresSafeArea())
         .task {
-            terminals.start(); store.startCapture()
+            terminals.start(); store.startCapture(); updates.start()
             if store.isNew { preferences.welcome = true }
             showingUnreadable = store.unreadable != nil  // set here: an alert already on at the first draw never shows
             try? await Task.sleep(for: .seconds(2))
