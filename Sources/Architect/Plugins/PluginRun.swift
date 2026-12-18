@@ -32,7 +32,7 @@ final class PluginRun {
     private func launch(in dir: String) {
         let pipe = Pipe()
         process.executableURL = URL(fileURLWithPath: "/bin/zsh")
-        process.arguments = ["-lc", line]
+        process.arguments = ["-lic", line] // interactive: ~/.zshrc often sets the PATH
         process.currentDirectoryURL = URL(fileURLWithPath: dir, isDirectory: true)
         process.standardOutput = pipe
         process.standardError = pipe
