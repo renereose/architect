@@ -4,6 +4,13 @@ All notable changes are listed here, in the form of [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-18
+
+### Fixed
+
+- Claude Code is found when `~/.zshrc` puts it on the PATH, as its installer does with `~/.local/bin`. Settings no longer says the claude command is missing, and connecting a project registers its MCP server again.
+- Plugin commands get the PATH from `~/.zshrc` too.
+
 ## [0.3.0] - 2026-12-18
 
 ### Added
@@ -65,7 +72,8 @@ First release.
 - Git branches and worktrees, a Monaco code editor, and disk usage.
 - Agent runs, skills and agents, runtime (Docker and ports), architecture map, browser, and overview.
 
-[Unreleased]: https://github.com/renereose/architect/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/renereose/architect/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/renereose/architect/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/renereose/architect/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/renereose/architect/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/renereose/architect/releases/tag/v0.1.0
