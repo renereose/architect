@@ -1,19 +1,25 @@
 import Foundation
 
 enum TaskStatus: String, Codable, CaseIterable, Identifiable {
-    case inbox, ready, dev, review, done
+    /// `inbox` is the triage column: what agents filed, for the owner to accept, decline or mark as a duplicate.
+    case inbox, backlog, ready, dev, review, done, canceled
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .inbox: return "From agents"
+        case .backlog: return "Backlog"
         case .ready: return "Ready"
         case .dev: return "In dev"
         case .review: return "Review"
         case .done: return "Done"
+        case .canceled: return "Canceled"
         }
     }
+
+    /// Done or canceled: no longer work, so it blocks nothing and counts as finished for a parent.
+    var isClosed: Bool { self == .done || self == .canceled }
 }
 
 struct TaskItem: Identifiable, Codable, Hashable {
@@ -28,10 +34,39 @@ struct TaskItem: Identifiable, Codable, Hashable {
     /// Set on tasks captured from an agent: identifies the agent's own item (session plus its id or text),
     /// so repeated hook events update the task instead of adding it again.
     var agentKey: String?
-    /// How "Send to dev" starts Claude on this task (see SendWith). Nil: as the project does.
-    var sendWith: String?
+    /// Who does it: nil nobody, `TaskItem.me` the owner, else how "Send to dev" starts Claude on it (see SendWith:
+    /// "" plain Claude, "/work" a command, any other name an agent). Files before 0.3 kept this as "sendWith".
+    var assignee: String?
     var priority: TaskPriority = .none
     var labels: [String] = []
+    /// The number in its id, "ARC-12" with the project's key. Given once by the store and never reused.
+    var number: Int?
+    /// Points: one of `TaskItem.estimates`.
+    var estimate: Int?
+    /// The start of the day it is due, in the owner's time zone. ponytail: moving across time zones can shift it a day.
+    var dueDate: Date?
+    /// The task this one is a sub-task of.
+    var parent: UUID?
+    /// Links that start at this task; the other side shows them through `[TaskItem].links(of:)`.
+    var relations: [TaskRelation] = []
+    /// Set by the store on every change but the order.
+    var updatedAt = Date()
+    /// Newest last, at most `TaskActivity.cap`.
+    var activity: [TaskActivity] = []
+    /// The terminal working on it, while in dev: set when an agent in one of Architect's terminals moves it to dev.
+    var session: TaskSession?
+    /// For milestones and cycles, which come later.
+    var milestone: UUID?
+    var cycle: UUID?
+
+    static let me = "@me"
+    static let estimates = [1, 2, 3, 5, 8]
+
+    /// How "Send to dev" starts Claude on it; nil: as the board does.
+    var sendWith: String? {
+        get { assignee == Self.me ? nil : assignee }
+        set { assignee = newValue }
+    }
 
     /// One step of a plan Claude wrote: `detail` is then that whole plan, the same for every step of it.
     var isPlanStep: Bool { agentKey?.contains(":plan:") == true }
@@ -43,6 +78,31 @@ struct TaskItem: Identifiable, Codable, Hashable {
     }
 }
 
+/// A link stored once, on the task it starts from: `blocks` the other task, is `related` to it, or is a
+/// `duplicate` of it.
+struct TaskRelation: Codable, Hashable {
+    enum Kind: String, Codable, CaseIterable { case blocks, related, duplicate }
+    var kind: Kind
+    var task: UUID
+}
+
+/// One line of a task's history. A comment has its text in `comment`.
+struct TaskActivity: Codable, Hashable {
+    var date: Date
+    /// "you", or the agent's session name.
+    var who: String
+    var what: String
+    var comment: String?
+
+    static let cap = 200
+}
+
+/// A terminal session, by its daemon id, with the name it had when it took the task.
+struct TaskSession: Codable, Hashable {
+    var id: String
+    var name: String
+}
+
 enum TaskPriority: String, Codable, CaseIterable, Identifiable {
     case none, low, medium, high, urgent
 
@@ -51,8 +111,14 @@ enum TaskPriority: String, Codable, CaseIterable, Identifiable {
 }
 
 /// In an extension so the memberwise initializer stays. Every key but the title is optional, so files written before
-/// priority and labels existed (and by agents) still load.
+/// a field existed (and by agents) still load.
 extension TaskItem {
+    private enum Legacy: String, CodingKey { case sendWith }
+
+    init(title: String, status: TaskStatus = .ready, sendWith: String?) {
+        self.init(title: title, status: status, assignee: sendWith)
+    }
+
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
@@ -62,9 +128,20 @@ extension TaskItem {
         createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
         detail = try c.decodeIfPresent(String.self, forKey: .detail)
         agentKey = try c.decodeIfPresent(String.self, forKey: .agentKey)
-        sendWith = try c.decodeIfPresent(String.self, forKey: .sendWith)
+        assignee = try c.decodeIfPresent(String.self, forKey: .assignee)
+            ?? decoder.container(keyedBy: Legacy.self).decodeIfPresent(String.self, forKey: .sendWith)
         priority = try c.decodeIfPresent(TaskPriority.self, forKey: .priority) ?? .none
         labels = try c.decodeIfPresent([String].self, forKey: .labels) ?? []
+        number = try c.decodeIfPresent(Int.self, forKey: .number)
+        estimate = try c.decodeIfPresent(Int.self, forKey: .estimate)
+        dueDate = try c.decodeIfPresent(Date.self, forKey: .dueDate)
+        parent = try c.decodeIfPresent(UUID.self, forKey: .parent)
+        relations = try c.decodeIfPresent([TaskRelation].self, forKey: .relations) ?? []
+        updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? createdAt
+        activity = try c.decodeIfPresent([TaskActivity].self, forKey: .activity) ?? []
+        session = try c.decodeIfPresent(TaskSession.self, forKey: .session)
+        milestone = try c.decodeIfPresent(UUID.self, forKey: .milestone)
+        cycle = try c.decodeIfPresent(UUID.self, forKey: .cycle)
     }
 }
 
@@ -91,6 +168,10 @@ struct Project: Identifiable, Codable, Hashable {
     var sendWith: String?
     var tasks: [TaskItem] = []
     var decisions: [Decision] = []
+    /// The prefix of its task ids ("ARC" in "ARC-12"). Nil only in files from before ids: the store sets it.
+    var key: String?
+    /// The highest task number ever given, so a deleted task's number is not given again.
+    var lastNumber: Int?
 
     /// Where new terminals, "Send to dev" and the code viewer open.
     var activePath: String { worktree ?? path }
@@ -105,6 +186,6 @@ struct Project: Identifiable, Codable, Hashable {
     }
 
     var openTaskCount: Int {
-        tasks.filter { $0.status != .done }.count
+        tasks.filter { !$0.status.isClosed }.count
     }
 }

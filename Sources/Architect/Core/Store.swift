@@ -5,8 +5,10 @@ import Foundation
 @MainActor
 final class Store: ObservableObject {
     @Published var projects: [Project] = [] {
-        didSet { save() }
+        didSet { record(since: oldValue); save() }
     }
+    /// Who the activity of the change being made is put down to: "you", or an agent while its call runs.
+    private(set) var actor = "you"
 
     /// Nothing was ever saved here: this is the first run.
     let isNew: Bool
@@ -76,7 +78,8 @@ final class Store: ObservableObject {
             let answer = payload["hook_event_name"] as? String == "SessionStart"
                 ? DispatchQueue.main.sync { MainActor.assumeIsolated { self?.sessionStart(payload) } } : nil
             Task { @MainActor in
-                self?.ingest(payload); self?.notify(payload)
+                let session = (payload["session_id"] as? String).map { "claude · " + $0.prefix(8) } ?? "an agent"
+                self?.acting(as: session) { self?.ingest(payload) }; self?.notify(payload)
                 NotificationCenter.default.post(name: HookServer.received, object: nil, userInfo: payload)  // terminal status
             }
             return answer
@@ -84,6 +87,23 @@ final class Store: ObservableObject {
         guard server.start() else { return }
         hookServer = server
         installAll()
+    }
+
+    /// Runs a change to the board as `who`, for the tasks' activity.
+    func acting<T>(as who: String, _ change: () -> T) -> T {
+        let was = actor
+        actor = who
+        defer { actor = was }
+        return change()
+    }
+
+    /// Numbers new tasks and writes what changed into their activity (see Project.record). Assigning inside
+    /// didSet does not call didSet again.
+    private func record(since old: [Project]) {
+        let before = Dictionary(old.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        var next = projects
+        for i in next.indices { next[i].record(since: before[next[i].id], by: actor) }
+        if next != projects { projects = next }
     }
 
     /// Installs the hooks in a project's folder, or one that became its active worktree, unless that is switched off.
@@ -95,7 +115,8 @@ final class Store: ObservableObject {
         guard !isNew else { return }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        if let data = try? Data(contentsOf: fileURL), let decoded = try? decoder.decode([Project].self, from: data) {
+        if let data = try? Data(contentsOf: fileURL), var decoded = try? decoder.decode([Project].self, from: data) {
+            for i in decoded.indices { decoded[i].record(since: nil, by: "you") }  // ids and history for an older file
             projects = decoded
         } else {
             unreadable = setAside(fileURL)

@@ -48,6 +48,7 @@ enum Check {
         report("settings: themes complete and readable, custom ones and choices survive a restart, a broken file is kept aside", themes(homePath))
         report("commands: shortcut text round trip, unique ids, overrides, palette filter, old ids present", commands())
         report("board: order, move at an index, old and new JSON, filter, multi move, preview cut", board())
+        report("task model: 0.2.0 file, ids and keys, triage, blocked with a loop, sub-tasks, activity, MCP arguments and errors", taskModel(homePath))
         report("settings schema: defaults, only changes written, unknown keys kept, bad values reported, project overrides, hand edits", settingsSchema(homePath))
         report("updates: versions, release parsing, skip, once a day", updates())
         report("editor settings: options mapping, autosave rules, trim and final newline, size limit, hidden folders, named keys, code commands", codeSettings(homePath))
@@ -416,7 +417,7 @@ enum Check {
             let hello = rpc("initialize", ["protocolVersion": "2025-06-18", "clientInfo": ["name": "check"]])
             guard hello["protocolVersion"] as? String == "2025-06-18", (hello["instructions"] as? String)?.contains("add_task") == true
             else { return "bad initialize result" }
-            guard (rpc("tools/list")["tools"] as? [[String: Any]])?.count == 4 else { return "expected four tools" }
+            guard (rpc("tools/list")["tools"] as? [[String: Any]])?.count == 6 else { return "expected six tools" }
             if McpServer.respond(to: ["jsonrpc": "2.0", "method": "notifications/initialized"], call: { _, _ in ("", false) }) != nil { return "answered a notification" }
             if rpc("nope")["rpcError"] == nil { return "unknown method was not an error" }
 
@@ -426,7 +427,7 @@ enum Check {
                   t.title == "Write the parser", t.detail == "In src/parser", t.source == "From check" else { return "task not filed once, as given" }
             if !call("add_task", ["title": " "]).error { return "empty title accepted" }
             let id = String(t.id.uuidString.prefix(8)).lowercased()
-            if !call("list_tasks", [:]).text.contains("\(id) [inbox] Write the parser") { return "list_tasks does not show the task" }
+            if !call("list_tasks", [:]).text.contains("TSK-1 [inbox] Write the parser") { return "list_tasks does not show the task" }
             if call("update_task", ["id": id, "status": "review"]).error || store.projects[0].tasks[0].status != .review { return "update_task did not move it" }
             if !call("update_task", ["id": "zzzz", "status": "done"]).error || !call("update_task", ["id": id, "status": "bogus"]).error { return "bad update accepted" }
             if call("propose_decision", ["title": "Use SQLite", "rationale": "One file"]).error { return "propose_decision failed" }

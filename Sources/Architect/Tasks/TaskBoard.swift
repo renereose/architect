@@ -32,12 +32,15 @@ struct TaskFilter: Equatable {
     var isActive: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty || label != nil || priority != nil }
 
     /// The search matches title, description and labels; the menus narrow it further.
-    func matches(_ task: TaskItem) -> Bool {
+    func matches(_ task: TaskItem) -> Bool { matches(task, id: "") }
+
+    /// Also matches the task's id, "ARC-12".
+    func matches(_ task: TaskItem, id: String) -> Bool {
         if let label, !task.labels.contains(label) { return false }
         if let priority, task.priority != priority { return false }
         let q = query.trimmingCharacters(in: .whitespaces)
         if q.isEmpty { return true }
-        return ([task.title, task.detail ?? ""] + task.labels).contains { $0.localizedCaseInsensitiveContains(q) }
+        return ([id, task.title, task.detail ?? ""] + task.labels).contains { $0.localizedCaseInsensitiveContains(q) }
     }
 }
 

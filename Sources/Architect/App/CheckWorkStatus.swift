@@ -69,7 +69,7 @@ extension Check {
         else { return "open tasks, in order, without the done one: \(answer() ?? "nil")" }
         for i in 0..<20 { add("Extra \(i)") }
         guard let long = answer(), long.contains("[dev] Being built"), long.contains("and 3 more"),
-              long.components(separatedBy: "\n").filter({ $0.range(of: #"^[0-9a-f]{8} \["#, options: .regularExpression) != nil }).count == 20 else { return "not cut at 20" }
+              long.components(separatedBy: "\n").filter({ $0.range(of: #"^[A-Z]+-[0-9]+ \["#, options: .regularExpression) != nil }).count == 20 else { return "not cut at 20" }
         return answer(home) == nil ? nil : "a folder outside every project got an answer"
     }
 
