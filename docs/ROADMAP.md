@@ -28,7 +28,6 @@ Nothing here has a date.
 - **Claude Code only.** The board, hooks and MCP server are built for it.
 - **Browser sign-in popups don't work in the built-in view.** It uses WebKit. The Chromium option runs your installed browser on a profile of Architect's own.
 - **Much of the UI is tested headlessly, not by hand.** [PLAN.md](PLAN.md) lists per milestone what has not been clicked through.
-- **Some settings do nothing yet.** `general.startupTab`, `general.quitKeepsTerminals`, `appearance.*`, `notifications.*`, `browser.homePage` and `browser.openConsole` are declared and shown in Settings, but no code reads them. See [SETTINGS.md](SETTINGS.md#known-gaps).
 - **Shortcuts:** the `+` key itself cannot be bound.
 - **Tasks.** A due date is stored as a day in your time zone, so moving to another time zone can shift it by a day. A cycle's chart counts tasks, not points, and only those still in the cycle, so an ended cycle's chart leaves out what rolled over. Dropping a card into a label group adds the label and keeps the one it came from.
 - **Agent capture.** A plan written by Claude becomes tasks only from top-level numbered lines (`1. step`, `1) step`); a plan in bullets or prose becomes one task titled with its first heading. The same step text in two plans of one session counts as one task. Agent runs read the 30 newest sessions, and the titles of sessions you have not opened are not shown.

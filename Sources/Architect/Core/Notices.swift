@@ -23,12 +23,21 @@ final class Notices: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
-    func post(_ text: String, for project: Project) {
+    /// Whether the owner wants to be told about this hook event (Settings > Notifications).
+    nonisolated static func wanted(_ payload: [String: Any], finished: Bool, needsInput: Bool) -> Bool {
+        switch payload["hook_event_name"] as? String {
+        case "Stop": finished
+        case "Notification": needsInput
+        default: false
+        }
+    }
+
+    func post(_ text: String, for project: Project, sound: Bool = true) {
         guard let center else { NSApp.requestUserAttention(.informationalRequest); return }  // the Dock icon bounces instead
         let content = UNMutableNotificationContent()
         content.title = project.name
         content.body = text
-        content.sound = .default
+        content.sound = sound ? .default : nil
         content.userInfo = ["project": project.id.uuidString]
         // macOS asks the owner the first time only. One per project: a newer notice replaces the older one.
         center.requestAuthorization(options: [.alert, .sound]) { allowed, _ in
@@ -38,7 +47,7 @@ final class Notices: NSObject, UNUserNotificationCenterDelegate {
 
     /// Also shown while the app is in front: `Store.notify` already left out the project being looked at.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        [.banner, .sound]
+        notification.request.content.sound == nil ? [.banner] : [.banner, .sound]
     }
 
     /// Clicked: opens that project's terminals.
@@ -57,6 +66,9 @@ extension Store {
         guard let text = Notices.text(payload), let cwd = payload["cwd"] as? String, let i = project(forCwd: cwd) else { return }
         let looking = NSApp.isActive && UserDefaults.standard.string(forKey: "selectedProject") == projects[i].id.uuidString
             && UserDefaults.standard.string(forKey: "tab") == ProjectTab.sessions.rawValue
-        if !looking { Notices.shared.post(text, for: projects[i]) }
+        let prefs = Preferences.shared, path = projects[i].path
+        guard !looking, Notices.wanted(payload, finished: prefs[.notificationsClaudeFinished, project: path],
+                                       needsInput: prefs[.notificationsClaudeNeedsInput, project: path]) else { return }
+        Notices.shared.post(text, for: projects[i], sound: prefs[.notificationsSound, project: path])
     }
 }

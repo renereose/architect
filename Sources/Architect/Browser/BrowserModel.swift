@@ -39,12 +39,15 @@ final class BrowserModel: ObservableObject {
     func page(for project: UUID) -> BrowserPage { tabs(of: project).active }
 
     @discardableResult
-    func newTab(in project: UUID) -> BrowserPage {
+    func newTab(in project: UUID, home: Bool = true) -> BrowserPage {
         var t = tabs(of: project)
         let p = newPage(project)
         t.pages.append(p)
         t.active = p
         update(project, t)
+        // The owner's home page, unless the tab is opened for an address of its own.
+        let page = Preferences.shared[.browserHomePage, project: paths[project]]
+        if home, !page.isEmpty { p.go(page) }
         return p
     }
 
@@ -113,7 +116,7 @@ final class BrowserModel: ObservableObject {
         let engine = Preferences.shared[.browserEngine, project: paths[project]]
         if let b = ChromiumEngine.browser(bundleID: engine) { return chromiumPage(project, b) }
         let p = BrowserPage(store(project))
-        p.openTab = { [weak self] in _ = self?.newTab(in: project).view?.load($0) }
+        p.openTab = { [weak self] in _ = self?.newTab(in: project, home: false).view?.load($0) }
         return p
     }
 

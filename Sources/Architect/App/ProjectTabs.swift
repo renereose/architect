@@ -15,6 +15,9 @@ struct ProjectTab: RawRepresentable, Hashable, Identifiable, CustomStringConvert
     /// The built-in tabs in their order; the first nine have ⌘1…⌘9 (CommandRegistry.menuBar).
     static let allCases = [overview, tasks, sessions, code, browser, runs, skills, decisions, runtime, architecture, disk]
 
+    /// The tab the `general.startupTab` setting names, nil for "last" (keep the tab that was open).
+    static func startup(_ setting: String) -> Self? { allCases.first { $0.description == setting } }
+
     /// A plugin's tab, which exists only while its plugin is on.
     static func plugin(_ plugin: String, _ panel: String) -> Self { let raw = "plugin:\(plugin)/\(panel)"; return Self(raw, raw) }
 

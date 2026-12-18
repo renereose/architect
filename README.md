@@ -144,7 +144,6 @@ Planned: a git worktree per task, a cross-project "needs you" inbox, cost per ta
 - Apple silicon only. Updates are downloaded for you but installed by hand.
 - Works with Claude Code only.
 - Sign-in popups in the built-in Browser view don't work.
-- Some settings are declared and shown but nothing reads them yet ([list](docs/SETTINGS.md#known-gaps)).
 - Much of the interface has been tested headlessly but not clicked through by hand.
 - The icon is a placeholder.
 

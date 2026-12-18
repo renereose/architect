@@ -31,7 +31,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        if stopTerminals { DaemonClient.quit(); browser?.stopAll() }  // also the Chromium browsers the app started
+        // Also the Chromium browsers the app started. A plain quit ends the terminals too when the owner chose that.
+        if stopTerminals || !Preferences.shared[.generalQuitKeepsTerminals] { DaemonClient.quit(); browser?.stopAll() }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {

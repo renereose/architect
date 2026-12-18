@@ -8,7 +8,11 @@ struct ContentView: View {
     @AppStorage("selectedProject") private var selectedProject = ""
     @AppStorage("tab") private var tab: ProjectTab = .tasks
     private var selection: Binding<Project.ID?> {
-        Binding(get: { UUID(uuidString: selectedProject) }, set: { selectedProject = $0?.uuidString ?? "" })
+        // Picking a project in the sidebar opens it on the tab the owner chose, if they chose one.
+        Binding(get: { UUID(uuidString: selectedProject) }, set: {
+            selectedProject = $0?.uuidString ?? ""
+            if let t = ProjectTab.startup(preferences[.generalStartupTab]) { tab = t }
+        })
     }
     @State private var showingImporter = false
     @State private var showingUnreadable = false
@@ -46,6 +50,7 @@ struct ContentView: View {
             terminals.start(); store.startCapture(); updates.start()
             PluginManager.shared.start(store: store, terminals: terminals)
             if store.isNew { preferences.welcome = true }
+            if let t = ProjectTab.startup(preferences[.generalStartupTab]) { tab = t }
             showingUnreadable = store.unreadable != nil  // set here: an alert already on at the first draw never shows
             try? await Task.sleep(for: .seconds(2))
             disk.scan(projects: store.projects)

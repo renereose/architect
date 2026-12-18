@@ -56,19 +56,21 @@ A shortcut is text such as `cmd+shift+p`: modifiers `cmd`, `shift`, `alt` (or `o
 
 | Key | Type and values | Default | What it does |
 | --- | --- | --- | --- |
-| `general.startupTab` | one of: last, or a tab: overview, tasks, sessions, code, browser, runs, skills, decisions, runtime, architecture, disk | `last` | The tab a project opens on: the one used last, or always the same one. Not read by the app yet: see [Known gaps](#known-gaps). |
-| `general.quitKeepsTerminals` | true or false | `true` | Their programs go on and are there again on the next start. Quit and Stop All Terminals always ends them. Not read by the app yet: see [Known gaps](#known-gaps). |
+| `general.startupTab` | one of: last, or a tab: overview, tasks, sessions, code, browser, runs, skills, decisions, runtime, architecture, disk | `last` | The tab a project opens on: the one used last, or always the same one. |
+| `general.quitKeepsTerminals` | true or false | `true` | Their programs go on and are there again on the next start. Quit and Stop All Terminals always ends them. |
 | `general.confirmCloseRunning` | true or false | `false` | Asks first when a program other than the shell is still running in it. |
 | `general.checkForUpdates` | true or false | `true` | Asks GitHub for the latest release once a day. Nothing about you or your projects is sent. |
+| `general.tabOrder` | list of text | `[]` | Tab ids in the order the bar shows them; tabs not listed follow in their own order. |
+| `general.hiddenTabs` | list of text | `[]` | Tab ids left out of the bar. Their shortcuts and the overflow menu still open them. |
 
 ### Appearance
 
 | Key | Type and values | Default | What it does |
 | --- | --- | --- | --- |
-| `appearance.density` | one of: compact, regular | `regular` | Compact fits more rows into the window, with smaller margins. Not read by the app yet: see [Known gaps](#known-gaps). |
-| `appearance.fontSizeOffset` | whole number -2 to 6 | `0` | Points added to all text outside the terminals and the editor. Not read by the app yet: see [Known gaps](#known-gaps). |
-| `appearance.tabLabels` | one of: active, always, never | `active` | Which project tabs show their name beside the icon. Not read by the app yet: see [Known gaps](#known-gaps). |
-| `appearance.reduceMotion` | true or false | `false` | Panels, tabs and sheets change without animating. Not read by the app yet: see [Known gaps](#known-gaps). |
+| `appearance.density` | one of: compact, regular, roomy | `regular` | Compact fits more rows into the window with smaller margins and controls; roomy gives them more space. |
+| `appearance.fontSizeOffset` | whole number -2 to 6 | `0` | Points added to all text outside the terminals and the editor. |
+| `appearance.tabLabels` | one of: active, always, never | `always` | Which project tabs show their name beside the icon. Where there is no room for all, only the current one does. |
+| `appearance.reduceMotion` | true or false | `false` | Panels, tabs and sheets change without animating. |
 
 ### Terminal
 
@@ -117,16 +119,16 @@ A shortcut is text such as `cmd+shift+p`: modifiers `cmd`, `shift`, `alt` (or `o
 
 | Key | Type and values | Default | What it does |
 | --- | --- | --- | --- |
-| `notifications.claudeFinished` | true or false | `true` | A notice when Claude Code stops in one of your terminals while you look elsewhere. Asked in the welcome wizard. Not read by the app yet: see [Known gaps](#known-gaps). |
-| `notifications.claudeNeedsInput` | true or false | `true` | A notice when Claude Code waits for an answer or a permission. Asked in the welcome wizard. Not read by the app yet: see [Known gaps](#known-gaps). |
-| `notifications.sound` | true or false | `true` | Notices play the system sound. Not read by the app yet: see [Known gaps](#known-gaps). |
+| `notifications.claudeFinished` | true or false | `true` | A notice when Claude Code stops in one of your terminals while you look elsewhere. Asked in the welcome wizard. |
+| `notifications.claudeNeedsInput` | true or false | `true` | A notice when Claude Code waits for an answer or a permission. Asked in the welcome wizard. |
+| `notifications.sound` | true or false | `true` | Notices play the system sound. |
 
 ### Browser
 
 | Key | Type and values | Default | What it does |
 | --- | --- | --- | --- |
-| `browser.homePage` | text | `empty` | The address a new tab opens. Empty leaves it blank. Not read by the app yet: see [Known gaps](#known-gaps). |
-| `browser.openConsole` | true or false | `true` | The console and network log start open beside the page. Not read by the app yet: see [Known gaps](#known-gaps). |
+| `browser.homePage` | text | `empty` | The address a new tab opens. Empty leaves it blank. |
+| `browser.openConsole` | true or false | `true` | The console and network log start open beside the page. |
 | `browser.engine` | text | `builtin` | What shows the Browser tab's pages: the built-in view, or a Chromium browser you have installed. Asked in the welcome wizard. |
 
 ### Keys
@@ -134,7 +136,3 @@ A shortcut is text such as `cmd+shift+p`: modifiers `cmd`, `shift`, `alt` (or `o
 | Key | Type and values | Default | What it does |
 | --- | --- | --- | --- |
 | `keys` | object of text | `none` | Command id to shortcut, as "code.save": "cmd+s". Commands not listed keep their own. |
-
-## Known gaps
-
-I could not find any code that reads these settings. They show in Settings and are saved, but changing them does nothing yet: `general.startupTab`, `general.quitKeepsTerminals`, the four `appearance.*` settings, the three `notifications.*` settings and `browser.homePage` and `browser.openConsole`.

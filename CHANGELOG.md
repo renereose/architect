@@ -20,10 +20,15 @@ All notable changes are listed here, in the form of [Keep a Changelog](https://k
 - The Browser tab can use an installed Chromium browser (Chrome, Chromium, Brave, Edge, Arc, Vivaldi, Opera, or another app you pick) over its debugging port.
 - A notice when a newer release is out, with its notes and a download. See [docs/FEATURES.md](docs/FEATURES.md#updates).
 - Plugins: Git repositories with a `plugin.json` that add themes, commands, icons, languages, snippets, settings and shortcuts; panels (a project tab, an Overview card or a terminal pane button) in a web view with a permissioned bridge; and a public index in `plugins/index.json`. See [docs/PLUGINS.md](docs/PLUGINS.md).
+- Appearance settings: density (compact, regular, roomy), text size, tab names and reduce motion. Short transitions between states, and a toast for "saved", "sent to dev" and "copied".
+- The project tab bar shows names where there is room and the rest in an overflow menu; tabs can be hidden and reordered (Settings › General › Tabs, or right-click the bar).
+- Settings for the tab a project opens on, whether a plain quit keeps terminals running, which Claude notices you get and their sound, and the browser's home page and console.
 
 ### Changed
 
 - The board has seven statuses: From agents, Backlog, Ready, In dev, Review, Done and Canceled.
+- One scale for type, spacing, corner radii and control heights across the app. The Overview reflows its cards by width, and every tab uses the same empty state.
+- Rows that only took clicks can be reached and activated by keyboard; icon-only buttons have labels for VoiceOver.
 - ⌘+, ⌘- and ⌘0 in a terminal change the terminal font size setting, so every terminal follows.
 
 ### Fixed

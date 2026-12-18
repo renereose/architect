@@ -31,7 +31,8 @@ struct BrowserView: View {
         @ObservedObject var page: BrowserPage
         @Binding var project: Project
         let cards: [RuntimeCard]
-        @AppStorage("browserConsole") private var console = true
+        /// Starts as the owner set it (Settings > Browser); the button changes it until the tab is left.
+        @State private var console = Preferences.shared[.browserOpenConsole]
         @FocusState private var typing: Bool
 
         private var ports: [Int] { Array(Set(cards.flatMap(\.ports))).sorted() }
