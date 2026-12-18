@@ -86,9 +86,13 @@ import Observation
         return (named.first { registry.shortcut(for: $0) == current || $0.shortcut == current } ?? named.first)?.id
     }
 
-    /// The enabled command without a menu item that has this shortcut.
+    /// The enabled command without a menu item that has this shortcut. The editor's and the terminals' commands are
+    /// left to their own key handling (CodeCommands, TerminalCommands), which knows where the keyboard is: ⌘F in the
+    /// editor must not search a terminal.
     static func command(for s: Shortcut, in registry: CommandRegistry, menuBar: Set<String>) -> Command? {
-        registry.commands.first { !menuBar.contains($0.id) && registry.shortcut(for: $0) == s && $0.enabled() }
+        registry.commands.first {
+            !menuBar.contains($0.id) && $0.source != "code" && !$0.id.hasPrefix("terminal.") && registry.shortcut(for: $0) == s && $0.enabled()
+        }
     }
 
     static func modifiers(_ s: Shortcut) -> NSEvent.ModifierFlags {

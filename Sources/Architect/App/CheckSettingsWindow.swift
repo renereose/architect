@@ -151,6 +151,8 @@ extension Check {
         let menuIDs: Set<String> = ["file.save", "file.open", "view.open"]
         guard ShortcutOverrides.command(for: Shortcut("alt+cmd+n")!, in: r, menuBar: menuIDs)?.id == "theme.nord",
               ShortcutOverrides.command(for: Shortcut("cmd+s")!, in: r, menuBar: menuIDs) == nil else { return "a command without a menu item" }
+        r.register(Command(id: "terminal.find", title: { "Find" }, shortcut: Shortcut("cmd+f"), run: {}))
+        guard ShortcutOverrides.command(for: Shortcut("cmd+f")!, in: r, menuBar: menuIDs) == nil else { return "a terminal's key taken outside a terminal" }
         return nil
     }
 
