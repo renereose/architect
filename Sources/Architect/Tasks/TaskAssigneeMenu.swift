@@ -5,6 +5,8 @@ import SwiftUI
 struct TaskAssigneeMenu: View {
     @Binding var assignee: String?
     let root: String
+    /// The project's Claude command: another account has its own commands, agents and plugins.
+    let claude: String
     @State private var commands: [String] = []
     @State private var agents: [String] = []
     @State private var typing = false
@@ -25,8 +27,8 @@ struct TaskAssigneeMenu: View {
         }
         .menuStyle(.borderlessButton).fixedSize()
         .accessibilityLabel("Assignee")
-        .task(id: root) {
-            let found = await Task.detached { [root] in SendWith.choices(in: root) }.value
+        .task(id: root + "\n" + claude) {
+            let found = await Task.detached { [root, claude] in SendWith.choices(in: root, config: ClaudeCommand.configDir(claude)) }.value
             (commands, agents) = found
         }
         .alert("Assign to", isPresented: $typing) {

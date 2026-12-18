@@ -5,6 +5,8 @@ enum TaskAction {
     case click(UUID)
     case open(UUID)
     case send(UUID)
+    /// The terminal Claude works on it in, or its Claude session resumed when that terminal is gone.
+    case session(UUID)
     /// A new task in a group (and swimlane), which gives it their values.
     case new(TaskGroup?, TaskGroup?)
     case drop(Set<UUID>, TaskGroup, TaskGroup?, before: UUID?)
@@ -130,6 +132,7 @@ extension TasksView {
         case .click(let id): click(id)
         case .open(let id): open(id)
         case .send(let id): sendToDev(id)
+        case .session(let id): goToSession(id)
         case .new(let group, let lane): newDraft(in: [group, lane].compactMap { $0 })
         case .drop(let ids, let column, let lane, let before): drop(ids, into: column, lane: lane, before: before)
         case .move(let id, let status): moveTasks(targets(id), to: status)

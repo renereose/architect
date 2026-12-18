@@ -3,6 +3,7 @@ import SwiftUI
 /// What a card and a row share: click (⌘ and ⇧ select), drag (the whole selection when the task is in it), and the
 /// context menu.
 struct TaskInteractions: ViewModifier {
+    @EnvironmentObject private var terminals: Terminals
     let task: TaskItem
     let project: Project
     let selection: Set<UUID>
@@ -27,6 +28,9 @@ struct TaskInteractions: ViewModifier {
                     Button("Decline") { act(.decline(task.id)) }
                 }
                 if project.tasks.sendCheck(task.id) != .notOpen { Button("Send to dev") { act(.send(task.id)) } }
+                if task.status == .dev || task.status == .review, task.session != nil, let c = project.session(for: task.id) {
+                    Button(terminals.isOpen(c) ? "Show Terminal" : "Resume Claude Session") { act(.session(task.id)) }
+                }
                 Divider()
                 Menu("Move to") {
                     ForEach(TaskStatus.allCases) { status in Button(status.title) { act(.move(task.id, status)) } }

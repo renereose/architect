@@ -44,6 +44,16 @@ diagram and browser.
      Code 2.1.347 ships with its todo tools off, so the task hooks rarely fire; they stay for plans
      and for the agent-run data milestone 7 needs.
    "Send to dev" starts a `claude` session in a new terminal with the task as its prompt.
+   Resume (added 2026-12-17; not yet clicked through by hand): each project remembers the Claude sessions run in
+   its terminals (`claudeSessions` in `projects.json`, the last 30): the SessionStart hook names the session of
+   the terminal whose shell started it, and Send to dev passes `--session-id`. One whose terminal is gone while
+   Claude ran in it gets a Resume button in the sidebar, the empty Sessions tab and its task's card, which types
+   `<claude command> --resume <id>` into a new terminal in the session's folder. See `Terminal/Resume.swift`.
+   Project Settings (the project's menu in the sidebar) holds per-project options, saved with the project in
+   `projects.json`. The first is the Claude command, e.g. a shell alias such as `claude-personal` for a second
+   account: Send to dev types it, the MCP server is registered through it, and the Runs tab and the Send to dev
+   choices read the config folder it sets (`CLAUDE_CONFIG_DIR`, asked from the shell). App-wide options stay in
+   `settings.json`.
 4. **Git branch and worktree switcher (done; menu actions not yet clicked through by hand).** The header shows the project's current branch; a
    menu on it switches branch (`git switch`), lists worktrees (`git worktree list`), creates
    one, and makes a worktree the project's active folder, so new terminals, "Send to dev" and
@@ -116,7 +126,6 @@ diagram and browser.
    - A new terminal takes the focused pane's place. Panes split to the right (⌘D) and downwards (⇧⌘D).
    - Energy: terminals are drawn by the GPU, polling stops while no window can be seen and slows while another
      app is in front, and the hook server sleeps until an agent calls. See `docs/DEVELOPMENT.md`.
-
 18. **Commands and settings (done).**
    - Every action is a command with an id (`App/Commands.swift`), listed in the command palette (⇧⌘P); every shortcut can
      be changed, and plugins add commands.
@@ -142,6 +151,14 @@ diagram and browser.
    - Plugins (`Plugins/`): themes, commands, icons, languages, snippets, settings, keys and panels with a permissioned
      bridge, and an index in `plugins/index.json`. See `docs/PLUGINS.md`.
    - The Architecture graph's edge labels no longer overlap.
+22. **Resume and a Claude command per project (done; contributed by Henrik Peinar in PR #1; Resume not yet clicked
+    through by hand).**
+   - Claude sessions are remembered per project; one whose terminal went away while Claude ran is offered again with
+     `claude --resume` in the sidebar, on the empty Sessions tab and on its task (`Terminal/Resume.swift`).
+   - Project Settings… sets the command a project starts Claude with, such as an alias for a second account; Send to
+     dev, Resume, the MCP registration, Agent runs and Send to dev with follow it (`Agents/ClaudeCommand.swift`).
+   - The daemon spots Claude's dialogs (folder trust, permission) in its output and reads from its title whether it
+     works, so the status marks also work where the hooks say nothing; another running program gets a mark too.
 
 ## Later
 

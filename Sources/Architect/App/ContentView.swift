@@ -47,6 +47,7 @@ struct ContentView: View {
         .ignoresSafeArea(edges: .top)  // content runs up beside the traffic lights
         .background(Theme.window.ignoresSafeArea())
         .task {
+            terminals.store = store
             terminals.start(); store.startCapture(); updates.start()
             PluginManager.shared.start(store: store, terminals: terminals)
             if store.isNew { preferences.welcome = true }

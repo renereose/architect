@@ -81,7 +81,7 @@ struct BranchMenu: View {
 
     private func activate(_ path: String) {
         project.worktree = path.realPath == project.path.realPath ? nil : path
-        store.installHooks(in: path)  // a worktree is its own folder, with its own .claude/settings.local.json
+        store.installHooks(in: path, claude: project.claude)  // a worktree is its own folder, with its own .claude/settings.local.json
     }
 
     private func createWorktree() {

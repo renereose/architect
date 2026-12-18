@@ -41,7 +41,7 @@ struct TaskFilterBar: View {
             HStack(spacing: Space.xs) {
                 Image(systemName: "paperplane").font(.ui(.caption)).foregroundStyle(Theme.secondary)
                 SendWithMenu(selection: Binding(get: { project.sendWith ?? "" }, set: { project.sendWith = ($0 ?? "").isEmpty ? nil : $0 }),
-                             root: project.activePath)
+                             root: project.activePath, claude: project.claude)
                     .menuStyle(.button).buttonStyle(LinkStyle()).font(.ui(.body))
             }
             .help("Send to dev starts this")

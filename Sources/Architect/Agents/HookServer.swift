@@ -11,6 +11,23 @@ final class HookServer: @unchecked Sendable {
     /// Posted on the main queue with each hook payload as its user info, for Terminals.
     static let received = Notification.Name("ArchitectHookReceived")
 
+    /// Added to every hook payload: the process that sent it and its ancestors, nearest first. The terminal a hook
+    /// came from is the one whose shell is among them.
+    static let pidsKey = "architect_pids"
+
+    static func callers(of fd: Int32) -> [Int] {
+        var pid: pid_t = 0, size = socklen_t(MemoryLayout<pid_t>.size)
+        guard getsockopt(fd, SOL_LOCAL, LOCAL_PEERPID, &pid, &size) == 0 else { return [] }
+        var out = [Int]()
+        while pid > 1, out.count < 32 {
+            out.append(Int(pid))
+            var info = proc_bsdinfo()
+            guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, Int32(MemoryLayout<proc_bsdinfo>.size)) > 0 else { break }
+            pid = pid_t(info.pbi_ppid)
+        }
+        return out
+    }
+
     private let path: String
     private let onEvent: @Sendable ([String: Any]) -> Data?
     private let lock = NSLock()
@@ -85,6 +102,8 @@ final class HookServer: @unchecked Sendable {
             if n <= 0 || data.last(where: { $0 != 10 && $0 != 13 && $0 != 32 }) == UInt8(ascii: "}") {
                 if var obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
                     if let hook = obj["architect_hook"] as? [String: Any] { obj = hook.merging(["architect_terminal": obj["architect_terminal"] ?? ""]) { $1 } }
+                    // Looked up now: the hook's `nc` and the shell around it are gone once we close.
+                    if obj["architect_mcp"] == nil { obj[Self.pidsKey] = Self.callers(of: fd) }
                     if let answer = onEvent(obj) { _ = Daemon.writeAll(fd, [UInt8](answer)) }
                     return
                 }

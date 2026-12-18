@@ -1,0 +1,43 @@
+import SwiftUI
+
+/// A Claude session whose terminal is gone: its name, and a Resume button that reopens it with `claude --resume`.
+struct ResumeRow: View {
+    @EnvironmentObject private var terminals: Terminals
+    let session: ClaudeSession
+    let project: Project
+    /// Called after resuming, to bring the Sessions tab of the project forward.
+    var onResume: () -> Void = {}
+    @State private var hover = false
+
+    var body: some View {
+        HStack(spacing: Space.m) {
+            PromptTile(title: "claude").opacity(0.45)
+            Text(session.name).font(.ui(.body)).foregroundStyle(Theme.secondary).lineLimit(1)
+            Spacer(minLength: 0)
+            Button("Resume", action: resume).buttonStyle(.plain)
+                .font(.ui(.caption, .semibold)).foregroundStyle(hover ? Theme.primary : Theme.accent)
+        }
+        .padding(.horizontal, Space.m).frame(height: Height.control)
+        .contentShape(Rectangle())
+        .hoverRow(radius: Radius.m)
+        .onHover { hover = $0 }
+        .onTapGesture(perform: resume)
+        .help("\(session.name)\n\(session.cwd.abbreviatingHome)\nIts terminal closed while Claude ran. Resume opens it again with \(session.command) --resume.")
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(session.name), ended")
+        .accessibilityAction(named: "Resume", resume)
+        .contextMenu {
+            Button("Resume", action: resume)
+            Button("Copy Session ID") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(session.id, forType: .string)
+            }
+            Divider()
+            Button("Forget") { terminals.dismiss(session) }
+        }
+    }
+
+    private func resume() {
+        if terminals.resume(session, in: project) != nil { onResume() }
+    }
+}

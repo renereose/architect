@@ -81,7 +81,8 @@ struct TasksView: View {
         .task(id: menu?.kind) {
             guard menu?.kind == .assignee else { return }
             let root = project.activePath
-            choices = await Task.detached { SendWith.choices(in: root) }.value
+            let claude = project.claude
+            choices = await Task.detached { SendWith.choices(in: root, config: ClaudeCommand.configDir(claude)) }.value
         }
         .onAppear {
             CommandRegistry.shared.replace(source: TaskKeys.source, with: TaskKeys.commands(title: commandTitle, enabled: enabled, run: perform))
@@ -140,7 +141,7 @@ struct TasksView: View {
                    onOpen: { id in draft = nil; open(id) },
                    onAddSubtask: { newDraft(parent: task.wrappedValue) },
                    onSend: { sendToDev(task.wrappedValue.id) },
-                   onSession: { s in terminals.show(s.id, in: project.id); tab = .sessions },
+                   onSession: { _ in goToSession(task.wrappedValue.id) },
                    sessionName: { id in terminals.sessions.first { $0.id == id }.map(terminals.name) },
                    onDelete: { delete([task.wrappedValue.id]) })
     }
@@ -213,12 +214,22 @@ struct TasksView: View {
     private func start(_ id: UUID) {
         guard let t = project.tasks.task(id) else { return }
         let with = t.sendWith ?? project.sendWith ?? ""
-        guard let session = terminals.startClaude(in: project, prompt: "Task \(project.ref(t)): " + t.prompt, with: with) else { return }
+        guard let session = terminals.startClaude(in: project, prompt: "Task \(project.ref(t)): " + t.prompt, with: with, name: t.title, task: t.id) else { return }
         project.tasks.set(id) {
             $0.status = .dev
             $0.session = TaskSession(id: session, name: SendWith.label(with))
             if $0.assignee == nil { $0.assignee = with }
         }
         Toast.shared.show("Sent \(project.ref(t)) to dev", icon: "paperplane")
+    }
+
+    /// Shows the terminal Claude works on the task in, or when that terminal is gone, resumes Claude's session on it.
+    func goToSession(_ id: UUID) {
+        if let s = project.tasks.task(id)?.session, terminals.sessions.contains(where: { $0.id == s.id }) {
+            terminals.show(s.id, in: project.id)
+        } else if let c = project.session(for: id), let terminal = terminals.resume(c, in: project) {
+            project.tasks.set(id) { $0.session = TaskSession(id: terminal, name: $0.session?.name ?? c.name) }
+        } else { return }
+        tab = .sessions
     }
 }

@@ -6,6 +6,8 @@ struct SessionInfo: Decodable, Identifiable, Equatable {
     let topic: String?
     /// Nil from an older daemon, which does not send them (see the protocol in Daemon.swift).
     let name: String?, dir: String?, busy: Bool?
+    /// Claude Code says it works, or shows a dialog that waits for an answer. Nil from an older daemon.
+    var working: Bool? = nil, asking: Bool? = nil
 }
 
 /// Client side of the protocol documented in Daemon.swift. All calls here block; call them off the main actor

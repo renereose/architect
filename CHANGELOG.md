@@ -16,7 +16,9 @@ All notable changes are listed here, in the form of [Keep a Changelog](https://k
 - Code tab: search across files (⇧⌘F), git marks in the gutter, compare with HEAD, go to line (⌃G), preview tabs, autosave, and settings for font, indentation, wrapping, minimap and more.
 - A Changes panel in the Code tab: every changed file with its diff, stage, unstage, revert and commit, and a read-only view against the branch point.
 - Terminals: settings for font, cursor, scrollback, shell, arguments and environment; find (⌘F); ⌘-click on links and file paths; names; moving focus between panes and moving panes; zoom; equalize; reordering in the sidebar.
-- A status mark per Claude terminal: working, needs input, ready.
+- A status mark per Claude terminal: working, needs input, ready. The daemon also spots Claude's folder-trust and permission dialogs in its output and reads from its title whether it works, so the marks work where hooks say nothing; another running program gets a mark too (with Henrik Peinar, PR #1).
+- Resume Claude sessions: when a terminal goes away while Claude runs in it (the daemon stopped, a crash, a restart), the sidebar, the empty Sessions tab and its task offer to open it again with `claude --resume`. Contributed by Henrik Peinar (PR #1).
+- Project Settings… sets the command a project starts Claude with, such as an alias for a second account; Send to dev, Resume, the MCP registration, Agent runs and Send to dev with follow it. Contributed by Henrik Peinar (PR #1).
 - The Browser tab can use an installed Chromium browser (Chrome, Chromium, Brave, Edge, Arc, Vivaldi, Opera, or another app you pick) over its debugging port.
 - A notice when a newer release is out, with its notes and a download. See [docs/FEATURES.md](docs/FEATURES.md#updates).
 - Plugins: Git repositories with a `plugin.json` that add themes, commands, icons, languages, snippets, settings and shortcuts; panels (a project tab, an Overview card or a terminal pane button) in a web view with a permissioned bridge; and a public index in `plugins/index.json`. See [docs/PLUGINS.md](docs/PLUGINS.md).

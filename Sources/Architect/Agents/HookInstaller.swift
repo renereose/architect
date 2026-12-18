@@ -30,47 +30,45 @@ enum HookInstaller {
         URL(fileURLWithPath: path).appendingPathComponent(".claude/settings.local.json")
     }
 
-    static func install(project path: String, command: String = command()) {
+    /// `claude` is the project's command for Claude Code (see ClaudeCommand).
+    static func install(project path: String, claude: String, command: String = command()) {
         guard FileManager.default.fileExists(atPath: path) else { return }
         install(settingsAt: settingsURL(project: path), command: command)
-        registerMcp(project: path, add: true)
+        registerMcp(project: path, add: true, claude: claude)
     }
 
-    static func uninstall(project path: String) {
+    static func uninstall(project path: String, claude: String) {
         uninstall(settingsAt: settingsURL(project: path))
-        registerMcp(project: path, add: false)
+        registerMcp(project: path, add: false, claude: claude)
     }
 
     /// Adds or removes our MCP server for one folder in Claude Code's local scope (private to this user and
-    /// folder, kept in ~/.claude.json) through the `claude` CLI. Runs in the background; does nothing when the
-    /// registration is already as wanted.
-    static func registerMcp(project path: String, add: Bool) {
-        registrations.async { register(path, add) }
+    /// folder, kept in ~/.claude.json, or in the config folder of another account) through the project's `claude`
+    /// command. Runs in the background; does nothing when the registration is already as wanted.
+    static func registerMcp(project path: String, add: Bool, claude: String) {
+        registrations.async { register(path, add, claude) }
     }
 
     /// One at a time, in order: every `claude mcp` call rewrites the same ~/.claude.json.
     private static let registrations = DispatchQueue(label: "architect.mcp-registration")
 
-    private static func register(_ path: String, _ add: Bool) {
-        guard let exe = Bundle.main.executablePath else { return }
+    private static func register(_ path: String, _ add: Bool, _ claude: String) {
+        guard ClaudeCommand.clean(claude) != nil, let exe = Bundle.main.executablePath else { return }
         let home = ProcessInfo.processInfo.environment["ARCHITECT_HOME"]
         // Reading Claude Code's file only to skip needless work; all writing goes through its CLI.
-        let config = (try? Data(contentsOf: URL(fileURLWithPath: NSHomeDirectory() + "/.claude.json")))
+        let config = (try? Data(contentsOf: URL(fileURLWithPath: ClaudeCommand.configFile(claude))))
             .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
         let server = (((config?["projects"] as? [String: Any])?[path] as? [String: Any])?["mcpServers"] as? [String: Any])?[McpServer.name] as? [String: Any]
         let current = server != nil && server?["command"] as? String == exe && (server?["env"] as? [String: String])?["ARCHITECT_HOME"] == home
         if add ? current : server == nil { return }
         func quote(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
-        var script = "claude mcp remove --scope local \(McpServer.name) >/dev/null 2>&1"
+        var script = "\(claude) mcp remove --scope local \(McpServer.name) >/dev/null 2>&1"
         if add {
-            script += "; claude mcp add --scope local \(McpServer.name)" + (home.map { " -e ARCHITECT_HOME=" + quote($0) } ?? "")
+            script += "; \(claude) mcp add --scope local \(McpServer.name)" + (home.map { " -e ARCHITECT_HOME=" + quote($0) } ?? "")
                 + " -- " + quote(exe) + " --mcp"
         }
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/bin/zsh")
-        p.arguments = ["-lc", script]  // a login shell, so `claude` is found even when the app was started from Finder
+        let p = ClaudeCommand.shell(claude, script)
         p.currentDirectoryURL = URL(fileURLWithPath: path)
-        p.standardInput = FileHandle.nullDevice; p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice
         guard (try? p.run()) != nil else { return }
         p.waitUntilExit()
     }

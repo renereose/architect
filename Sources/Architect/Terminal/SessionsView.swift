@@ -14,7 +14,20 @@ struct SessionsView: View {
         let columns = terminals.columns(project.id)
         Group {
             if columns.isEmpty {
-                EmptyState("terminal", "No terminal open in this project.", action: ("New Terminal", { terminals.newTerminal(in: project.id) })).panel()
+                VStack(spacing: Space.l) {
+                    EmptyState("terminal", "No terminal open in this project.", action: ("New Terminal", { terminals.newTerminal(in: project.id) }))
+                        .frame(maxHeight: 220)
+                    let ended = terminals.resumable(project)
+                    if !ended.isEmpty {
+                        VStack(alignment: .leading, spacing: Space.xxs) {
+                            Text("Claude sessions to resume").font(.ui(.caption, .semibold)).foregroundStyle(Theme.secondary)
+                                .padding(.leading, Space.m).padding(.bottom, Space.xxs)
+                            ForEach(ended.prefix(8)) { ResumeRow(session: $0, project: project) }
+                        }
+                        .frame(width: 340)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity).panel()
             } else {
                 GeometryReader { geo in panes(columns, in: geo.size) }
             }

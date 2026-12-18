@@ -51,6 +51,33 @@ Claude Code's `Stop` and `Notification` hooks become macOS notifications (`Notic
 - Nothing is shown for the project whose Sessions tab you are looking at.
 - They need an app bundle. Under `swift run` the Dock icon bounces instead.
 
+## Terminal status in the sidebar
+
+Every terminal row ends in a mark (`Terminal/WorkStatusMark.swift`), so does the pane header, and a folded project
+shows the most urgent one of its terminals (`WorkMark.rollUp`).
+
+| Mark | Status | Where it comes from |
+| --- | --- | --- |
+| Turning arc | Claude is working | The `UserPromptSubmit` hook; without our hooks, Claude's title starting with its animated glyph (◐ ◑ in 2.1.351) |
+| Filled ! | Claude is waiting for your answer | The `Notification` hook, or one of Claude's dialogs on screen (folder trust, permission: see `PromptScanner`). Cleared when you type into that terminal |
+| Dot | Claude finished, not looked at yet | The `Stop` hook while that terminal was not on screen. Becomes a ring when you look at it |
+| Ring | Claude waits for a prompt | A finished turn you have seen, or Claude's title starting with ✳ |
+| Cross | Claude exited | The shell is in front again without a hook saying so (a crash, a kill) |
+| Small triangle | Another program runs | The daemon's `busy` for anything but the shell and Claude: a server, a build, an editor |
+
+- Hook events carry the terminal's id (`ARCHITECT_TERMINAL_ID` in its environment), so Claude sessions in one folder
+  are told apart. `HookServer` also adds the sender's ancestors (`architect_pids`): an event from a Claude that Claude
+  itself started (`claude -p` from a tool call) has the same id, and is dropped when two Claudes sit between the hook
+  and the terminal's shell.
+- The daemon reports `working` (Claude's title) and `asking` (a dialog in its output) in `list`; an opened terminal
+  reads the title itself, so its mark does not wait for the next poll. What the hooks said wins over the title.
+- The folder-trust dialog comes before any hook can run, so only the output shows it: the daemon looks for the dialogs'
+  footers in the text, with escape sequences and whitespace taken out (Claude moves the cursor between words instead of
+  writing spaces).
+- A daemon started before `working` or `asking` existed does not send them. Until it is restarted ("Quit and Stop All
+  Terminals"), its terminals miss what only the daemon can tell.
+- Only Claude working animates, while it works; a running server keeps a still mark. See Energy.
+
 ## Energy
 
 - **Terminals are drawn by the GPU** (`setUseMetal` in `Terminals.swift`). With SwiftTerm's default renderer a Claude session that animates cost about 19% of a processor core in a release build, with the GPU about 7%, and under 1% while its tab is not showing. Set `ARCHITECT_TERMINAL_CPU=1` to get the default renderer back, to compare or if drawing looks wrong.

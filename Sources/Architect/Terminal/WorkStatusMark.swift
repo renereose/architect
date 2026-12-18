@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The mark for what Claude is doing in a terminal (see WorkMark). Each status has its own shape as well as its own
 /// colour: a turning arc while it works, a filled "!" when it waits for an answer, a dot when it finished unseen,
-/// a ring once seen, a cross when it exited.
+/// a ring once seen, a cross when it exited; a small triangle for another program running.
 struct WorkStatusMark: View {
     let mark: WorkMark
     /// The status in words next to it, for the pane header.
@@ -27,7 +27,7 @@ struct WorkStatusMark: View {
         case .working: Theme.blue
         case .needsInput: Theme.orange
         case .done, .idle: Theme.green
-        case .exited: Theme.secondary
+        case .exited, .running: Theme.secondary
         }
     }
 
@@ -45,6 +45,7 @@ struct WorkStatusMark: View {
         case .done: Circle().frame(width: 7, height: 7)
         case .idle: Circle().strokeBorder(lineWidth: 1.5).frame(width: 7, height: 7)
         case .exited: Image(systemName: "xmark").font(.ui(.glyph, .bold))
+        case .running: Image(systemName: "play.fill").font(.ui(.glyph))
         }
     }
 }

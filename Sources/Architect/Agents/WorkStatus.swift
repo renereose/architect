@@ -36,7 +36,8 @@ struct WorkState: Equatable {
 
 /// The status a terminal shows, in rising urgency: a folded project shows its most urgent one.
 enum WorkMark: Int, Comparable {
-    case idle, working, exited, done, needsInput
+    /// `running` is another program than Claude in front, as the daemon sees it (a server, a build, an editor).
+    case idle, running, working, exited, done, needsInput
 
     static func < (a: WorkMark, b: WorkMark) -> Bool { a.rawValue < b.rawValue }
 
@@ -44,6 +45,7 @@ enum WorkMark: Int, Comparable {
     var label: String {
         switch self {
         case .idle: "Ready"
+        case .running: "Running"
         case .working: "Working"
         case .exited: "Exited"
         case .done: "Ready"
@@ -55,6 +57,7 @@ enum WorkMark: Int, Comparable {
     var help: String {
         switch self {
         case .idle: "Claude is waiting for a prompt"
+        case .running: "A program is running"
         case .working: "Claude is working"
         case .exited: "Claude exited"
         case .done: "Claude finished, not looked at yet"

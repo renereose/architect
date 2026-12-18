@@ -5,6 +5,8 @@ import SwiftUI
 struct SendWithMenu: View {
     @Binding var selection: String?
     let root: String
+    /// The project's Claude command: another account has its own commands, agents and plugins.
+    let claude: String
     /// What nil stands for, where nil can be picked: the board's choice, when this is for one task.
     var inherited: String?
     @State private var commands: [String] = []
@@ -28,8 +30,8 @@ struct SendWithMenu: View {
         }
         .fixedSize()
         .accessibilityLabel("Send to dev with")
-        .task(id: root) {
-            let found = await Task.detached { [root] in SendWith.choices(in: root) }.value
+        .task(id: root + "\n" + claude) {
+            let found = await Task.detached { [root, claude] in SendWith.choices(in: root, config: ClaudeCommand.configDir(claude)) }.value
             (commands, agents) = found
         }
         .alert("Send to dev with", isPresented: $typing) {

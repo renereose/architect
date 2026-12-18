@@ -11,6 +11,7 @@ struct SidebarView: View {
     let addProject: () -> Void
     @State private var removing: Project?
     @State private var renaming: Project?
+    @State private var configuring: Project?
     @State private var newName = ""
     @State private var hovered: Project.ID?
     @AppStorage("sidebar") private var shown = true
@@ -65,6 +66,7 @@ struct SidebarView: View {
             Button("Cancel", role: .cancel) {}
         } message: { _ in Text("Only the name in Architect changes, not the folder.") }
         .renameTerminal($renamingTerminal)
+        .sheet(item: $configuring) { ProjectSettingsView(project: $0).environmentObject(store) }
     }
 
     /// A row that can be dragged to another place among its kind (`key` is "p:…" or "t:…"), and dropped on.
@@ -100,6 +102,7 @@ struct SidebarView: View {
 
     private func section(_ project: Project) -> some View {
         let sessions = terminals.sessions(of: project.id)
+        let ended = terminals.resumable(project)
         let folded = collapsed.contains(project.id.uuidString)
         let current = selection == project.id
         return VStack(alignment: .leading, spacing: Space.xxs) {
@@ -108,7 +111,7 @@ struct SidebarView: View {
                     Image(systemName: folded ? "chevron.right" : "chevron.down").font(.ui(.tiny, .semibold))
                         .foregroundStyle(Theme.secondary).frame(width: 16, height: Height.control).contentShape(Rectangle())
                 }
-                .buttonStyle(IconStyle()).opacity(sessions.isEmpty ? 0 : 1).disabled(sessions.isEmpty)
+                .buttonStyle(IconStyle()).opacity(sessions.isEmpty && ended.isEmpty ? 0 : 1).disabled(sessions.isEmpty && ended.isEmpty)
                 .accessibilityLabel(folded ? "Show terminals" : "Hide terminals")
                 HStack(spacing: Space.s) {
                     Text(project.name).font(.ui(.body, .semibold))
@@ -142,10 +145,16 @@ struct SidebarView: View {
                 Button("Rename…") { newName = project.name; renaming = project }
                 Button("Move Up") { store.moveProject(project.id, by: -1) }.disabled(project.id == store.projects.first?.id)
                 Button("Move Down") { store.moveProject(project.id, by: 1) }.disabled(project.id == store.projects.last?.id)
+                Button("Project Settings…") { configuring = project }
                 Divider()
                 Button("Remove from Architect…", role: .destructive) { removing = project }
             }
-            if !folded { ForEach(sessions) { row($0, project) } }
+            if !folded {
+                ForEach(sessions) { row($0, project) }
+                ForEach(ended) { c in
+                    ResumeRow(session: c, project: project) { selection = project.id; tab = .sessions }
+                }
+            }
         }
     }
 
@@ -157,7 +166,7 @@ struct SidebarView: View {
         // Not a Button: a button would not let the row be dragged. A double-click renames; its first click shows it.
         let row = HStack(spacing: Space.m) {
             PromptTile(title: s.title, mark: mark)
-            Text(name).font(.ui(.body)).foregroundStyle(selected ? Theme.primary : Theme.terminalText).lineLimit(1).layoutPriority(1)
+            Text(name).font(.ui(.body, mark == .needsInput ? .semibold : .regular)).foregroundStyle(selected ? Theme.primary : Theme.terminalText).lineLimit(1).layoutPriority(1)
             if !terminals.isNamed(s) {  // a named terminal or Claude session does not need its folder
                 Text(folder.abbreviatingHome).font(.ui(.caption)).foregroundStyle(Theme.secondary)
                     .lineLimit(1).truncationMode(.middle)

@@ -88,7 +88,7 @@ struct CycleStrip: View {
         defer { if n > 0 { Toast.shared.show(n == 1 ? "Sent 1 task to dev" : "Sent \(n) tasks to dev", icon: "paperplane") } }
         for t in project.startable(in: c) {
             let with = t.sendWith ?? project.sendWith ?? ""
-            guard let session = terminals.startClaude(in: project, prompt: "Task \(project.ref(t)): " + t.prompt, with: with) else { continue }
+            guard let session = terminals.startClaude(in: project, prompt: "Task \(project.ref(t)): " + t.prompt, with: with, name: t.title, task: t.id) else { continue }
             project.tasks.set(t.id) {
                 $0.status = .dev
                 $0.session = TaskSession(id: session, name: SendWith.label(with))

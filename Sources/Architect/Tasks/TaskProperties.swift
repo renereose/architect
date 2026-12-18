@@ -31,17 +31,20 @@ struct TaskProperties: View {
             }
             row("Assignee") {
                 VStack(alignment: .leading, spacing: Space.s) {
-                    TaskAssigneeMenu(assignee: $task.assignee, root: project.activePath)
+                    TaskAssigneeMenu(assignee: $task.assignee, root: project.activePath, claude: project.claude)
                     if !isDraft, task.assignee != nil, task.assignee != TaskItem.me, project.tasks.sendCheck(task.id) != .notOpen {
                         Button("Send to dev") { onSend() }.buttonStyle(ArchButton(primary: true))
                     }
-                    if task.status == .dev, let s = task.session {
+                    if task.status == .dev || task.status == .review, let s = task.session {
                         let live = sessionName(s.id)
+                        let claude = live == nil ? project.session(for: task.id) : nil
                         Button { onSession(s) } label: {
-                            Label(live ?? s.name, systemImage: "terminal").font(.ui(.body)).lineLimit(1)
+                            Label(live ?? (claude == nil ? s.name : "Resume \(s.name)"), systemImage: live == nil && claude != nil ? "arrow.clockwise" : "terminal")
+                                .font(.ui(.body)).lineLimit(1)
                         }
-                        .buttonStyle(LinkStyle(tint: live == nil ? Theme.secondary : Theme.accent)).disabled(live == nil)
-                        .help(live == nil ? "That terminal has ended" : "Go to the terminal working on it")
+                        .buttonStyle(LinkStyle(tint: live == nil && claude == nil ? Theme.secondary : Theme.accent)).disabled(live == nil && claude == nil)
+                        .help(live != nil ? "Go to the terminal working on it"
+                              : claude.map { "Its terminal has ended. Opens Claude's session on it again (\($0.command) --resume)." } ?? "That terminal has ended")
                     }
                 }
             }
