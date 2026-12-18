@@ -31,6 +31,8 @@ Sources are in `Sources/Architect`, one folder per feature. `main.swift` and `Re
 - `Terminal/`: daemon and its client, terminal panes, Sessions tab
 - `Tasks/`, `Decisions/`, `Code/`, `Browser/`, `Overview/`, `Skills/`, `Runs/`, `Runtime/`, `Architecture/`, `Disk/`: one tab each
 - `Theme/`: palette, theme settings, shared controls
+- `Settings/`: the Settings window and its shortcut editor, built from the declared settings
+- `Plugins/`: plugins from Git or a folder: reading, install and review, panels and their bridge
 
 ## Code conventions
 

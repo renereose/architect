@@ -16,20 +16,27 @@
 
 </div>
 
-Architect is a native SwiftUI Mac app. Each project in the sidebar keeps its own terminals, task board, decisions log, code editor, browser, agent runs, runtime status and architecture diagram. Agents running in Claude Code file their plans and follow-ups on the board themselves, through an MCP server and hooks that Architect sets up per project folder.
+Architect is a native SwiftUI Mac app. Each project in the sidebar keeps its own terminals, task board, decisions log, code editor, browser, agent runs, runtime status and architecture diagram. Agents running in Claude Code file their plans and follow-ups on the board themselves, through an MCP server and hooks that Architect sets up per project folder. Every action is a command (⇧⌘P) with a shortcut you can change, every setting is in one file, and plugins can add themes, commands and panels.
 
-> **Release status.** The current release is **v0.2.0**; [CHANGELOG.md](CHANGELOG.md) says what is new. It is an early version: see the [limitations](#limitations) before relying on it.
+> **Release status.** The current release is **v0.2.0**; [CHANGELOG.md](CHANGELOG.md) says what is new, including what is built since and not yet released: this page describes that newer state. It is an early version: see the [limitations](#limitations) before relying on it.
 
 ## Features
 
 | | | |
 | --- | --- | --- |
-| 📋 **Tasks**<br>Kanban board: From agents, Ready, In dev, Review, Done. Drag cards between columns. | 🖥️ **Sessions**<br>Terminals owned by a background daemon, so they survive quitting the app. | 💻 **Code**<br>Monaco editor with a file tree, quick open (⌘P), git status marks and file operations. |
+| 📋 **Tasks**<br>A board like an issue tracker: ids (ARC-12), triage of what agents file, priority, labels, sub-tasks, cycles, saved views, single-key actions. | 🖥️ **Sessions**<br>Terminals owned by a background daemon, so they survive quitting the app. Shows what Claude is doing in each. | 💻 **Code**<br>Monaco editor with a file tree, quick open (⌘P), search across files, git marks, and a Changes panel to stage, revert and commit. |
 | 🧭 **Overview**<br>What needs you: proposed decisions, tasks to review, live Claude sessions, commits. | ✅ **Decisions**<br>Agents propose, you accept or reject. Rejected ones stay listed. | 🧩 **Skills & agents**<br>A graph of the project's `.claude` commands, agents and skills. |
-| 🗺️ **Architecture**<br>A service graph from `.architect/architecture.json`, with runtime status on top. | 🌐 **Browser**<br>WebKit tabs per project, a console, and send an error to an agent as a task. | 🤖 **Agent runs**<br>Main session, subagents, models and tokens, read from Claude Code transcripts. |
+| 🗺️ **Architecture**<br>A service graph from `.architect/architecture.json`, with runtime status on top. | 🌐 **Browser**<br>WebKit tabs per project, or an installed Chromium browser. A console, and send an error to an agent as a task. | 🤖 **Agent runs**<br>Main session, subagents, models and tokens, read from Claude Code transcripts. |
 | ⚙️ **Runtime**<br>Docker containers and the processes in your terminals, mapped to ports. | 💾 **Disk**<br>What each project costs: `node_modules`, build output, worktrees, Docker. | 🌿 **Branches and worktrees**<br>Switch branch, list and create worktrees from the header. |
 
-A tour of every tab is in [docs/FEATURES.md](docs/FEATURES.md).
+Also:
+
+- **Command palette** (⇧⌘P): every action, tab, theme and project, and the commands of your plugins.
+- **Settings** (⌘,): sections, search, live previews, a shortcut editor and a project scope, backed by one `settings.json` that applies when you save it. See [docs/SETTINGS.md](docs/SETTINGS.md).
+- **Plugins**: Git repositories that add themes, commands, icons, languages, snippets, settings, shortcuts and panels. See [docs/PLUGINS.md](docs/PLUGINS.md).
+- **Update notices**: Architect tells you when a new release is out, with its notes and a download.
+
+A tour of every tab is in [docs/FEATURES.md](docs/FEATURES.md), and the task model and board in [docs/TASKS.md](docs/TASKS.md).
 
 <img src="docs/images/sessions.png" alt="Four terminals split to the right and downwards" width="900">
 
@@ -37,7 +44,7 @@ A tour of every tab is in [docs/FEATURES.md](docs/FEATURES.md).
 
 <table>
 <tr>
-<td width="50%"><img src="docs/images/task-editor.png" alt="Task editor"><br><sub><b>Task editor.</b> Title, description, column, dropped files. Save, or Save and Send to Dev (⇧⌘↩).</sub></td>
+<td width="50%"><img src="docs/images/task-editor.png" alt="Task editor"><br><sub><b>Task editor.</b> Title, description, column, dropped files. Create, or Create and Send to Dev (⇧⌘↩).</sub></td>
 <td width="50%"><img src="docs/images/overview.png" alt="Overview"><br><sub><b>Overview.</b> A plain status page; each row opens the tab it came from.</sub></td>
 </tr>
 <tr>
@@ -52,7 +59,7 @@ A tour of every tab is in [docs/FEATURES.md](docs/FEATURES.md).
 
 ## Themes
 
-One theme colors the app, the terminals and the code editor. Six are built in (Architect Dark and Light, Monokai Pro, Dracula, Nord, Solarized Light). Settings (⌘,) can copy one into a theme of your own and edit its colors.
+One theme colors the app, the terminals and the code editor. Six are built in (Architect Dark and Light, Monokai Pro, Dracula, Nord, Solarized Light). Settings (⌘,) can copy one into a theme of your own and edit its colors, and imports themes from Architect, iTerm2 and Ghostty files. Plugins can add themes too.
 
 <img src="docs/images/themes.png" alt="The task editor in Monokai Pro, Architect Light, Dracula and Nord" width="900">
 
@@ -62,7 +69,7 @@ One theme colors the app, the terminals and the code editor. Six are built in (A
 
 ```mermaid
 flowchart LR
-    CC["Claude Code<br>in an Architect terminal"] -->|MCP: add_task, update_task,<br>list_tasks, propose_decision| MCP["Architect --mcp"]
+    CC["Claude Code<br>in an Architect terminal"] -->|MCP: tasks, cycles,<br>milestones, decisions| MCP["Architect --mcp"]
     CC -->|hooks| HS["hooks.sock"]
     MCP --> HS
     HS --> APP["Architect app<br>board, decisions, notifications"]
@@ -71,11 +78,43 @@ flowchart LR
     APP -->|"Send to dev"| D
 ```
 
-- **MCP server.** Agents call `add_task`, `list_tasks`, `update_task` and `propose_decision` themselves, and are told to file plan steps and decisions unasked.
-- **Hooks.** Claude Code hooks in `.claude/settings.local.json` post events to the app, which become notifications when Claude finishes or waits for you.
+- **MCP server.** Agents call `add_task`, `list_tasks`, `get_task`, `update_task`, `comment_task`, `add_cycle`, `add_milestone` and `propose_decision` themselves, and are told to keep the board true and to file plan steps and decisions unasked. A Claude session that starts in a project is handed its open tasks. Arguments are in [docs/TASKS.md](docs/TASKS.md#how-agents-use-the-board).
+- **Hooks.** Claude Code hooks in `.claude/settings.local.json` post events to the app, which become notifications when Claude finishes or waits for you, and a working, needs-input or ready mark on each Claude terminal.
 - **Send to dev.** Starts a Claude session in a new terminal with the task as its prompt. "Send to dev with" can instead start a slash command (for example `/work`, with the task as its text) or a named agent, from the project, your user folder or enabled plugins.
 
 Both are installed per project folder, never globally, and can be switched off in Settings.
+
+## Keyboard shortcuts
+
+Every shortcut can be changed in Settings › Keyboard; these are the defaults.
+
+| Keys | Action |
+| --- | --- |
+| ⇧⌘P | Command palette |
+| ⌘, | Settings |
+| ⌘1 to ⌘9 | Overview, Tasks, Sessions, Code, Browser, Agent runs, Skills & agents, Decisions, Runtime |
+| ⌘B | Show or hide the sidebar |
+| ⌘T | New terminal (in the Browser tab: new browser tab) |
+| ⌘D, ⇧⌘D | Split the terminal to the right, downwards |
+| ⌘W | Close the open file, browser tab or pane, else the window |
+| ⇧⌘N | New window |
+| ⌘N | New file in the Code tab |
+| ⌘S | Save |
+| ⌘P | Go to file |
+| ⇧⌘F | Search in files |
+| ⌃G | Go to line |
+| ⌃⇧G, ⇧⌘E | Show changes, show files |
+| ⌥Z | Wrap lines |
+| ⌘+, ⌘-, ⌘0 | Editor text size (terminal text size while a terminal has focus) |
+| ⌘F, ⌘K | Find in a terminal, clear it |
+| ⌘[, ⌘] | Focus the previous or next pane (back and forward in the Browser tab) |
+| ⌥⌘ and an arrow | Focus the pane in that direction |
+| ⇧⌥⌘ and an arrow | Move the pane |
+| ⇧⌘↩, ⌃⌘= | Zoom a pane, equalize panes |
+| ⌘L, ⌘R, ⌥⌘J | Browser: address, reload, console |
+| ⇧⌘↩ | In a new task: Create and Send to Dev |
+
+The board has single-key actions (`c` new task, `j` and `k` move, `s` `p` `l` `a` `e` set a field, `⌘K` all actions): see [docs/TASKS.md](docs/TASKS.md#keys).
 
 ## Install
 
@@ -97,15 +136,15 @@ Needs a Swift toolchain (Xcode or the Command Line Tools). You can also open `Pa
 
 ## Roadmap
 
-Planned: a git worktree per task, a review and diff tab, a cross-project "needs you" inbox, cost per task, saved workflows, a ports and env panel, session search, a CLAUDE.md editor, notarized builds, an Intel build, update checks, terminal search and splitting terminals downwards. Details in [docs/ROADMAP.md](docs/ROADMAP.md).
+Planned: a git worktree per task, a cross-project "needs you" inbox, cost per task, saved workflows, a ports and env panel, session search, a CLAUDE.md editor, notarized builds with in-place updates, and an Intel build. Details in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Limitations
 
 - Not notarized: macOS blocks the first open.
-- Apple silicon only, no update check.
+- Apple silicon only. Updates are downloaded for you but installed by hand.
 - Works with Claude Code only.
-- Terminals have no search.
-- Sign-in popups in the Browser tab don't work.
+- Sign-in popups in the built-in Browser view don't work.
+- Some settings are declared and shown but nothing reads them yet ([list](docs/SETTINGS.md#known-gaps)).
 - Much of the interface has been tested headlessly but not clicked through by hand.
 - The icon is a placeholder.
 
@@ -114,6 +153,9 @@ The full list is in [docs/ROADMAP.md](docs/ROADMAP.md#limitations).
 ## Docs
 
 - [Features tour](docs/FEATURES.md): every tab with screenshots
+- [Settings](docs/SETTINGS.md): how they work, where they live, and every setting
+- [Tasks](docs/TASKS.md): the task model, views, keys, cycles, milestones, and the agent tools
+- [Plugins](docs/PLUGINS.md): write, test, share and list a plugin; permissions and security
 - [Roadmap and limitations](docs/ROADMAP.md)
 - [Development notes](docs/DEVELOPMENT.md): how it fits together, testing, releasing
 - [Contributing](CONTRIBUTING.md)

@@ -4,6 +4,32 @@ All notable changes are listed here, in the form of [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Added
+
+- A command palette on ⇧⌘P. Every action is a command with an id, and every shortcut can be changed.
+- Settings are declared once and kept in `settings.json`, which applies as soon as you save it. A project can override them in `<project>/.architect/settings.json`. See [docs/SETTINGS.md](docs/SETTINGS.md).
+- A rebuilt Settings window: sections, search, live previews of the terminal and the editor, a shortcut editor, and theme import (Architect JSON, iTerm2 `.itermcolors`, Ghostty) and export. The welcome wizard asks the settings flagged for it.
+- Tasks modelled on an issue tracker: ids such as ARC-12, triage of what agents file, priority, labels, estimate, due date, sub-tasks, relations and blocked, activity with comments, and a detail view. See [docs/TASKS.md](docs/TASKS.md).
+- Board views: saved views, filter chips, grouping with swimlanes, a list layout, and single-key actions (`c`, `j`, `k`, `s`, `p` and more) that can be rebound.
+- Cycles (waves, or dated sprints with rollover, a record and a chart), milestones, and "Start cycle".
+- Agent tools `get_task`, `comment_task`, `add_cycle` and `add_milestone`; `add_task` and `update_task` take priority, labels, estimate, parent, `blocked_by`, assignee, cycle and milestone. A Claude session that starts in a project is handed its open tasks.
+- Code tab: search across files (⇧⌘F), git marks in the gutter, compare with HEAD, go to line (⌃G), preview tabs, autosave, and settings for font, indentation, wrapping, minimap and more.
+- A Changes panel in the Code tab: every changed file with its diff, stage, unstage, revert and commit, and a read-only view against the branch point.
+- Terminals: settings for font, cursor, scrollback, shell, arguments and environment; find (⌘F); ⌘-click on links and file paths; names; moving focus between panes and moving panes; zoom; equalize; reordering in the sidebar.
+- A status mark per Claude terminal: working, needs input, ready.
+- The Browser tab can use an installed Chromium browser (Chrome, Chromium, Brave, Edge, Arc, Vivaldi, Opera, or another app you pick) over its debugging port.
+- A notice when a newer release is out, with its notes and a download. See [docs/FEATURES.md](docs/FEATURES.md#updates).
+- Plugins: Git repositories with a `plugin.json` that add themes, commands, icons, languages, snippets, settings and shortcuts; panels (a project tab, an Overview card or a terminal pane button) in a web view with a permissioned bridge; and a public index in `plugins/index.json`. See [docs/PLUGINS.md](docs/PLUGINS.md).
+
+### Changed
+
+- The board has seven statuses: From agents, Backlog, Ready, In dev, Review, Done and Canceled.
+- ⌘+, ⌘- and ⌘0 in a terminal change the terminal font size setting, so every terminal follows.
+
+### Fixed
+
+- Edge labels in the Architecture graph no longer overlap each other.
+
 ## [0.2.0] - 2026-12-16
 
 Coming from 0.1.0: choose "Quit and Stop All Terminals" before replacing the app, and do not go back to 0.1.0

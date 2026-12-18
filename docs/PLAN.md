@@ -14,11 +14,15 @@ diagram and browser.
 
 - Native SwiftUI, built as a Swift package so it runs with `swift run` and opens in Xcode.
 - The app replaces Rex: it embeds its own terminals rather than driving Rex Server.
-- Browser pane uses WebKit (WKWebView). True Chromium comes from driving the installed
-  Chrome over the DevTools protocol, not from embedding it.
+- Browser pane uses WebKit (WKWebView) by default. Chromium is not embedded: the `browser.engine` setting makes
+  the tab drive an installed Chromium browser over the DevTools protocol, on a profile of Architect's own.
 - Agents report to the app through an MCP server they call themselves; hooks are the passive
   second channel. Both are installed per project folder, never globally.
 - Data lives in `~/Library/Application Support/Architect/` for now.
+- Every setting is declared once and kept in `settings.json` (`docs/SETTINGS.md`); every action is a command with a
+  rebindable shortcut.
+- Plugins add data and panels, never code that Architect runs: only a command line the owner allowed runs, and a
+  panel's page runs in a web view that reaches the app through a permissioned bridge (`docs/PLUGINS.md`).
 
 ## Milestones
 
@@ -113,7 +117,33 @@ diagram and browser.
    - Energy: terminals are drawn by the GPU, polling stops while no window can be seen and slows while another
      app is in front, and the hook server sleeps until an agent calls. See `docs/DEVELOPMENT.md`.
 
+18. **Commands and settings (done).**
+   - Every action is a command with an id (`App/Commands.swift`), listed in the command palette (⇧⌘P); every shortcut can
+     be changed, and plugins add commands.
+   - Every setting is declared once (`Core/Setting.swift`, `Core/Settings.swift`) and kept in `settings.json`, which applies
+     when saved by hand. A project overrides them in `<project>/.architect/settings.json`. The Settings window (`Settings/`)
+     and the welcome wizard are built from the declarations. See `docs/SETTINGS.md`. Eleven settings are declared but no
+     code reads them yet (listed there).
+19. **Tasks like an issue tracker (done).**
+   - Ids (ARC-12), triage of what agents file, priority, labels, estimate, due date, sub-tasks, relations, blocked, activity
+     and a detail view (`Tasks/TaskRules.swift`).
+   - Saved views, filter chips, grouping with swimlanes, a list layout and single-key actions.
+   - Cycles (waves or dated sprints with rollover and a record) and milestones (`Tasks/CycleRules.swift`).
+   - Agents get `get_task`, `comment_task`, `add_cycle` and `add_milestone`, more fields on `add_task` and `update_task`,
+     and a starting Claude session is handed the board. See `docs/TASKS.md`.
+20. **Editor and terminals to standard (done).**
+   - Code: search across files, git marks in the gutter, compare with HEAD, go to line, preview tabs, autosave and editor
+     settings. A Changes panel with diffs, stage, revert and commit.
+   - Terminals: settings, find, links, names, moving focus and panes, zoom, reordering, and a status mark for what Claude is
+     doing (`Agents/WorkStatus.swift`).
+21. **Chromium, updates and plugins (done).**
+   - The Browser tab can drive an installed Chromium browser over its debugging port (`Browser/Chromium*.swift`).
+   - Update notices from GitHub's latest release (`Core/Updates.swift`); no in-place install.
+   - Plugins (`Plugins/`): themes, commands, icons, languages, snippets, settings, keys and panels with a permissioned
+     bridge, and an index in `plugins/index.json`. See `docs/PLUGINS.md`.
+   - The Architecture graph's edge labels no longer overlap.
+
 ## Later
 
-Git worktree per task, review/diff tab, cross-project "needs you" inbox, cost per task,
+Git worktree per task, cross-project "needs you" inbox, cost per task,
 saved workflows, ports/env panel, session search, CLAUDE.md editor.
