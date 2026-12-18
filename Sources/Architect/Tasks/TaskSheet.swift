@@ -52,7 +52,7 @@ struct TaskSheet: View {
                     Picker("Column", selection: $task.status) { ForEach(TaskStatus.allCases) { Text($0.title).tag($0) } }.labelsHidden().fixedSize()
                 }
                 option("Send to dev with") {
-                    SendWithMenu(selection: $task.sendWith, root: project.activePath, inherited: project.sendWith ?? "")
+                    SendWithMenu(selection: $task.sendWith, root: project.activePath, claude: project.claude, inherited: project.sendWith ?? "")
                 }
                 Spacer()
             }

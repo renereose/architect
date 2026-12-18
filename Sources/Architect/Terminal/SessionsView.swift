@@ -14,6 +14,15 @@ struct SessionsView: View {
                     Image(systemName: "terminal").font(.system(size: 26)).foregroundStyle(Theme.secondary)
                     Text("No terminal open in this project").font(.system(size: 13)).foregroundStyle(Theme.secondary)
                     Button("New terminal") { terminals.newTerminal(in: project.id) }.buttonStyle(ArchButton(primary: true))
+                    let ended = terminals.resumable(project)
+                    if !ended.isEmpty {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Claude sessions to resume").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.secondary)
+                                .padding(.leading, 10).padding(.bottom, 2)
+                            ForEach(ended.prefix(8)) { ResumeRow(session: $0, project: project) }
+                        }
+                        .frame(width: 340).padding(.top, 12)
+                    }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity).panel()
             } else {
@@ -32,5 +41,8 @@ struct SessionsView: View {
                 }
             }
         }
+        // Whatever finished in these panes has now been seen.
+        .onAppear { terminals.seen() }
+        .onChange(of: columns) { terminals.seen() }
     }
 }

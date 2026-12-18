@@ -51,6 +51,25 @@ Claude Code's `Stop` and `Notification` hooks become macOS notifications (`Notic
 - Nothing is shown for the project whose Sessions tab you are looking at.
 - They need an app bundle. Under `swift run` the Dock icon bounces instead.
 
+## Terminal status in the sidebar
+
+Every terminal row ends in a mark (`StatusDot.swift`), and a folded project shows the most urgent one of its terminals.
+
+| Mark | Status | Where it comes from |
+| --- | --- | --- |
+| Grey ring | Idle | The shell is at its prompt, or Claude's window title starts with ✳ and no hook said more |
+| Blue dot | Running | A program other than the shell (or Claude) runs |
+| Turning blue arc | Claude is working | The `UserPromptSubmit` hook, then Claude's title starting with its animated glyph (◐ ◑ in 2.1.351) |
+| Orange circle with ? | Claude is waiting for your answer | The `Notification` hook, or one of Claude's dialogs on screen (folder trust, permission: see `PromptScanner`). Cleared when you type into that terminal |
+| Green dot in a ring | Claude finished, ready for review | The `Stop` hook while that terminal was not on screen. Becomes done when you look at it |
+| Green check | Claude finished, reviewed | The `Stop` hook while that terminal was on screen, or a review looked at. Cleared when you type a new prompt |
+
+- The daemon reports `busy` and `asking` in `list`; an opened terminal reads the title itself, so its mark does not wait for the next poll.
+- The folder-trust dialog comes before any hook can run, so only the output shows it: the daemon looks for the dialogs' footers in the text, with escape sequences and whitespace taken out (Claude moves the cursor between words instead of writing spaces).
+- A hook finds its terminal by process: `HookServer` adds the sender's ancestors to the payload (`architect_pids`), and the terminal is the one whose shell is among them. No change to the hook command was needed.
+- A daemon started before `busy` or `asking` existed does not send them. Until it is restarted ("Quit and Stop All Terminals"), its terminals miss what only the daemon can tell.
+- Only Claude working animates, while it works; a running server keeps a still dot. See Energy.
+
 ## Energy
 
 - **Terminals are drawn by the GPU** (`setUseMetal` in `Terminals.swift`). With SwiftTerm's default renderer a Claude session that animates cost about 19% of a processor core in a release build, with the GPU about 7%, and under 1% while its tab is not showing. Set `ARCHITECT_TERMINAL_CPU=1` to get the default renderer back, to compare or if drawing looks wrong.

@@ -7,11 +7,13 @@ import Observation
 final class Preferences {
     static let shared = Preferences(file: supportDir.appendingPathComponent("settings.json"))
 
-    private struct Saved: Codable { var theme: String; var customThemes: [Palette]; var connectClaude: Bool? }
+    private struct Saved: Codable { var theme: String; var customThemes: [Palette]; var connectClaude: Bool?; var tabNames: Bool? }
     private(set) var current = Palette.architectDark
     private(set) var custom: [Palette] = []
     /// Whether projects get our Claude Code hooks and MCP server. Changed through `Store.connectClaude`, which installs them.
     var connectClaude = true { didSet { save() } }
+    /// Whether the top bar names every project tab, or only the current one.
+    var tabNames = false { didSet { save() } }
     /// Shows the welcome wizard. Not saved.
     var welcome = false
     @ObservationIgnored private let file: URL
@@ -26,6 +28,7 @@ final class Preferences {
         custom = saved.customThemes
         current = (Palette.builtIn + custom).first { $0.id == saved.theme } ?? current
         _connectClaude = saved.connectClaude ?? true
+        _tabNames = saved.tabNames ?? false
     }
 
     func isCustom(_ id: String) -> Bool { custom.contains { $0.id == id } }
@@ -67,6 +70,6 @@ final class Preferences {
     private func save() {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try? encoder.encode(Saved(theme: current.id, customThemes: custom, connectClaude: connectClaude)).write(to: file, options: .atomic)
+        try? encoder.encode(Saved(theme: current.id, customThemes: custom, connectClaude: connectClaude, tabNames: tabNames)).write(to: file, options: .atomic)
     }
 }

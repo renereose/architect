@@ -22,17 +22,26 @@ enum ProjectTab: String, CaseIterable, Identifiable {
     }
 }
 
-/// The project's tabs, as icons. The current one also shows its name.
+/// The project's tabs, as icons. The current one also shows its name, or every one does when Settings asks for
+/// tab names and the window is wide enough for them.
 struct ProjectTabs: View {
     @Binding var tab: ProjectTab
 
     var body: some View {
+        if Preferences.shared.tabNames {
+            ViewThatFits(in: .horizontal) { tabs(named: true); tabs(named: false) }
+        } else {
+            tabs(named: false)
+        }
+    }
+
+    private func tabs(named: Bool) -> some View {
         HStack(spacing: 1) {
             ForEach(Array(ProjectTab.allCases.enumerated()), id: \.element) { i, t in
                 Button { tab = t } label: {
                     HStack(spacing: 5) {
                         Image(systemName: t.icon).font(.system(size: 11))
-                        if tab == t { Text(t.rawValue).font(.system(size: 12, weight: .medium)).fixedSize() }
+                        if named || tab == t { Text(t.rawValue).font(.system(size: 12, weight: .medium)).fixedSize() }
                     }
                     .foregroundStyle(tab == t ? Theme.primary : Theme.secondary)
                     .padding(.horizontal, 8).frame(height: 26)

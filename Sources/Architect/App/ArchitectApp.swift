@@ -97,6 +97,7 @@ struct ArchitectApp: App {
             }
             CommandGroup(before: .sidebar) {
                 Button(sidebar ? "Hide Sidebar" : "Show Sidebar") { sidebar.toggle() }.keyboardShortcut("b")
+                Button(Preferences.shared.tabNames ? "Hide Tab Names" : "Show Tab Names") { Preferences.shared.tabNames.toggle() }
                 Divider()
                 ForEach(Array(ProjectTab.allCases.enumerated()), id: \.element) { i, t in
                     let button = Button(t.rawValue) { tab = t }
@@ -107,6 +108,7 @@ struct ArchitectApp: App {
         }
         Settings {
             TabView {
+                GeneralSettingsView().tabItem { Label("General", systemImage: "gearshape") }
                 ThemeSettingsView().tabItem { Label("Themes", systemImage: "paintpalette") }
                 ConnectClaudeView().padding(24).frame(width: 720, alignment: .leading).background(Theme.bg)
                     .tabItem { Label("Claude Code", systemImage: "asterisk") }

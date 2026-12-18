@@ -11,6 +11,7 @@ struct SidebarView: View {
     let addProject: () -> Void
     @State private var removing: Project?
     @State private var renaming: Project?
+    @State private var configuring: Project?
     @State private var newName = ""
     @State private var hovered: Project.ID?
     @AppStorage("sidebar") private var shown = true
@@ -59,6 +60,7 @@ struct SidebarView: View {
             Button("Rename") { store.renameProject(project.id, to: newName) }
             Button("Cancel", role: .cancel) {}
         } message: { _ in Text("Only the name in Architect changes, not the folder.") }
+        .sheet(item: $configuring) { ProjectSettingsView(project: $0).environmentObject(store) }
     }
 
     private func remove(_ project: Project) {
@@ -83,6 +85,7 @@ struct SidebarView: View {
 
     private func section(_ project: Project) -> some View {
         let sessions = terminals.sessions(of: project.id)
+        let ended = terminals.resumable(project)
         let folded = collapsed.contains(project.id.uuidString)
         let current = selection == project.id
         return VStack(alignment: .leading, spacing: 2) {
@@ -91,13 +94,18 @@ struct SidebarView: View {
                     Image(systemName: folded ? "chevron.right" : "chevron.down").font(.system(size: 9, weight: .semibold))
                         .foregroundStyle(Theme.secondary).frame(width: 16, height: 26).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).opacity(sessions.isEmpty ? 0 : 1).disabled(sessions.isEmpty)
+                .buttonStyle(.plain).opacity(sessions.isEmpty && ended.isEmpty ? 0 : 1).disabled(sessions.isEmpty && ended.isEmpty)
                 .accessibilityLabel(folded ? "Show terminals" : "Hide terminals")
                 Button { selection = project.id } label: {
                     HStack(spacing: 6) {
                         Text(project.name).font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(current ? Theme.primary : Theme.secondary).lineLimit(1)
-                        if folded { Text("\(sessions.count)").font(.system(size: 11)).foregroundStyle(Theme.secondary).opacity(sessions.isEmpty ? 0 : 1) }
+                        if folded, !sessions.isEmpty {
+                            Text("\(sessions.count)").font(.system(size: 11)).foregroundStyle(Theme.secondary)
+                            // Folded away, the terminals still say when one of them works or wants the owner.
+                            let status = terminals.status(of: project.id)
+                            if status != .idle { StatusDot(status: status) }
+                        }
                         Spacer(minLength: 0)
                         if hovered != project.id, let r = disk.reports[project.id] {
                             Text(ByteCountFormatter.string(fromByteCount: r.total, countStyle: .file))
@@ -123,16 +131,23 @@ struct SidebarView: View {
                 Button("Rename…") { newName = project.name; renaming = project }
                 Button("Move Up") { store.moveProject(project.id, by: -1) }.disabled(project.id == store.projects.first?.id)
                 Button("Move Down") { store.moveProject(project.id, by: 1) }.disabled(project.id == store.projects.last?.id)
+                Button("Project Settings…") { configuring = project }
                 Divider()
                 Button("Remove from Architect…", role: .destructive) { removing = project }
             }
-            if !folded { ForEach(sessions) { row($0, project) } }
+            if !folded {
+                ForEach(sessions) { row($0, project) }
+                ForEach(ended) { c in
+                    ResumeRow(session: c, project: project) { selection = project.id; tab = .sessions }
+                }
+            }
         }
     }
 
     private func row(_ s: SessionInfo, _ project: Project) -> some View {
         let selected = selection == project.id && tab == .sessions && terminals.focusedPane(project.id) == s.id
         let name = terminals.name(s)
+        let status = terminals.status(s)
         return Button {
             selection = project.id
             tab = .sessions
@@ -140,18 +155,20 @@ struct SidebarView: View {
         } label: {
             HStack(spacing: 8) {
                 PromptTile(title: s.title)
-                Text(name).font(.system(size: 12.5)).foregroundStyle(selected ? Theme.primary : Theme.terminalText).lineLimit(1).layoutPriority(1)
+                Text(name).font(.system(size: 12.5, weight: status == .waiting ? .semibold : .regular))
+                    .foregroundStyle(selected || status == .waiting ? Theme.primary : Theme.terminalText).lineLimit(1).layoutPriority(1)
                 if name == s.title {  // a named Claude session does not need its folder
                     Text(s.cwd.abbreviatingHome).font(.system(size: 11.5)).foregroundStyle(Theme.secondary)
                         .lineLimit(1).truncationMode(.middle)
                 }
                 Spacer(minLength: 0)
+                StatusDot(status: status)
             }
             .padding(.leading, 10).padding(.trailing, 8).frame(height: 30)
             .hoverRow(selected: selected, radius: 8)
         }
         .buttonStyle(.plain)
-        .help(name + "\n" + s.cwd.abbreviatingHome)
+        .help(name + "\n" + s.cwd.abbreviatingHome + "\n" + status.label)
         .contextMenu {
             Button("Open to the Side") {
                 selection = project.id

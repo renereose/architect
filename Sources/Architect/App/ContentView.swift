@@ -27,6 +27,8 @@ struct ContentView: View {
         .ignoresSafeArea(edges: .top)  // content runs up beside the traffic lights
         .background(Theme.window.ignoresSafeArea())
         .task {
+            store.onHook = { [weak terminals] in terminals?.note($0) }
+            terminals.store = store
             terminals.start(); store.startCapture()
             if store.isNew { preferences.welcome = true }
             showingUnreadable = store.unreadable != nil  // set here: an alert already on at the first draw never shows

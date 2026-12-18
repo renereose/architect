@@ -13,10 +13,14 @@ import Darwin
 ///
 ///   {"op":"list"}
 ///       Reply: one JSON line, then close.
-///       [{"id":"…","project":"…","cwd":"…","title":"zsh","pid":123,"topic":"…"}]
+///       [{"id":"…","project":"…","cwd":"…","title":"zsh","pid":123,"busy":false,"asking":false,"topic":"…"}]
 ///       `title` is the name of the foreground process in that terminal (zsh, npm, claude…).
 ///       `topic` is the last window title a program set in it (OSC 0 or 2), without leading symbols such as
 ///       Claude Code's animated glyph. Left out until there is one.
+///       `busy` says the terminal is doing something: a program other than the shell runs in it. For Claude Code,
+///       which always runs, it is true only while Claude works (see `working`).
+///       `asking` says Claude Code shows one of its dialogs (folder trust, permission), which its hooks do not all
+///       report (see `PromptScanner`). Cleared by keyboard input and when Claude starts working.
 ///
 ///   {"op":"kill","id":"…"}
 ///       Ends the session (SIGHUP to its process group). Reply: "{}\n", then close.
@@ -114,10 +118,12 @@ enum Daemon {
         switch op {
         case "list":
             lock.lock()
-            let all = sessions.values.sorted { $0.created < $1.created }.map { (s: $0, topic: $0.topic) }  // stable order for the sidebar
+            let all = sessions.values.sorted { $0.created < $1.created }.map { (s: $0, topic: $0.topic, spinning: $0.spinning, asking: $0.asking) }  // stable order for the sidebar
             lock.unlock()
-            let arr = all.map { s, topic -> [String: Any] in
-                var d: [String: Any] = ["id": s.id, "project": s.project, "cwd": s.cwd, "title": s.title(), "pid": Int(s.proc.shellPid)]
+            let arr = all.map { s, topic, spinning, asking -> [String: Any] in
+                let (title, running) = s.foreground()
+                var d: [String: Any] = ["id": s.id, "project": s.project, "cwd": s.cwd, "title": title, "pid": Int(s.proc.shellPid),
+                                        "busy": title == "claude" ? spinning : running, "asking": title == "claude" && asking]
                 if let topic { d["topic"] = topic }
                 return d
             }
@@ -147,7 +153,7 @@ enum Daemon {
             while let h = readExactly(fd, 5) {
                 let len = Int(h[1]) << 24 | Int(h[2]) << 16 | Int(h[3]) << 8 | Int(h[4])
                 guard len <= 1 << 20, let p = readExactly(fd, len) else { break }
-                if h[0] == 0 { session.proc.send(data: p[...]) }
+                if h[0] == 0 { session.typed(); session.proc.send(data: p[...]) }
                 else if h[0] == 1, p.count == 4 { session.resize(cols: Int(p[0]) << 8 | Int(p[1]), rows: Int(p[2]) << 8 | Int(p[3])) }
             }
             session.detach(fd)
@@ -162,10 +168,19 @@ enum Daemon {
         return topic.isEmpty ? nil : topic
     }
 
+    /// Whether a window title of Claude Code says it is working. Its title starts with ✳ while it waits for a prompt
+    /// and with an animated glyph while it works (◐ and ◑ in 2.1.351, braille dots in older versions).
+    static func working(_ title: String) -> Bool {
+        guard let first = title.first else { return false }
+        return !first.isLetter && !first.isNumber && !first.isWhitespace && first != "✳"
+    }
+
     /// Finds window titles (ESC ] 0 or 2 ; text, ended by BEL or ESC \) in output that arrives in arbitrary pieces.
     struct TitleScanner {
         private var escape = false
         private var osc: [UInt8]?  // the sequence being read, nil outside one
+        /// What the last complete title says, see `working`.
+        private(set) var working = false
 
         /// The last topic completed in `bytes`, if any.
         mutating func feed(_ bytes: ArraySlice<UInt8>) -> String? {
@@ -175,7 +190,9 @@ enum Daemon {
                     if escape, b == 0x5D { osc = [] }
                 } else if b == 0x07 || b == 0x1B {
                     if let o = osc, o.starts(with: [0x30, 0x3B]) || o.starts(with: [0x32, 0x3B]) {
-                        found = Daemon.topic(of: String(decoding: o.dropFirst(2), as: UTF8.self)) ?? found
+                        let title = String(decoding: o.dropFirst(2), as: UTF8.self)
+                        working = Daemon.working(title)
+                        found = Daemon.topic(of: title) ?? found
                     }
                     osc = nil
                 } else if b == 0x18 || b == 0x1A {  // CAN and SUB abort a sequence
@@ -189,12 +206,52 @@ enum Daemon {
         }
     }
 
+    /// Spots Claude Code's dialogs in its output. It writes words apart by moving the cursor, not with spaces, so
+    /// the text is compared without escape sequences and without whitespace, case ignored.
+    struct PromptScanner {
+        /// Footers of the dialogs that wait for an answer: folder trust ("Enter to confirm · Esc to cancel"),
+        /// tool permission ("Esc to cancel · Tab to amend"). Not "esc to interrupt", shown while Claude works.
+        static let markers = ["itrustthisfolder", "esctocancel"].map { Array($0.utf8) }
+        private var escape = false, csi = false
+        private var osc = false
+        private var tail: [UInt8] = []
+
+        /// Whether `bytes` finish showing a dialog.
+        mutating func feed(_ bytes: ArraySlice<UInt8>) -> Bool {
+            var found = false
+            for b in bytes {
+                if osc {  // a title or other OSC: ends with BEL or ESC
+                    if b == 0x07 || b == 0x1B { osc = false; escape = b == 0x1B }
+                    continue
+                }
+                if csi {  // ESC [ parameters, then a final byte from @ to ~
+                    if b >= 0x40 && b <= 0x7E { csi = false }
+                    continue
+                }
+                if escape {
+                    escape = false
+                    if b == 0x5B { csi = true } else if b == 0x5D { osc = true }
+                    continue
+                }
+                if b == 0x1B { escape = true; continue }
+                if b <= 0x20 || b == 0x7F { continue }
+                tail.append(b >= 0x41 && b <= 0x5A ? b + 0x20 : b)
+                if tail.count > 64 { tail.removeFirst(tail.count - 32) }
+                if Self.markers.contains(where: { tail.count >= $0.count && tail.suffix($0.count).elementsEqual($0) }) { found = true }
+            }
+            return found
+        }
+    }
+
     final class Session: LocalProcessDelegate {
         let id: String, project: String, cwd: String
         let created = Date()
         private(set) var proc: LocalProcess!
         fileprivate private(set) var topic: String?  // guarded by Daemon.lock: the session's own is held while writing to clients
+        fileprivate private(set) var spinning = false  // the last title says Claude works; written on the pty queue under Daemon.lock
+        fileprivate private(set) var asking = false  // a dialog of Claude's waits for an answer; guarded by Daemon.lock
         private var titles = TitleScanner()  // only touched on the pty queue
+        private var prompts = PromptScanner()  // only touched on the pty queue
         private let lock = NSLock()
         private var clients: [Int32] = []
         private var replay = [UInt8]()
@@ -204,29 +261,32 @@ enum Daemon {
             self.id = id; self.project = project; self.cwd = cwd
             size = winsize(ws_row: UInt16(clamping: rows), ws_col: UInt16(clamping: cols), ws_xpixel: 0, ws_ypixel: 0)
             proc = LocalProcess(delegate: self, dispatchQueue: DispatchQueue(label: "pty.\(id)"))
-            var env = ProcessInfo.processInfo.environment
+            var env = ClaudeCommand.own(ProcessInfo.processInfo.environment)
             env["TERM"] = "xterm-256color"
             env["COLORTERM"] = "truecolor"
             env["TERM_PROGRAM"] = "Architect"
             // Identity of whatever launched the app must not leak into its shells: zsh would "restore" an
-            // Apple Terminal session, and `claude` would think it is nested inside another Claude Code.
-            for key in ["TERM_PROGRAM_VERSION", "TERM_SESSION_ID", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT"] { env[key] = nil }
+            // Apple Terminal session, and `claude` would think it is nested inside another Claude Code or use
+            // its config folder (ClaudeCommand.own drops those).
+            for key in ["TERM_PROGRAM_VERSION", "TERM_SESSION_ID"] { env[key] = nil }
             if (env["LANG"] ?? "").isEmpty { env["LANG"] = "en_US.UTF-8" }
             let shell = env["SHELL"] ?? "/bin/zsh"
             proc.startProcess(executable: shell, args: ["-l"], environment: env.map { "\($0.key)=\($0.value)" }, currentDirectory: cwd)
         }
 
-        func title() -> String {
+        /// The name of the foreground process, and whether it is anything but the shell at its prompt.
+        func foreground() -> (title: String, running: Bool) {
             if case .success(let dup?) = proc.duplicatePrimaryDescriptor() {
                 defer { close(dup) }
                 let pg = tcgetpgrp(dup)
+                let running = pg > 0 && pg != proc.shellPid
                 var name = [CChar](repeating: 0, count: 256)
                 // Claude Code's binary is named after its version (…/claude/versions/2.1.347): call it claude.
                 var path = [CChar](repeating: 0, count: 4096)
-                if pg > 0, proc_pidpath(pg, &path, 4096) > 0, String(cString: path).contains("/claude/versions/") { return "claude" }
-                if pg > 0, proc_name(pg, &name, 256) > 0 { return String(cString: name) }
+                if pg > 0, proc_pidpath(pg, &path, 4096) > 0, String(cString: path).contains("/claude/versions/") { return ("claude", running) }
+                if pg > 0, proc_name(pg, &name, 256) > 0 { return (String(cString: name), running) }
             }
-            return URL(fileURLWithPath: ProcessInfo.processInfo.environment["SHELL"] ?? "zsh").lastPathComponent
+            return (URL(fileURLWithPath: ProcessInfo.processInfo.environment["SHELL"] ?? "zsh").lastPathComponent, false)
         }
 
         /// Sends the replay and registers the client under one lock, so no live byte is lost or reordered.
@@ -241,6 +301,11 @@ enum Daemon {
                 close(dup)
                 if pg > 0 { killpg(pg, SIGWINCH) }
             }
+        }
+
+        /// Keyboard input from a client: whatever the dialog asked has been answered (or it redraws and asks again).
+        func typed() {
+            Daemon.lock.lock(); asking = false; Daemon.lock.unlock()
         }
 
         /// Called by the connection thread when its read side ends; the only place a client fd is closed.
@@ -267,7 +332,15 @@ enum Daemon {
         }
 
         func dataReceived(slice: ArraySlice<UInt8>) {
-            if let t = titles.feed(slice) { Daemon.lock.lock(); topic = t; Daemon.lock.unlock() }
+            let was = titles.working
+            let t = titles.feed(slice)
+            let dialog = prompts.feed(slice)
+            if t != nil || titles.working != spinning || dialog || (titles.working && !was) {
+                Daemon.lock.lock()
+                topic = t ?? topic; spinning = titles.working
+                if dialog { asking = true } else if titles.working && !was { asking = false }  // answered: Claude works again
+                Daemon.lock.unlock()
+            }
             lock.lock()
             replay += slice
             if replay.count > 256 * 1024 { replay.removeFirst(replay.count - 256 * 1024) }

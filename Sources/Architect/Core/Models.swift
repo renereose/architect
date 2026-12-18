@@ -62,11 +62,18 @@ struct Project: Identifiable, Codable, Hashable {
     var worktree: String?
     /// How "Send to dev" starts Claude (see SendWith). Nil: plain Claude.
     var sendWith: String?
+    /// The command that starts Claude Code for this project (see ClaudeCommand). Nil: `claude`.
+    var claudeCommand: String?
     var tasks: [TaskItem] = []
     var decisions: [Decision] = []
+    /// Claude Code sessions seen in this project's terminals, newest last, so one whose terminal is gone can be
+    /// resumed (see Resume). Optional so files from before it still read.
+    var claudeSessions: [ClaudeSession]?
 
     /// Where new terminals, "Send to dev" and the code viewer open.
     var activePath: String { worktree ?? path }
+
+    var claude: String { claudeCommand ?? ClaudeCommand.standard }
 
     /// What removing it from Architect takes along.
     func removalWarning(terminals: Int) -> String {
@@ -80,4 +87,22 @@ struct Project: Identifiable, Codable, Hashable {
     var openTaskCount: Int {
         tasks.filter { $0.status != .done }.count
     }
+}
+
+/// A Claude Code session that ran in one of the app's terminals.
+struct ClaudeSession: Identifiable, Codable, Hashable {
+    /// Claude Code's own session id, what `--resume` takes.
+    var id: String
+    /// The terminal (daemon session id) it ran in last.
+    var terminal: String
+    var cwd: String
+    /// The project's Claude command when it started: another account keeps its sessions elsewhere.
+    var command: String
+    /// Its topic, or the task it was started on.
+    var name: String
+    /// The task "Send to dev" started it on.
+    var task: UUID?
+    /// Claude was still running in the terminal when it was last seen. A gone terminal with this set is resumable.
+    var running: Bool = true
+    var updated = Date()
 }

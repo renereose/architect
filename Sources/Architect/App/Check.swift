@@ -21,8 +21,10 @@ enum Check {
             if problem != nil { failed = true }
         }
         let daemon = startDaemon()
-        report("terminal: attached, got check-42, title listed, killed, session gone", daemon == nil ? "daemon did not start" : terminal())
+        report("terminal: attached, got check-42, title listed, busy while a program runs, killed, session gone", daemon == nil ? "daemon did not start" : terminal())
+        report("status: Claude works or rests by its title, waits or finished by its hooks, the most urgent per project; sessions remembered and offered for resuming", daemon == nil ? "daemon did not start" : MainActor.assumeIsolated { status(homePath) })
         report("terminal: window titles found in split output, other sequences skipped", titles())
+        report("terminal: Claude Code dialogs found in its output", prompts())
         report("parser: tasks land in inbox, no duplicates, completed moves to done", parser(homePath))
         report("installer: install twice, unrelated content kept, uninstall restores", installer(homePath))
         report("hook command: payload reaches the server, fast, silent, exit 0 without app", hookCommand(homePath))
@@ -492,16 +494,102 @@ enum Check {
         }
         guard seen else { return "check-42 never arrived" }
         conn.send(Array("printf '\\033]0;* Topic 42\\007'; sleep 5\n".utf8)[...])  // sleep: the prompt may set a title of its own
-        var topic: String?
-        for _ in 0..<60 where topic != "Topic 42" { usleep(50_000); topic = DaemonClient.list()?.first { $0.id == id }?.topic }
+        var topic: String?, busy: Bool?
+        for _ in 0..<60 where topic != "Topic 42" {
+            usleep(50_000)
+            let s = DaemonClient.list()?.first { $0.id == id }
+            (topic, busy) = (s?.topic, s?.busy)
+        }
         guard topic == "Topic 42" else { return "topic is \(topic ?? "missing")" }
+        guard busy == true else { return "not busy while sleep runs" }
         DaemonClient.kill(id)
         conn.close()
         guard let after = DaemonClient.list() else { return "list failed" }
         return after.contains(where: { $0.id == id }) ? "session still listed after kill" : nil
     }
 
+    /// A copy of this program at a path like Claude Code's stands in for Claude: the daemon tells it by that path.
+    /// Run as the MCP server it waits for input until ⌃C. (A copy of a system program such as `sleep` is killed at start.)
+    @MainActor private static func status(_ home: String) -> String? {
+        let fm = FileManager.default, fake = home + "/claude/versions/9.9.9"
+        try? fm.createDirectory(atPath: home + "/claude/versions", withIntermediateDirectories: true)
+        guard let exe = Bundle.main.executablePath, (try? fm.copyItem(atPath: exe, toPath: fake)) != nil else { return "no stand-in for claude" }
+        let t = Terminals(), id = UUID().uuidString, project = UUID()
+        guard let conn = Attached(id: id, project: project.uuidString, cwd: "/tmp", cols: 80, rows: 24, onData: { _ in }, onClose: {}) else { return "attach failed" }
+        defer { DaemonClient.kill(id); conn.close() }
+        func session() -> SessionInfo? {
+            var done = false
+            Task { await t.refresh(); done = true }
+            for _ in 0..<100 where !done { autoreleasepool { _ = RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.02)) } }
+            return t.sessions.first { $0.id == id }
+        }
+        /// Claude with that glyph in its title has this status within 3 s.
+        func claude(_ glyph: String, is want: TerminalStatus) -> Bool {
+            conn.send(Array("printf '\\033]0;\(glyph) Topic\\007'; '\(fake)' --mcp\n".utf8)[...])
+            defer { conn.send([3]) }
+            return (0..<100).contains { _ in
+                usleep(50_000)
+                return session().map { $0.title == "claude" && $0.topic == "Topic" && t.status($0) == want } ?? false
+            }
+        }
+        guard claude("◐", is: .working) else { return "Claude with ◐ in its title is not working: \(String(describing: session()))" }
+        guard claude("✳", is: .idle) else { return "Claude with ✳ in its title is not idle: \(String(describing: session()))" }
+        guard let s = session() else { return "session gone" }
+        func hook(_ event: String, _ pids: [Int]) -> TerminalStatus {
+            t.note(["hook_event_name": event, HookServer.pidsKey: pids])
+            return t.status(s)
+        }
+        let before = t.status(s)
+        guard hook("Notification", [1]) == before, hook("SessionStart", [s.pid]) == before else { return "a hook from elsewhere, or one that says nothing, changed the status" }
+        guard hook("Notification", [4_000_000, s.pid]) == .waiting, t.status(of: project) == .waiting else { return "not waiting after Notification" }
+        guard hook("UserPromptSubmit", [s.pid]) == .working else { return "not working after UserPromptSubmit" }
+        guard hook("Stop", [s.pid]) == .review, t.status(of: project) == .review, t.status(of: UUID()) == .idle else { return "not ready for review after Stop" }
+
+        // Resuming: SessionStart says which Claude session a terminal runs; it is offered again once the terminal is gone.
+        let store = Store()
+        store.projects = [Project(id: project, name: "status", path: "/tmp")]
+        t.store = store
+        func sessions() -> [ClaudeSession] { store.projects[0].claudeSessions ?? [] }
+        func until(_ ok: () -> Bool) -> Bool { (0..<100).contains { _ in usleep(50_000); _ = session(); return ok() } }
+        let s1 = UUID().uuidString.lowercased(), s2 = UUID().uuidString.lowercased()
+        t.note(["hook_event_name": "SessionStart", "session_id": "not-a-uuid", "cwd": "/tmp", HookServer.pidsKey: [s.pid]])
+        t.note(["hook_event_name": "SessionStart", "session_id": s1, "cwd": "/tmp", HookServer.pidsKey: [4_000_000, s.pid]])
+        guard sessions().map(\.id) == [s1], sessions()[0].terminal == id, sessions()[0].running else { return "SessionStart not remembered: \(sessions())" }
+        conn.send(Array("'\(fake)' --mcp\n".utf8)[...])
+        guard until({ session()?.title == "claude" }) else { return "stand-in for claude did not start" }
+        conn.send([3])
+        guard until({ sessions().first?.running == false }) else { return "Claude exiting did not end its session" }
+        t.note(["hook_event_name": "SessionStart", "session_id": s2, "cwd": "/tmp", HookServer.pidsKey: [s.pid]])
+        guard t.resumable(store.projects[0]).isEmpty else { return "offered while its terminal runs" }
+        DaemonClient.kill(id)
+        guard until({ t.resumable(store.projects[0]).map(\.id) == [s2] }) else { return "a gone terminal's session is not offered: \(sessions())" }
+        t.dismiss(sessions()[1])
+        guard t.resumable(store.projects[0]).isEmpty, store.projects[0].session(for: UUID()) == nil else { return "dismissed session still offered" }
+        return nil
+    }
+
+    /// Claude Code's dialogs are found in its output however it is cut, and its working line is not one.
+    private static func prompts() -> String? {
+        let trust = "\u{1b}[2mQuick\u{1b}[1Csafety\u{1b}[1Ccheck\u{1b}]0;x\u{07}\r\n❯\u{1b}[1CNo,\u{1b}[1Cexit\r\n  Yes,\u{1b}[1CI\u{1b}[1Ctrust\u{1b}[1Cthis\u{1b}[1Cfolder\u{1b}[22m"
+        let bytes = Array(trust.utf8)
+        for cut in [1, 7, bytes.count] {
+            var scanner = Daemon.PromptScanner()
+            let found = stride(from: 0, to: bytes.count, by: cut).map { scanner.feed(bytes[$0..<min($0 + cut, bytes.count)]) }.contains(true)
+            if !found { return "trust dialog not found when fed \(cut) bytes at a time" }
+        }
+        var scanner = Daemon.PromptScanner()
+        if scanner.feed(Array("✻ Thinking… (esc to interrupt)".utf8)[...]) { return "the working line counted as a dialog" }
+        if !scanner.feed(Array("Esc\u{1b}[1Cto\u{1b}[1Ccancel".utf8)[...]) { return "permission footer not found" }
+        return nil
+    }
+
     private static func titles() -> String? {
+        let glyphs: [(String, Bool)] = [("◐ Topic", true), ("⠂ Topic", true), ("✳ Topic", false), ("Claude Code", false), ("", false)]
+        for (title, want) in glyphs {
+            var scanner = Daemon.TitleScanner()
+            _ = scanner.feed(Array("\u{1b}]0;\(title)\u{07}".utf8)[...])
+            if Daemon.working(title) != want || scanner.working != want { return "\"\(title)\" working: \(!want)" }
+        }
         let cases: [(String, String?)] = [
             ("a\u{1b}]0;✳ Fix ä “x”\u{07}b", "Fix ä “x”"), ("\u{1b}]2;One\u{1b}\\\u{1b}]0;Two\u{1b}\\", "Two"),
             ("\u{1b}]0;Kept\u{07}\u{1b}]0;✳ \u{07}", "Kept"), ("\u{1b}]7;file:///x\u{07}\u{1b}[0m]0;no\u{07}", nil),
@@ -600,17 +688,52 @@ enum Check {
             guard plain.line == "claude -- \"$(cat '/a'\\''b'; rm -f '/a'\\''b')\"\n", plain.text == "T" else { return "plain launch: \(plain)" }
             guard cmd.text == "/work T\n\nD", cmd.line == "claude -- \"$(cat '/f'; rm -f '/f')\"\n" else { return "command launch: \(cmd)" }
             guard agent.text == "T", agent.line.hasPrefix("claude --agent 'rev' -- \"$(cat ") else { return "agent launch: \(agent)" }
+            // the project's own command for Claude
+            guard ClaudeCommand.clean(" claude-personal ") == "claude-personal", ClaudeCommand.clean("") == "", ClaudeCommand.clean("claude") == "" else { return "a good Claude command was refused" }
+            for bad in ["a b", "x;rm", "-p", "$(x)", "~/bin/c", "FOO=1 claude"] where ClaudeCommand.clean(bad) != nil { return "took \(bad) for a Claude command" }
+            let own = SendWith.launch("rev", prompt: "T", file: "/f", claude: "claude-personal")
+            guard own.line == "claude-personal --agent 'rev' -- \"$(cat '/f'; rm -f '/f')\"\n" else { return "own command launch: \(own)" }
+            guard SendWith.launch("", prompt: "T", file: "/f", claude: "x;rm").line.hasPrefix("claude -- ") else { return "a bad Claude command was typed" }
+            // resuming a Claude session
+            let sid = UUID(uuidString: "0B9A3C55-1F2E-4D6A-9C1B-2A3B4C5D6E7F")!
+            guard SendWith.launch("rev", prompt: "T", file: "/f", session: sid).line.hasPrefix("claude --session-id 0b9a3c55-1f2e-4d6a-9c1b-2a3b4c5d6e7f --agent 'rev' -- ") else { return "session id not passed" }
+            let c = ClaudeSession(id: "0b9a3c55-1f2e-4d6a-9c1b-2a3b4c5d6e7f", terminal: "t1", cwd: "/p", command: "claude-personal", name: "n")
+            guard Resume.line(c) == "claude-personal --resume 0b9a3c55-1f2e-4d6a-9c1b-2a3b4c5d6e7f\n",
+                  Resume.line(ClaudeSession(id: "x; rm -rf ~", terminal: "t", cwd: "/", command: "claude", name: "")) == nil,
+                  Resume.line(ClaudeSession(id: c.id, terminal: "t", cwd: "/", command: "a b", name: "")) == nil else { return "resume line: \(Resume.line(c) ?? "nil")" }
+            let tid = UUID(), s1 = UUID().uuidString, s2 = UUID().uuidString, s3 = UUID().uuidString
+            var list = Resume.record([], session: s1, terminal: "t1", cwd: "/p", command: "claude", name: "Fix it", task: tid)
+            list = Resume.record(list, session: s2, terminal: "t1", cwd: "/p", command: "claude", name: nil, task: nil)  // /clear in t1
+            guard list.count == 2, !list[0].running, list[1].running, list[1].name == "Claude" else { return "a new session in a terminal did not end the old one" }
+            list = Resume.record(list, session: s1, terminal: "t2", cwd: "/p", command: "claude", name: nil, task: nil)  // s1 resumed in t2
+            guard list.count == 2, list[1].id == s1, list[1].task == tid, list[1].name == "Fix it", list[1].terminal == "t2" else { return "a resumed session lost its task or name" }
+            var rp = Project(name: "r", path: "/p"); rp.claudeSessions = list
+            guard rp.resumable(live: ["t1", "t2"]).isEmpty, rp.resumable(live: ["t1"]).map(\.id) == [s1], rp.resumable(live: []).map(\.id) == [s1, s2], rp.session(for: tid)?.id == s1 else { return "resumable: \(rp.resumable(live: []))" }
+            for _ in 0..<Resume.keep { list = Resume.record(list, session: UUID().uuidString, terminal: s3, cwd: "/p", command: "claude", name: nil, task: nil) }
+            guard list.count == Resume.keep, list.filter(\.running).count == 3, Array(list.prefix(2).map(\.id)) == [s2, s1] else { return "kept sessions: \(list.count)" }
+            guard Resume.isClaude(Int(getpid())) == false else { return "took the check for Claude" }
+            guard ClaudeCommand.parse("noise\n\u{1b}]7;x\u{7}ARCHITECT_CONFIG_DIR=/Users/a/.claude-personal\n") == "/Users/a/.claude-personal",
+                  ClaudeCommand.parse("ARCHITECT_CONFIG_DIR=\n") == nil, ClaudeCommand.parse("") == nil else { return "config folder not read from the shell" }
+            guard Project(name: "p", path: "/p").claude == "claude", Project(name: "p", path: "/p", claudeCommand: "c2").claude == "c2" else { return "project command" }
+            let kept = ClaudeCommand.own(["CLAUDE_CONFIG_DIR": "/x", "CLAUDECODE": "1", "CLAUDE_CODE_SESSION_ID": "s", "PATH": "/bin", "ANTHROPIC_API_KEY": "k"])
+            guard kept == ["PATH": "/bin", "ANTHROPIC_API_KEY": "k"], ClaudeCommand.configDir("claude") == NSHomeDirectory() + "/.claude" else { return "claude took the launcher's config folder: \(kept)" }
             let fm = FileManager.default, h = supportDir.path + "/sw-home", r = supportDir.path + "/sw-proj"
             func w(_ p: String, _ t: String = "x\n") { try? fm.createDirectory(atPath: (p as NSString).deletingLastPathComponent, withIntermediateDirectories: true); fm.createFile(atPath: p, contents: Data(t.utf8)) }
             w(r + "/.claude/commands/work.md"); w(r + "/.claude/agents/p.md", "---\nname: planner\n---\nx\n"); w(r + "/.claude/skills/s/SKILL.md")
             w(h + "/.claude/commands/mine.md"); w(h + "/.claude/commands/work.md"); w(h + "/plug/commands/go.md"); w(h + "/plug/agents/a.md"); w(h + "/off/commands/no.md")
             w(h + "/.claude/settings.json", #"{"enabledPlugins":{"pl@m":true,"off@m":false}}"#)
             w(h + "/.claude/plugins/installed_plugins.json", #"{"plugins":{"pl@m":[{"installPath":"\#(h)/plug"}],"off@m":[{"installPath":"\#(h)/off"}]}}"#)
-            let found = SendWith.choices(in: r, home: h)
+            let found = SendWith.choices(in: r, config: h + "/.claude")
             guard found.commands == ["/work", "/mine", "/pl:go"], found.agents == ["planner", "pl:a"] else { return "choices: \(found)" }
-            guard SendWith.choices(in: r, home: "/nonexistent").commands == ["/work"] else { return "choices without a home" }
+            guard SendWith.choices(in: r, config: "/nonexistent").commands == ["/work"] else { return "choices without a home" }
             store.projects[0].sendWith = "/work"; store.projects[0].tasks = [TaskItem(title: "t", sendWith: "rev")]
             guard Store().projects[0].sendWith == "/work", Store().projects[0].tasks[0].sendWith == "rev", Store().projects[1].sendWith == nil else { return "the choice was not saved" }
+            store.setClaudeCommand(store.projects[0].id, to: "claude-personal")
+            guard Store().projects[0].claude == "claude-personal", Store().projects[1].claudeCommand == nil else { return "the Claude command was not saved" }
+            store.setClaudeCommand(store.projects[0].id, to: nil)
+            guard Store().projects[0].claude == "claude" else { return "the Claude command was not cleared" }
+            store.projects[0].claudeSessions = [c]
+            guard let back = Store().projects[0].claudeSessions?.first, back.id == c.id, back.command == c.command, back.running, Store().projects[1].claudeSessions == nil else { return "Claude sessions were not saved" }
 
             var p = Project(name: "p", path: "/p")
             guard p.removalWarning(terminals: 0) == "The folder itself is not touched." else { return "warning for an empty project" }
@@ -675,6 +798,9 @@ enum Check {
         guard b.connectClaude else { return "connecting Claude Code is not the default" }
         b.connectClaude = false
         guard !Preferences(file: file).connectClaude, Preferences(file: file).current == a.current else { return "the Claude Code choice did not survive" }
+        guard !b.tabNames else { return "tab names are shown by default" }
+        b.tabNames = true
+        guard Preferences(file: file).tabNames else { return "the tab names choice did not survive" }
         b.deleteCurrent()
         guard b.current == .architectDark, Preferences(file: file).custom.isEmpty else { return "delete failed" }
         // a hand-written theme may leave colors out or get one wrong
@@ -716,6 +842,8 @@ enum Check {
         let body = Data(#"{"hook_event_name":"SessionStart","session_id":"abc","cwd":"/x"}"#.utf8)
         let live = send(body)
         let arrived = got.wait(timeout: .now() + 2) == .success && box.get()?["session_id"] as? String == "abc"
+        // the sender's ancestors come along: that is how a hook finds its terminal
+        guard (box.get()?[HookServer.pidsKey] as? [Int])?.contains(Int(getpid())) == true else { return "payload came without the pids of its senders" }
         // a huge or broken payload must not hang or kill it
         _ = send(Data(repeating: UInt8(ascii: "x"), count: HookServer.maxBytes + 1000))
         _ = send(Data("{broken".utf8))

@@ -7,6 +7,23 @@ final class HookServer: @unchecked Sendable {
     static let socketPath = supportDir.appendingPathComponent("hooks.sock").path
     static let maxBytes = 4_000_000
 
+    /// Added to every hook payload: the process that sent it and its ancestors, nearest first. The terminal a hook
+    /// came from is the one whose shell is among them.
+    static let pidsKey = "architect_pids"
+
+    static func callers(of fd: Int32) -> [Int] {
+        var pid: pid_t = 0, size = socklen_t(MemoryLayout<pid_t>.size)
+        guard getsockopt(fd, SOL_LOCAL, LOCAL_PEERPID, &pid, &size) == 0 else { return [] }
+        var out = [Int]()
+        while pid > 1, out.count < 32 {
+            out.append(Int(pid))
+            var info = proc_bsdinfo()
+            guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, Int32(MemoryLayout<proc_bsdinfo>.size)) > 0 else { break }
+            pid = pid_t(info.pbi_ppid)
+        }
+        return out
+    }
+
     private let path: String
     private let onEvent: @Sendable ([String: Any]) -> Data?
     private let lock = NSLock()
@@ -79,7 +96,9 @@ final class HookServer: @unchecked Sendable {
             if n > 0 { data.append(contentsOf: buf[0..<n]) }
             // ponytail: only tries to parse when the last byte is "}", so a half-sent object is not re-parsed per chunk
             if n <= 0 || data.last(where: { $0 != 10 && $0 != 13 && $0 != 32 }) == UInt8(ascii: "}") {
-                if let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                if var obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                    // Looked up now: the hook's `nc` and the shell around it are gone once we close.
+                    if obj["architect_mcp"] == nil { obj[Self.pidsKey] = Self.callers(of: fd) }
                     if let answer = onEvent(obj) { _ = Daemon.writeAll(fd, [UInt8](answer)) }
                     return
                 }

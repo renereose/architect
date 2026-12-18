@@ -4,6 +4,10 @@ import Darwin
 struct SessionInfo: Decodable, Identifiable, Equatable {
     let id: String, project: String, cwd: String, title: String, pid: Int
     let topic: String?
+    /// Nil from a daemon started before this was added.
+    let busy: Bool?
+    /// Claude Code shows a dialog that waits for an answer. Nil from an older daemon.
+    var asking: Bool? = nil
 }
 
 /// Client side of the protocol documented in Daemon.swift. All calls here block; call them off the main actor

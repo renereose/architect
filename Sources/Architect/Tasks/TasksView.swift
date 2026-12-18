@@ -3,6 +3,7 @@ import SwiftUI
 struct TasksView: View {
     @EnvironmentObject private var terminals: Terminals
     @Binding var project: Project
+    @AppStorage("tab") private var tab: ProjectTab = .tasks
     @State private var editing: TaskItem?
     @State private var deleting: TaskItem?
     @State private var target: TaskStatus?
@@ -14,7 +15,7 @@ struct TasksView: View {
                 Spacer()
                 Text("Send to dev with").font(.system(size: 12)).foregroundStyle(Theme.secondary)
                 SendWithMenu(selection: Binding(get: { project.sendWith ?? "" }, set: { project.sendWith = ($0 ?? "").isEmpty ? nil : $0 }),
-                             root: project.activePath)
+                             root: project.activePath, claude: project.claude)
             }
             // Columns share the width; below 200 points each they scroll sideways.
             GeometryReader { g in
@@ -58,9 +59,10 @@ struct TasksView: View {
     /// Starts a `claude` session in a new terminal with the task as its prompt, then moves the card to In dev.
     private func sendToDev(_ task: TaskItem) {
         guard let index = project.tasks.firstIndex(where: { $0.id == task.id }),
-              terminals.startClaude(in: project, prompt: task.prompt, with: task.sendWith ?? project.sendWith ?? "") != nil else { return }
+              terminals.startClaude(in: project, prompt: task.prompt, with: task.sendWith ?? project.sendWith ?? "",
+                                    name: task.title, task: task.id) != nil else { return }
         project.tasks[index].status = .dev
-        project.tasks[index].source = "Sent to claude"
+        project.tasks[index].source = "Sent to \(project.claude)"
     }
 
     private func tint(_ status: TaskStatus) -> Color {
@@ -114,6 +116,11 @@ struct TasksView: View {
             Text(task.source + (task.sendWith.map { " · " + SendWith.label($0) } ?? "")).font(.system(size: 11)).foregroundStyle(Theme.secondary)
             if task.status == .inbox || task.status == .ready {
                 Button("Send to dev") { sendToDev(task) }.buttonStyle(ArchButton(primary: true)).padding(.top, 2)
+            } else if task.status != .done, let c = project.session(for: task.id) {
+                let open = terminals.isOpen(c)
+                Button(open ? "Show terminal" : "Resume") { if terminals.resume(c, in: project) != nil { tab = .sessions } }
+                    .buttonStyle(ArchButton()).padding(.top, 2)
+                    .help(open ? "Show the terminal Claude works on this task in" : "Open Claude's session on this task again (\(c.command) --resume)")
             }
         }
         .padding(10)
@@ -126,6 +133,9 @@ struct TasksView: View {
         .help(task.detail ?? "")
         .contextMenu {
             Button("Edit…") { editing = task }
+            if let c = project.session(for: task.id) {
+                Button(terminals.isOpen(c) ? "Show Terminal" : "Resume Claude Session") { if terminals.resume(c, in: project) != nil { tab = .sessions } }
+            }
             Divider()
             ForEach(TaskStatus.allCases) { status in
                 Button("Move to \(status.title)") { move(task, to: status) }

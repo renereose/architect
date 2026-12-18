@@ -2,7 +2,7 @@
 
 A tour of Architect per tab. Screenshots are from 0.2.0, in the Monokai Pro theme, with demo data. Back to the [README](../README.md).
 
-Tabs are icons in the header; ⌘1 to ⌘9 pick one. The sidebar (⌘B) lists projects, folds per project and shows each project's terminals and Claude session topics.
+Tabs are icons in the header; ⌘1 to ⌘9 pick one. The sidebar (⌘B) lists projects, folds per project and shows each project's terminals and Claude session topics. Every terminal has a status mark: idle, running, Claude working (animated), Claude waiting for your answer (also for its folder-trust and permission dialogs), Claude finished and ready for review, or finished and reviewed.
 
 ## 📋 Tasks
 
@@ -21,6 +21,8 @@ A board with five columns: From agents, Ready, In dev, Review, Done. Agents file
 ![Sessions](images/sessions.png)
 
 Terminals (SwiftTerm, drawn by the GPU) are owned by a background daemon, so they survive quitting the app. ⌘T opens a new terminal in the focused pane's place, and the one that was there keeps running in the sidebar. ⌘D splits the focused pane to the right, ⇧⌘D splits it downwards, and ⌘W closes the pane while its terminal keeps running. Files and images dropped on a pane are pasted as paths, which Claude Code turns into attachments. Notifications tell you when Claude finishes or waits for you. "Quit and Stop All Terminals" ends everything, daemon included.
+
+**Resume.** Architect remembers which Claude session runs in each terminal (from Claude's SessionStart hook, and Send to dev picks the session id itself). When a terminal goes away while Claude runs in it, because the daemon was stopped or crashed or the Mac restarted, the session stays in the sidebar under its project with a **Resume** button, which opens a new terminal in the same folder running `claude --resume <id>` (with the project's own Claude command). The Sessions tab lists them when no terminal is open, and a task in dev or review has **Resume** on its card (**Show terminal** while its session still runs). Killing a terminal, or Claude exiting in it, ends the session on purpose: it is not offered. Right-click > Forget hides one.
 
 ## 💻 Code
 
@@ -71,7 +73,7 @@ The header shows the current branch. Its menu switches branch (refusing over unc
 
 ![Themes](images/themes.png)
 
-Six built-in themes color the app, terminals and editor; Settings (⌘,) edits copies.
+Six built-in themes color the app, terminals and editor; Settings (⌘,) edits copies. Under General, "Show tab names" names every tab in the top bar instead of only the current one (also View > Show Tab Names).
 
 ![Settings](images/settings.png) ![Welcome](images/welcome.png)
 

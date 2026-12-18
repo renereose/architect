@@ -44,7 +44,7 @@ struct ArchitectureView: View {
     }
 
     private func generate() {
-        terminals.startClaude(in: project, prompt: ArchScan.prompt)
+        terminals.startClaude(in: project, prompt: ArchScan.prompt, name: "Architecture map")
         tab = .sessions
     }
 }
