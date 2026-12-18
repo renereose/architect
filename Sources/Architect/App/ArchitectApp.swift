@@ -52,6 +52,9 @@ struct ArchitectApp: App {
     @StateObject private var runs = RunsModel()
     @StateObject private var browser = BrowserModel()
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
+    /// Follows `CommandRegistry.revision`, so the menus are built again when commands or shortcuts change.
+    @State private var menuVersion = 0
     @AppStorage("tab") private var tab: ProjectTab = .tasks
     @AppStorage("sidebar") private var sidebar = true
     @AppStorage("selectedProject") private var selectedProject = ""
@@ -67,41 +70,30 @@ struct ArchitectApp: App {
                 .environmentObject(runs)
                 .environmentObject(browser)
                 .frame(minWidth: 960, minHeight: 600)
-                .onAppear { appDelegate.code = code }
+                .onAppear { appDelegate.code = code; registerCommands() }
+                .onChange(of: projectSignature) { registerProjectCommands() }
+                .onChange(of: registry.revision) { _, v in menuVersion = v }
+                .onChange(of: themeSignature) { registerThemeCommands() }
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1440, height: 900)
         .commands {
             // Menu commands, so the shortcuts work while a terminal or a web view has focus. None is ever disabled:
             // SwiftUI does not refresh that in time, and a key press on a stale disabled item is lost.
+            // Every item is a registered command (see Commands.swift); the palette lists the same ones.
             CommandGroup(replacing: .newItem) {
-                Button("New File") { if let project { code.newUntitled(in: project.activePath); tab = .code } }.keyboardShortcut("n")
-                Button("New Window") { openWindow(id: "main") }.keyboardShortcut("n", modifiers: [.command, .shift])
+                item("file.new"); item("window.new")
                 Divider()
-                Button(tab == .browser ? "New Browser Tab" : "New Terminal") {
-                    if tab == .browser, let project { browser.newTab(in: project.id) } else { newTerminal(.here) }
-                }.keyboardShortcut("t")
-                Button("Split Terminal Right") { newTerminal(.right) }.keyboardShortcut("d")
-                Button("Split Terminal Down") { newTerminal(.below) }.keyboardShortcut("d", modifiers: [.command, .shift])
-                Button("Go to File…") { if project != nil { tab = .code; code.quickOpen = true } }.keyboardShortcut("p")
+                item("terminal.new"); item("terminal.splitRight"); item("terminal.splitDown")
+                item("file.goTo"); item("palette.open")
             }
-            CommandGroup(replacing: .saveItem) {
-                Button("Close", action: close).keyboardShortcut("w")
-                Button("Save") { if let file = openFile, code.dirty.contains(file) || code.untitled.contains(file) { Task { await code.save(file) } } }.keyboardShortcut("s")
-            }
-            CommandGroup(replacing: .help) {
-                Button("Welcome to Architect…") { Preferences.shared.welcome = true }
-            }
-            CommandGroup(after: .appTermination) {
-                Button("Quit and Stop All Terminals", action: quitAll)
-            }
+            CommandGroup(replacing: .saveItem) { item("window.close"); item("file.save") }
+            CommandGroup(replacing: .help) { item("app.welcome") }
+            CommandGroup(after: .appTermination) { item("app.quitAll") }
             CommandGroup(before: .sidebar) {
-                Button(sidebar ? "Hide Sidebar" : "Show Sidebar") { sidebar.toggle() }.keyboardShortcut("b")
+                item("view.toggleSidebar")
                 Divider()
-                ForEach(Array(ProjectTab.allCases.enumerated()), id: \.element) { i, t in
-                    let button = Button(t.rawValue) { tab = t }
-                    if i < 9 { button.keyboardShortcut(KeyEquivalent(Character(String(i + 1)))) } else { button }
-                }
+                ForEach(ProjectTab.allCases) { item("tab.\($0)") }
                 Divider()
             }
         }
@@ -113,6 +105,71 @@ struct ArchitectApp: App {
             }
             .environmentObject(store)
         }
+    }
+
+    private var registry: CommandRegistry { .shared }
+    private var projectSignature: String { store.projects.map { $0.id.uuidString + $0.name }.joined() }
+    private var themeSignature: String { Preferences.shared.custom.map { $0.id + $0.name }.joined() }
+
+    /// A menu item for a registered command, with its shortcut (default or overridden).
+    /// A menu item for a registered command, with its shortcut (default or overridden).
+    @ViewBuilder private func item(_ id: String) -> some View {
+        // Read here so the menu bar is built again when they change, as when the titles were written out in this place.
+        let _ = (menuVersion, tab, sidebar)
+        if let c = registry.command(id) {
+            let keys = registry.shortcut(for: c)
+            // Looked up again when pressed: the command registered at launch has no action yet (see CommandRegistry.shared).
+            // A new identity when the shortcut changes: SwiftUI does not apply a changed shortcut to an existing item.
+            Button(c.title()) { registry.command(id).map(registry.run) }
+                .keyboardShortcut(keys?.keyboardShortcut).id(id + " " + (keys?.text ?? ""))
+        }
+    }
+
+    private func registerCommands() {
+        func add(_ id: String, _ title: @escaping @autoclosure () -> String, _ group: String? = nil,
+                 enabled: @escaping () -> Bool = { true }, run: @escaping () -> Void) {
+            let shortcut = CommandRegistry.defaultKeys(id).flatMap { Shortcut($0) }
+            registry.register(Command(id: id, title: title, group: group, shortcut: shortcut, enabled: enabled, run: run))
+        }
+        let hasProject = { project != nil }
+        add("file.new", "New File", enabled: hasProject) {
+            if let project { code.newUntitled(in: project.activePath); tab = .code }
+        }
+        add("window.new", "New Window") { openWindow(id: "main") }
+        add("terminal.new", tab == .browser ? "New Browser Tab" : "New Terminal", enabled: hasProject) {
+            if tab == .browser, let project { browser.newTab(in: project.id) } else { newTerminal(.here) }
+        }
+        add("terminal.splitRight", "Split Terminal Right", enabled: hasProject) { newTerminal(.right) }
+        add("terminal.splitDown", "Split Terminal Down", enabled: hasProject) { newTerminal(.below) }
+        add("file.goTo", "Go to File…", enabled: hasProject) { if project != nil { tab = .code; code.quickOpen = true } }
+        add("palette.open", "Command Palette…") { registry.paletteOpen = true }
+        add("window.close", "Close") { close() }
+        add("file.save", "Save", enabled: { openFile != nil }) {
+            if let file = openFile, code.dirty.contains(file) || code.untitled.contains(file) { Task { await code.save(file) } }
+        }
+        add("app.welcome", "Welcome to Architect…") { Preferences.shared.welcome = true }
+        add("app.settings", "Open Settings") { openSettings() }
+        add("app.quitAll", "Quit and Stop All Terminals") { quitAll() }
+        add("view.toggleSidebar", sidebar ? "Hide Sidebar" : "Show Sidebar") { sidebar.toggle() }
+        for t in ProjectTab.allCases {
+            add("tab.\(t)", t.rawValue, "Tab") { tab = t }
+        }
+        registerProjectCommands()
+        registerThemeCommands()
+        menuVersion = registry.revision
+    }
+
+    private func registerProjectCommands() {
+        registry.replace(source: "projects", with: store.projects.map { p in
+            Command(id: "project.go.\(p.id.uuidString)", title: { "Go to Project: \(p.name)" }, run: { selectedProject = p.id.uuidString })
+        })
+    }
+
+    private func registerThemeCommands() {
+        let prefs = Preferences.shared
+        registry.replace(source: "themes", with: (Palette.builtIn + prefs.custom).map { p in
+            Command(id: "theme.\(p.id)", title: { "Theme: \(p.name)" }, run: { prefs.select(p) })
+        })
     }
 
     private var openFile: String? { tab == .code ? project.flatMap { code.state($0.activePath).active } : nil }

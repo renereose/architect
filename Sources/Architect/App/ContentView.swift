@@ -14,6 +14,7 @@ struct ContentView: View {
     @State private var showingUnreadable = false
     @Bindable private var preferences = Preferences.shared
     @AppStorage("sidebar") private var sidebar = true
+    private var commands: CommandRegistry { .shared }
     @AppStorage("sidebarWidth") private var sidebarWidth = 250.0
 
     var body: some View {
@@ -23,6 +24,15 @@ struct ContentView: View {
                 SidebarHandle(width: $sidebarWidth)
             }
             detail
+        }
+        .overlay {
+            if commands.paletteOpen {
+                ZStack(alignment: .top) {
+                    Color.black.opacity(0.35).contentShape(Rectangle()).onTapGesture { commands.paletteOpen = false }
+                    CommandPalette(registry: commands).padding(.top, 80)
+                }
+                .ignoresSafeArea()
+            }
         }
         .ignoresSafeArea(edges: .top)  // content runs up beside the traffic lights
         .background(Theme.window.ignoresSafeArea())
