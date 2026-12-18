@@ -13,6 +13,33 @@ final class CodeModel: ObservableObject {
         var active: String?
         var selected: String?  // the highlighted row of the tree: the active file, or a folder clicked since
         var expanded: Set<String> = []
+        /// The tab a single click opened: shown in italics, and replaced by the next single click. An edit or a
+        /// double click makes it a tab like any other.
+        var preview: String?
+
+        /// Puts a tab for `path` among the open ones. Returns the preview tab it replaces, which is still in
+        /// `open` for the caller to close: a preview is never dirty, so closing it asks nothing.
+        mutating func place(_ path: String, preview wanted: Bool) -> String? {
+            if open.contains(path) {
+                if !wanted && preview == path { preview = nil }  // opened for real, not just looked at
+                return nil
+            }
+            if wanted, let old = preview, let i = open.firstIndex(of: old) {
+                open.insert(path, at: i + 1)
+                preview = path
+                return old
+            }
+            open.append(path)
+            if wanted { preview = path }
+            return nil
+        }
+
+        /// Moves a tab to where `target` is.
+        mutating func move(_ path: String, onto target: String) {
+            guard let from = open.firstIndex(of: path), let to = open.firstIndex(of: target), from != to else { return }
+            open.remove(at: from)
+            open.insert(path, at: to)
+        }
     }
 
     // lazy: no web view (and no WebKit process) until the Code tab is first used
@@ -20,7 +47,11 @@ final class CodeModel: ObservableObject {
         let e = EditorWeb()
         e.onDirty = { [weak self] path, on in
             guard let self, self.files[path] != nil else { return }  // nil: closed or renamed meanwhile
-            if on { self.dirty.insert(path); return }
+            if on {
+                self.dirty.insert(path)
+                for root in self.states.keys where self.states[root]?.preview == path { self.states[root]?.preview = nil }
+                return
+            }
             self.dirty.remove(path)
             self.drafts[path] = nil
             // Edits undone during a conflict: nothing is left to protect, so the next refresh loads the disk's version.
@@ -28,6 +59,9 @@ final class CodeModel: ObservableObject {
         }
         e.onDraft = { [weak self] path, text in if self?.dirty.contains(path) == true { self?.drafts[path] = text } }
         e.onRestart = { [weak self] in self?.restore() }
+        e.onCommand = { [weak self] name in
+            if name == "gotoLine" { self?.gotoLine = true } else if name == "search" { self?.showSearch() }
+        }
         return e
     }()
     @Published private(set) var states: [String: State] = [:]  // keyed by the project's active folder
@@ -46,6 +80,11 @@ final class CodeModel: ObservableObject {
     @Published private(set) var conflicts: [String: Loaded] = [:]  // what is on disk, for files that also have unsaved edits
     @Published var problem: String?  // why a save failed
     @Published var quickOpen = false
+    @Published var gotoLine = false  // the Go to Line prompt (⌃G)
+    @Published var searching = false  // the search panel stands in for the file tree (⇧⌘F)
+    @Published private(set) var searchFocus = 0  // counts the asks to put the cursor in the search field
+    @Published private(set) var diffing: String?  // the file shown next to HEAD
+    let search = CodeSearchModel()
     private var dates: [String: Date] = [:]
     private var drafts: [String: String] = [:]  // copies of the unsaved text
     private var saving: Set<String> = []
@@ -67,10 +106,12 @@ final class CodeModel: ObservableObject {
         Task { await refresh(root) }
     }
 
-    func open(_ path: String, in root: String) {
+    /// `preview`: a tab that the next preview replaces, for a look at a file (a single click in the tree).
+    func open(_ path: String, in root: String, preview: Bool = false) {
         var s = state(root)
-        if !s.open.contains(path) { s.open.append(path) }
+        let replaced = s.place(path, preview: preview)
         states[root] = s
+        if let old = replaced { drop(old, in: root) }
         if files[path] == nil { fetch(path) }
         reveal(path, in: root)
         activate(path, in: root)
@@ -105,10 +146,19 @@ final class CodeModel: ObservableObject {
         states[root, default: State()].active = path
         states[root]?.selected = path
         display(path)
-        Task { await reload(path) }
+        refreshGutter(path, in: root)
+        Task { await reload(path, in: root) }
     }
 
+    /// A double click on a tab or a file: it stays.
+    func keep(_ path: String, in root: String) {
+        if states[root]?.preview == path { states[root]?.preview = nil }
+    }
+
+    func moveTab(_ path: String, onto target: String, in root: String) { states[root]?.move(path, onto: target) }
+
     private func display(_ path: String?) {
+        if diffing != nil && diffing != path { diffing = nil }  // the page closes it by itself
         shown = path
         Task { if shown == path { await editor.show(path ?? "") } }
     }
@@ -135,6 +185,8 @@ final class CodeModel: ObservableObject {
         guard let i = s.open.firstIndex(of: path) else { return }
         s.open.remove(at: i)
         let wasActive = s.active == path
+        if s.preview == path { s.preview = nil }
+        if diffing == path { diffing = nil }
         if wasActive { s.active = s.open.isEmpty ? nil : s.open[min(i, s.open.count - 1)]; s.selected = s.active }
         states[root] = s
         if !states.values.contains(where: { $0.open.contains(path) }) {
@@ -202,6 +254,7 @@ final class CodeModel: ObservableObject {
             dates[path] = date
             conflicts[path] = nil
             await editor.saved(path, version)  // what was typed since stays unsaved
+            if let root = states.first(where: { $0.value.open.contains(path) })?.key { refreshGutter(path, in: root) }
             return true
         case .conflict:
             conflicts[path] = result.1
@@ -287,7 +340,8 @@ final class CodeModel: ObservableObject {
         dirty = Set(dirty.map(moved))
         shown = shown.map(moved)
         states = states.mapValues {
-            State(open: $0.open.map(moved), active: $0.active.map(moved), selected: $0.selected.map(moved), expanded: Set($0.expanded.map(moved)))
+            State(open: $0.open.map(moved), active: $0.active.map(moved), selected: $0.selected.map(moved), expanded: Set($0.expanded.map(moved)),
+                  preview: $0.preview.map(moved))
         }
         Task {
             for path in loaded { await editor.rename(path, to: moved(path)) }
@@ -319,7 +373,7 @@ final class CodeModel: ObservableObject {
 
     /// A click on a row of the tree.
     func pick(_ entry: DirEntry, in root: String) {
-        guard entry.isDir else { return open(entry.path, in: root) }
+        guard entry.isDir else { return open(entry.path, in: root, preview: true) }
         states[root, default: State()].selected = entry.path
         toggle(entry.path, in: root)
     }
@@ -333,10 +387,20 @@ final class CodeModel: ObservableObject {
         }
     }
 
+    /// Unfolds the tree down to a file or folder and selects it (a click in the breadcrumb).
+    func revealInTree(_ path: String, in root: String) {
+        reveal(path, in: root)
+        var isDir: ObjCBool = false
+        if FileManager.default.fileExists(atPath: path, isDirectory: &isDir), isDir.boolValue, !state(root).expanded.contains(path) { toggle(path, in: root) }
+        states[root, default: State()].selected = path
+        searching = false
+        UserDefaults.standard.set(true, forKey: "codeTree")
+    }
+
     func collapseAll(_ root: String) { states[root]?.expanded = [] }
 
     /// Unfolds the folders above a file, so the tree can show where it is.
-    private func reveal(_ path: String, in root: String) {
+    func reveal(_ path: String, in root: String) {
         var dir = (path as NSString).deletingLastPathComponent
         while dir.hasPrefix(root + "/") {
             if !state(root).expanded.contains(dir) { toggle(dir, in: root) }
@@ -346,7 +410,7 @@ final class CodeModel: ObservableObject {
 
     /// Re-reads one file if its modification date changed, and gives the editor the new text. If the file has unsaved
     /// edits the editor refuses it, and the two versions are a conflict for the owner to settle.
-    private func reload(_ path: String) async {
+    private func reload(_ path: String, in root: String) async {
         let old = dates[path]
         guard files[path] != nil, !saving.contains(path), !untitled.contains(path) else { return }
         let new = await Task.detached { CodeFiles.modified(path) }.value
@@ -362,6 +426,7 @@ final class CodeModel: ObservableObject {
             guard files[path] != nil else { return }  // closed or renamed meanwhile
             files[path] = r
             if shown == path { await editor.show(path) }  // it had no model if it was missing or binary before
+            refreshGutter(path, in: root)
         } else {
             files[path] = r
             await editor.close(path)
@@ -371,12 +436,74 @@ final class CodeModel: ObservableObject {
 
     /// The ~3 s tick: active file, git marks, root and expanded folders.
     func refresh(_ root: String) async {
-        if let a = state(root).active { await reload(a) }
+        if let a = state(root).active { await reload(a, in: root) }
         let dirs = [root] + state(root).expanded
         let (m, l) = await Task.detached { () -> (Marks, [String: [DirEntry]]) in
             (CodeFiles.marks(in: root), Dictionary(dirs.map { ($0, CodeFiles.list($0)) }, uniquingKeysWith: { a, _ in a }))
         }.value
-        if marks[root] != m { marks[root] = m }
+        if marks[root] != m {
+            // The file's status changed under the editor (a commit, a checkout, an agent): its gutter marks are stale.
+            if let a = state(root).active, marks[root]?.files[relativePath(a, in: root)] != m.files[relativePath(a, in: root)] { refreshGutter(a, in: root) }
+            marks[root] = m
+        }
         for (d, entries) in l where listings[d] != entries { listings[d] = entries }
+    }
+
+    // MARK: search, go to line, git
+
+    /// ⇧⌘F: the search panel in place of the tree, with the cursor in the query field.
+    func showSearch() {
+        searching = true
+        searchFocus += 1
+        UserDefaults.standard.set(true, forKey: "codeTree")
+    }
+
+    /// Opens a search hit with the match selected. A click only previews the file, Return keeps it.
+    func open(_ hit: SearchHit, match: NSRange, in root: String, preview: Bool) {
+        let path = root + "/" + hit.path
+        open(path, in: root, preview: preview)
+        Task { await editor.reveal(path, line: hit.line, column: match.location + 1, length: match.length) }
+    }
+
+    /// Moves the cursor in the file that is shown. False when `text` is not `line` or `line:column`.
+    @discardableResult
+    func goTo(_ text: String) -> Bool {
+        guard let at = CodeFiles.parseLocation(text), let shown else { return false }
+        Task { await editor.reveal(shown, line: at.line, column: at.column) }
+        return true
+    }
+
+    /// Draws the file's changes against HEAD in the gutter. Nothing for a file that git does not know.
+    func refreshGutter(_ path: String, in root: String) {
+        guard !untitled.contains(path) else { return }
+        Task {
+            let hunks = await Task.detached { Git.hunks(of: path, in: root) }.value
+            await editor.gutter(path, hunks)
+        }
+    }
+
+    /// Shows the file next to its text in HEAD. Returns why it could not, or nil.
+    func compareWithHead(_ path: String, in root: String) async -> String? {
+        let head = await Task.detached { Git.headText(of: path, in: root) }.value
+        guard let head else { return "HEAD has no version of this file." }
+        guard shown == path, await editor.diff(path, head: head) else { return "The file is not shown." }
+        diffing = path
+        return nil
+    }
+
+    func endCompare() {
+        diffing = nil
+        Task { await editor.endDiff() }
+    }
+
+    /// Puts the file back as HEAD has it. Unsaved edits are dropped too (⌘Z in the editor brings them back).
+    func revertToHead(_ path: String, in root: String) async -> String? {
+        let failed = await Task.detached { Git.revert(path, in: root) }.value
+        if let failed { return failed }
+        endCompare()
+        await takeDisk(path)
+        await refresh(root)
+        refreshGutter(path, in: root)
+        return nil
     }
 }

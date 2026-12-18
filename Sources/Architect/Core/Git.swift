@@ -58,6 +58,63 @@ enum Git {
         return (ok, String(decoding: ok ? o : e, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
+    /// One changed stretch of an open file against HEAD, for the editor's gutter. `line` is 1-based and at least 1.
+    /// A `removed` hunk has no lines of its own: it is drawn at the edge of the line `line`, below it unless `top`.
+    struct Hunk: Equatable {
+        enum Kind: String { case added, changed, removed }
+        let kind: Kind
+        let line: Int
+        let count: Int
+        var top = false
+    }
+
+    /// Parses the `@@ -a,b +c,d @@` headers of `git diff -U0`. No count means 1; a count of 0 on the old side is an
+    /// insertion after line c, on the new side a deletion after line c (c is 0 when it was above the first line).
+    static func parseHunks(_ diff: String) -> [Hunk] {
+        diff.split(separator: "\n").compactMap { row in
+            guard row.hasPrefix("@@ -") else { return nil }
+            let f = row.split(separator: " ")
+            guard f.count >= 3 else { return nil }
+            func span(_ s: Substring) -> (start: Int, count: Int)? {
+                let p = s.dropFirst().split(separator: ",", omittingEmptySubsequences: false)
+                guard let a = p.first.flatMap({ Int($0) }) else { return nil }
+                return (a, p.count > 1 ? Int(p[1]) ?? 1 : 1)
+            }
+            guard let old = span(f[1]), let new = span(f[2]) else { return nil }
+            if old.count == 0 { return Hunk(kind: .added, line: new.start, count: new.count) }
+            if new.count == 0 { return Hunk(kind: .removed, line: max(new.start, 1), count: old.count, top: new.start == 0) }
+            return Hunk(kind: .changed, line: new.start, count: new.count)
+        }
+    }
+
+    /// The open file's changes against HEAD; empty when it is not tracked, unchanged, or there is no commit yet.
+    static func hunks(of path: String, in dir: String) -> [Hunk] {
+        let r = run(["diff", "-U0", "--no-color", "--no-ext-diff", "HEAD", "--", path], in: dir)
+        return r.ok ? parseHunks(r.out) : []
+    }
+
+    /// The file as HEAD has it. `path` is absolute, `dir` any folder of the repository.
+    static func headText(of path: String, in dir: String) -> String? {
+        // Not `run`: it trims the text. `./` makes the path relative to `dir`.
+        let rel = path.hasPrefix(dir + "/") ? "./" + path.dropFirst(dir.count + 1) : path
+        let p = Process(), out = Pipe()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+        p.arguments = ["-C", dir, "show", "HEAD:" + rel]
+        p.standardOutput = out
+        p.standardError = FileHandle.nullDevice
+        p.standardInput = FileHandle.nullDevice
+        guard (try? p.run()) != nil else { return nil }
+        let data = out.fileHandleForReading.readDataToEndOfFile()
+        p.waitUntilExit()
+        return p.terminationStatus == 0 ? String(decoding: data, as: UTF8.self) : nil
+    }
+
+    /// Puts the file back as HEAD has it (also in the index). Returns why it could not, or nil.
+    static func revert(_ path: String, in dir: String) -> String? {
+        let r = run(["checkout", "HEAD", "--", path], in: dir)
+        return r.ok ? nil : r.out
+    }
+
     /// Branch, local branches and worktrees of the repository `dir` is in; nil when it is not in one.
     static func state(in dir: String) -> State? {
         let current = run(["branch", "--show-current"], in: dir)

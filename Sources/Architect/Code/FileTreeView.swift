@@ -28,6 +28,7 @@ struct FileTreeView: View {
                 IconButton("doc.badge.plus", "New file…") { code.askNew(in: root) }
                 IconButton("folder.badge.plus", "New folder") { code.askNew(folder: true, in: root) }
                 IconButton("magnifyingglass", "Go to file (⌘P)") { code.quickOpen = true }
+                IconButton("text.magnifyingglass", "Search in files (⇧⌘F)") { code.showSearch() }
                 IconButton("arrow.down.right.and.arrow.up.left", "Collapse all folders") { code.collapseAll(root) }
                     .disabled(state.expanded.isEmpty)
             }
@@ -40,6 +41,7 @@ struct FileTreeView: View {
                     .padding(.horizontal, 6).padding(.bottom, 6)
                 }
                 .onChange(of: state.active) { _, path in if let path { proxy.scrollTo(path) } }
+                .onChange(of: state.selected) { _, path in if let path { proxy.scrollTo(path) } }
                 .focusable().focused($focused).focusEffectDisabled()
                 .onKeyPress(.return) {
                     guard let path = state.selected else { return .ignored }
@@ -76,6 +78,7 @@ struct FileTreeView: View {
         .padding(.leading, 2).padding(.trailing, 8).frame(height: 24)
         .hoverRow(selected: e.path == state.selected, radius: 5)
         .onTapGesture { code.pick(e, in: root); focused = true }
+        .simultaneousGesture(TapGesture(count: 2).onEnded { if !e.isDir { code.keep(e.path, in: root) } })
         .contextMenu {
             Button("New File…") { code.askNew(in: root, at: e.path) }
             Button("New Folder…") { code.askNew(folder: true, in: root, at: e.path) }

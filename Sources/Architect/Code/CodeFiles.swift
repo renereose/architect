@@ -163,6 +163,16 @@ enum CodeFiles {
         return Darwin.rename(old, new) == 0 ? nil : String(cString: strerror(errno)) + "."
     }
 
+    /// "12" or "12:5" (spaces allowed around the parts) as a line and a column, which is 1 when not given.
+    /// Nil for anything else: no number, zero, negative, a third part.
+    static func parseLocation(_ text: String) -> (line: Int, column: Int)? {
+        let parts = text.split(separator: ":", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
+        guard (1...2).contains(parts.count), let line = Int(parts[0]), line >= 1 else { return nil }
+        guard parts.count == 2 else { return (line, 1) }
+        guard let column = Int(parts[1]), column >= 1 else { return nil }
+        return (line, column)
+    }
+
     /// Files of the project, relative to `root`.
     static func candidates(in root: String) -> [String] {
         let git = Git.run(["ls-files", "--cached", "--others", "--exclude-standard"], in: root)

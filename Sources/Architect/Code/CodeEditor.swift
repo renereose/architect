@@ -12,6 +12,8 @@ final class EditorWeb: NSObject, ObservableObject, WKScriptMessageHandler, WKNav
     var onDraft: (_ path: String, _ text: String) -> Void = { _, _ in }
     /// The web process died and is loading again, with every file gone from it.
     var onRestart: () -> Void = {}
+    /// A key the page hands to the app: "gotoLine" or "search".
+    var onCommand: (_ name: String) -> Void = { _ in }
     private var ready = false
     private var palette: Palette?
     private var waiting: [CheckedContinuation<Void, Never>] = []
@@ -60,6 +62,20 @@ final class EditorWeb: NSObject, ObservableObject, WKScriptMessageHandler, WKNav
     func revert(_ path: String, _ text: String) async { await call("arch.revert(path, text)", ["path": path, "text": text]) }
     func edit(_ path: String, _ text: String) async { await call("arch.edit(path, text)", ["path": path, "text": text]) }
     func rename(_ path: String, to: String) async { await call("arch.rename(path, to)", ["path": path, "to": to]) }
+    /// Selects `length` characters from `column` (1-based, UTF-16) of `line`, once the file is shown.
+    func reveal(_ path: String, line: Int, column: Int = 1, length: Int = 0) async {
+        await call("arch.reveal(path, line, col, len)", ["path": path, "line": line, "col": column, "len": length])
+    }
+    /// The file's changes against HEAD, drawn in the gutter.
+    func gutter(_ path: String, _ hunks: [Git.Hunk]) async {
+        let marks = hunks.map { [$0.kind.rawValue, $0.line, $0.count, $0.top] as [Any] }
+        await call("arch.gutter(path, marks)", ["path": path, "marks": marks])
+    }
+    /// Shows the file next to the text of HEAD. False when the file is not the one shown.
+    func diff(_ path: String, head: String) async -> Bool {
+        await call("return arch.diff(path, head)", ["path": path, "head": head]) as? Bool ?? false
+    }
+    func endDiff() async { await call("arch.endDiff()", [:]) }
     func focus() {
         view.window?.makeFirstResponder(view)
         Task { await call("arch.focus()", [:]) }
@@ -85,6 +101,7 @@ final class EditorWeb: NSObject, ObservableObject, WKScriptMessageHandler, WKNav
             waiting = []
         case "cursor": cursor = text
         case "language": language = text
+        case "command": onCommand(text)
         case "dirty": onDirty(path, !text.isEmpty)
         case "draft": onDraft(path, text)
         default: FileHandle.standardError.write(Data("[monaco] \(text)\n".utf8))

@@ -30,6 +30,8 @@ enum Check {
         report("git: state, recent commits, switch, refusal on uncommitted changes, worktree", git(homePath))
         report("mcp: handshake, tool list, add/list/update task, propose decision, errors", mcp(homePath))
         report("code: status parser (M, ?, D, rename, spaces, subfolder), quick-open ranking", code())
+        report("code editor: search output parsers and real searches, git hunks and HEAD, go to line, preview and reordered tabs",
+               codeSearch(homePath) ?? codeGit(homePath) ?? codeLocation() ?? MainActor.assumeIsolated { previewTabs(homePath) })
         report("code: saving keeps mode, link, byte order mark; refuses over a changed, deleted or read-only file", saving(homePath))
         report("code: new, rename and trash never replace a file, an open file keeps its unsaved edits under a new name", MainActor.assumeIsolated { fileActions(homePath) })
         report("panes: a new terminal takes the focused pane's place, splits go right and down, closing leaves the rest", MainActor.assumeIsolated { panes() })
