@@ -124,7 +124,7 @@ struct ProjectTabs: View {
             Button("Move Right") { prefs.set(.generalTabOrder, TabBar.move(t.id, by: 1, shown: shown, all: all)) }.disabled(shown.last == t.id)
             Button("Hide Tab") { hide(t, shown: shown) }.disabled(shown.count < 2)
             Divider()
-            names
+            TabNamesPicker()
         }
     }
 
@@ -139,19 +139,13 @@ struct ProjectTabs: View {
                 }
             }
             Divider()
-            names
+            TabNamesPicker()
             if !prefs[.generalTabOrder].isEmpty { Button("Reset Tab Order") { prefs.set(.generalTabOrder, nil) } }
         } label: {
             Image(systemName: "chevron.down").font(.ui(.tiny, .semibold)).frame(width: Height.small, height: Height.control)
         }
         .menuStyle(.button).buttonStyle(IconStyle()).menuIndicator(.hidden).fixedSize()
         .help(more.isEmpty ? "Hidden tabs" : "\(more.count) more tab\(more.count == 1 ? "" : "s")").accessibilityLabel("More tabs")
-    }
-
-    private var names: some View {
-        Picker("Tab Names", selection: Binding(get: { prefs[.appearanceTabLabels] }, set: { prefs.set(.appearanceTabLabels, $0) })) {
-            ForEach(Array(zip(Setting.appearanceTabLabels.options, Setting.appearanceTabLabels.optionTitles)), id: \.0) { Text($1).tag($0) }
-        }
     }
 
     private func hide(_ t: TabEntry, shown: [String]) {

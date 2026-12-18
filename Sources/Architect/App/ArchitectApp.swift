@@ -99,6 +99,7 @@ struct ArchitectApp: App {
             CommandGroup(after: .appTermination) { item("app.quitAll") }
             CommandGroup(before: .sidebar) {
                 item("view.toggleSidebar")
+                TabNamesPicker()
                 Divider()
                 ForEach(ProjectTab.allCases) { item("tab.\($0)") }
                 Divider()
