@@ -14,6 +14,9 @@ struct Palette: Identifiable, Equatable {
     /// Decides the look of system controls, menus and web pages, and what a color missing from a file falls back to.
     var dark: Bool
     var colors: [Slot: UInt32]
+    /// The title of the plugin a theme comes from; nil for built-in and custom themes. A plugin's theme cannot be
+    /// edited, only duplicated. Not saved.
+    var source: String? = nil
 
     subscript(_ slot: Slot) -> UInt32 {
         get { colors[slot] ?? (dark ? Self.architectDark : Self.architectLight).colors[slot] ?? 0 }

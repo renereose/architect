@@ -7,45 +7,31 @@ struct ProjectView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
+            HStack(spacing: Space.m) {
                 if !sidebar {
                     IconButton("sidebar.left", "Show sidebar (⌘B)") { sidebar = true }.padding(.leading, Theme.trafficLights)
                 }
-                Text(project.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.primary)
+                Text(project.name).font(.ui(.large, .semibold)).foregroundStyle(Theme.primary)
                     .lineLimit(1).fixedSize().help(project.activePath.abbreviatingHome)
                 BranchMenu(project: $project)
-                Spacer(minLength: 8)
-                ProjectTabs(tab: $tab).layoutPriority(1)
+                ProjectTabs(tab: $tab, project: project.id).padding(.leading, Space.m).layoutPriority(1)
             }
-            .padding(.horizontal, 10).frame(height: Theme.barHeight).padding(.bottom, 4)
+            .padding(.horizontal, Space.m).frame(height: Theme.barHeight).padding(.bottom, Space.xs)
             .background(WindowDragArea())
-            content.frame(maxWidth: .infinity, maxHeight: .infinity)
-                .panelled(tab)
-                .padding(.trailing, 8).padding(.bottom, 8).padding(.leading, sidebar ? 0 : 8)
+            let entry = TabEntry.shown(tab, in: project.id)
+            entry.view($project, $tab).id(entry.id).frame(maxWidth: .infinity, maxHeight: .infinity)
+                .panelled(entry.panelled)
+                // The new tab fades in and the old one goes at once: two heavy tabs never draw together for long.
+                .transition(.asymmetric(insertion: .opacity, removal: .identity))
+                .animation(Motion.fast, value: entry.id)
+                .padding(.trailing, Space.m).padding(.bottom, Space.m).padding(.leading, sidebar ? 0 : 8)
         }
         .buttonStyle(ArchButton())  // every text button below that does not pick its own style
-    }
-
-    @ViewBuilder private var content: some View {
-        switch tab {
-        case .overview: OverviewView(project: $project, tab: $tab)
-        case .tasks: TasksView(project: $project)
-        case .sessions: SessionsView(project: project)
-        case .code: CodeView(project: project)
-        case .disk: DiskView(project: project)
-        case .runs: RunsView(project: project)
-        case .skills: SkillsView(project: project)
-        case .decisions: DecisionsView(project: $project)
-        case .runtime: RuntimeView(project: project, tab: $tab)
-        case .architecture: ArchitectureView(project: project, tab: $tab)
-        case .browser: BrowserView(project: $project)
-        }
     }
 }
 
 private extension View {
-    /// Sessions, Code and Browser lay out their own panels; every other tab is one.
-    @ViewBuilder func panelled(_ tab: ProjectTab) -> some View {
-        if [.sessions, .code, .browser].contains(tab) { self } else { panel() }
+    @ViewBuilder func panelled(_ on: Bool) -> some View {
+        if on { panel() } else { self }
     }
 }

@@ -1,0 +1,10 @@
+{
+  "name": "example-plugin",
+  "title": "Example Plugin",
+  "version": "1.0.0",
+  "description": "A theme, two commands, an icon for Makefiles, and syntax colours and snippets for .env files.",
+  "author": "Architect",
+  "homepage": "https://github.com/renereose/architect/tree/main/plugins/example-plugin",
+  "minAppVersion": "0.1.0",
+  "permissions": ["terminal:run"]
+}

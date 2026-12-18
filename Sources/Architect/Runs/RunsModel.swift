@@ -9,7 +9,8 @@ final class RunsModel: ObservableObject {
 
     func refresh(_ project: Project) async {
         let dirs = project.worktree == nil ? [project.path] : [project.path, project.activePath]
-        let list = await Task.detached { RunsScan.list(dirs: dirs).map { Item(id: $0.id, file: $0.file, modified: $0.modified) } }.value
+        let claude = project.claude
+        let list = await Task.detached { RunsScan.list(dirs: dirs, claude: claude).map { Item(id: $0.id, file: $0.file, modified: $0.modified) } }.value
         if sessions[project.id] != list { sessions[project.id] = list }
         guard let file = selected[project.id].flatMap({ s in list.first { $0.file == s }?.file }) ?? list.first?.file,
               let item = list.first(where: { $0.file == file }) else { return }
@@ -23,7 +24,8 @@ final class RunsModel: ObservableObject {
     /// The sessions touched in the last 10 minutes (at most 4), or else the latest one, parsed.
     func recent(_ project: Project) async -> [Run] {
         let dirs = project.worktree == nil ? [project.path] : [project.path, project.activePath]
-        let list = await Task.detached { RunsScan.list(dirs: dirs) }.value
+        let claude = project.claude
+        let list = await Task.detached { RunsScan.list(dirs: dirs, claude: claude) }.value
         let recent = list.filter { Date().timeIntervalSince($0.modified) < 600 }.prefix(4)
         var out: [Run] = []
         for s in recent.isEmpty ? Array(list.prefix(1)) : Array(recent) {

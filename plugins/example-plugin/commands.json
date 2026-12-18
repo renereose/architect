@@ -1,0 +1,15 @@
+[
+  {
+    "id": "recent-commits",
+    "title": "Example: Show Recent Commits",
+    "run": "git log --oneline --graph --decorate -20",
+    "where": "terminal",
+    "keys": "ctrl+alt+l"
+  },
+  {
+    "id": "status",
+    "title": "Example: Git Status",
+    "run": "git status --short --branch",
+    "where": "background"
+  }
+]

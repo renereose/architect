@@ -14,9 +14,18 @@ final class BrowserModel: ObservableObject {
     /// Projects whose running server is not to be loaded by itself (any more).
     var autoLoaded: Set<UUID> = []
     private let store: @MainActor (UUID) -> WKWebsiteDataStore
+    /// Starts and stops the Chromium browsers of projects that use one.
+    let chromium: ChromiumHost
+    /// Project folders, so a project's own browser setting applies. Filled in by the Browser tab.
+    var paths: [UUID: String] = [:]
 
     /// Tabs of a project share its cookies and storage. The check passes a store that leaves nothing on disk.
-    init(store: @escaping @MainActor (UUID) -> WKWebsiteDataStore = { WKWebsiteDataStore(forIdentifier: $0) }) { self.store = store }
+    init(store: @escaping @MainActor (UUID) -> WKWebsiteDataStore = { WKWebsiteDataStore(forIdentifier: $0) }, chromium: ChromiumHost? = nil) {
+        self.store = store
+        let chromium = chromium ?? ChromiumHost()
+        self.chromium = chromium
+        chromium.onPopup = { [weak self] project, target, opener in self?.adopt(target, openedBy: opener, in: project) }
+    }
 
     func tabs(of project: UUID) -> Tabs {
         if let t = tabs[project] { return t }
@@ -30,12 +39,15 @@ final class BrowserModel: ObservableObject {
     func page(for project: UUID) -> BrowserPage { tabs(of: project).active }
 
     @discardableResult
-    func newTab(in project: UUID) -> BrowserPage {
+    func newTab(in project: UUID, home: Bool = true) -> BrowserPage {
         var t = tabs(of: project)
         let p = newPage(project)
         t.pages.append(p)
         t.active = p
         update(project, t)
+        // The owner's home page, unless the tab is opened for an address of its own.
+        let page = Preferences.shared[.browserHomePage, project: paths[project]]
+        if home, !page.isEmpty { p.go(page) }
         return p
     }
 
@@ -50,6 +62,8 @@ final class BrowserModel: ObservableObject {
         guard var t = tabs[project], let i = t.pages.firstIndex(where: { $0 === page }) else { return }
         page.close()
         t.pages.remove(at: i)
+        // The browser Architect started goes with the project's last browser tab.
+        if page.chromium != nil, !t.pages.contains(where: { $0.chromium?.targetId != nil }) { chromium.stop(project) }
         if t.pages.isEmpty { t.pages = [newPage(project)] }
         if t.active === page { t.active = t.pages[min(i, t.pages.count - 1)] }
         update(project, t)
@@ -66,6 +80,7 @@ final class BrowserModel: ObservableObject {
     /// For a project that is removed.
     func closeAll(in project: UUID) {
         tabs.removeValue(forKey: project)?.pages.forEach { $0.close() }
+        chromium.stop(project)
         objectWillChange.send()
     }
 
@@ -76,9 +91,32 @@ final class BrowserModel: ObservableObject {
         (t.active.url == nil ? t.active : newTab(in: project)).go(String(port))
     }
 
+    /// Ends every browser Architect started. For "Quit and Stop All Terminals".
+    func stopAll() { chromium.stopAll() }
+
+    /// A window a Chromium page opened (a sign-in popup, a link with a target) becomes a tab here too.
+    private func adopt(_ target: String, openedBy opener: String, in project: UUID) {
+        guard let s = chromium.session(of: project), s.tabs[target] == nil, let from = s.tabs[opener] else { return }
+        let p = chromiumPage(project, from.browser)
+        var t = tabs(of: project)
+        t.pages.append(p)
+        t.active = p
+        update(project, t)
+        p.chromium?.adopt(target, in: s)
+    }
+
+    private func chromiumPage(_ project: UUID, _ browser: ChromiumBrowser) -> BrowserPage {
+        let tab = ChromiumTab(project: project, browser: browser, host: chromium)
+        let p = BrowserPage(chromium: tab)
+        tab.onGone = { [weak self, weak p] _ in if let self, let p { self.close(p, in: project) } }
+        return p
+    }
+
     private func newPage(_ project: UUID) -> BrowserPage {
+        let engine = Preferences.shared[.browserEngine, project: paths[project]]
+        if let b = ChromiumEngine.browser(bundleID: engine) { return chromiumPage(project, b) }
         let p = BrowserPage(store(project))
-        p.openTab = { [weak self] in _ = self?.newTab(in: project).view?.load($0) }
+        p.openTab = { [weak self] in _ = self?.newTab(in: project, home: false).view?.load($0) }
         return p
     }
 

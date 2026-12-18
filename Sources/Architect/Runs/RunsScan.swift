@@ -24,12 +24,9 @@ struct Run: Identifiable, Equatable {
 
 /// Reads Claude Code transcripts (~/.claude/projects). Blocking: call off the main actor.
 enum RunsScan {
-    static var base: String {
-        (ProcessInfo.processInfo.environment["CLAUDE_CONFIG_DIR"] ?? NSHomeDirectory() + "/.claude") + "/projects"
-    }
-
-    static func list(dirs: [String]) -> [(id: String, file: String, modified: Date)] {
-        let fm = FileManager.default
+    /// `claude` is the project's command for Claude Code: another account keeps its transcripts in its own folder.
+    static func list(dirs: [String], claude: String = ClaudeCommand.standard) -> [(id: String, file: String, modified: Date)] {
+        let fm = FileManager.default, base = ClaudeCommand.configDir(claude) + "/projects"
         var out: [(id: String, file: String, modified: Date)] = []
         for d in Set(dirs.map { base + "/" + DiskScan.enc($0) }) {
             for f in (try? fm.contentsOfDirectory(atPath: d)) ?? [] where f.hasSuffix(".jsonl") {

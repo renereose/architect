@@ -14,11 +14,15 @@ diagram and browser.
 
 - Native SwiftUI, built as a Swift package so it runs with `swift run` and opens in Xcode.
 - The app replaces Rex: it embeds its own terminals rather than driving Rex Server.
-- Browser pane uses WebKit (WKWebView). True Chromium comes from driving the installed
-  Chrome over the DevTools protocol, not from embedding it.
+- Browser pane uses WebKit (WKWebView) by default. Chromium is not embedded: the `browser.engine` setting makes
+  the tab drive an installed Chromium browser over the DevTools protocol, on a profile of Architect's own.
 - Agents report to the app through an MCP server they call themselves; hooks are the passive
   second channel. Both are installed per project folder, never globally.
 - Data lives in `~/Library/Application Support/Architect/` for now.
+- Every setting is declared once and kept in `settings.json` (`docs/SETTINGS.md`); every action is a command with a
+  rebindable shortcut.
+- Plugins add data and panels, never code that Architect runs: only a command line the owner allowed runs, and a
+  panel's page runs in a web view that reaches the app through a permissioned bridge (`docs/PLUGINS.md`).
 
 ## Milestones
 
@@ -40,6 +44,16 @@ diagram and browser.
      Code 2.1.347 ships with its todo tools off, so the task hooks rarely fire; they stay for plans
      and for the agent-run data milestone 7 needs.
    "Send to dev" starts a `claude` session in a new terminal with the task as its prompt.
+   Resume (added 2026-12-17; not yet clicked through by hand): each project remembers the Claude sessions run in
+   its terminals (`claudeSessions` in `projects.json`, the last 30): the SessionStart hook names the session of
+   the terminal whose shell started it, and Send to dev passes `--session-id`. One whose terminal is gone while
+   Claude ran in it gets a Resume button in the sidebar, the empty Sessions tab and its task's card, which types
+   `<claude command> --resume <id>` into a new terminal in the session's folder. See `Terminal/Resume.swift`.
+   Project Settings (the project's menu in the sidebar) holds per-project options, saved with the project in
+   `projects.json`. The first is the Claude command, e.g. a shell alias such as `claude-personal` for a second
+   account: Send to dev types it, the MCP server is registered through it, and the Runs tab and the Send to dev
+   choices read the config folder it sets (`CLAUDE_CONFIG_DIR`, asked from the shell). App-wide options stay in
+   `settings.json`.
 4. **Git branch and worktree switcher (done; menu actions not yet clicked through by hand).** The header shows the project's current branch; a
    menu on it switches branch (`git switch`), lists worktrees (`git worktree list`), creates
    one, and makes a worktree the project's active folder, so new terminals, "Send to dev" and
@@ -112,8 +126,41 @@ diagram and browser.
    - A new terminal takes the focused pane's place. Panes split to the right (⌘D) and downwards (⇧⌘D).
    - Energy: terminals are drawn by the GPU, polling stops while no window can be seen and slows while another
      app is in front, and the hook server sleeps until an agent calls. See `docs/DEVELOPMENT.md`.
+18. **Commands and settings (done).**
+   - Every action is a command with an id (`App/Commands.swift`), listed in the command palette (⇧⌘P); every shortcut can
+     be changed, and plugins add commands.
+   - Every setting is declared once (`Core/Setting.swift`, `Core/Settings.swift`) and kept in `settings.json`, which applies
+     when saved by hand. A project overrides them in `<project>/.architect/settings.json`. The Settings window (`Settings/`)
+     and the welcome wizard are built from the declarations. See `docs/SETTINGS.md`. Eleven settings are declared but no
+     code reads them yet (listed there).
+19. **Tasks like an issue tracker (done).**
+   - Ids (ARC-12), triage of what agents file, priority, labels, estimate, due date, sub-tasks, relations, blocked, activity
+     and a detail view (`Tasks/TaskRules.swift`).
+   - Saved views, filter chips, grouping with swimlanes, a list layout and single-key actions.
+   - Cycles (waves or dated sprints with rollover and a record) and milestones (`Tasks/CycleRules.swift`).
+   - Agents get `get_task`, `comment_task`, `add_cycle` and `add_milestone`, more fields on `add_task` and `update_task`,
+     and a starting Claude session is handed the board. See `docs/TASKS.md`.
+20. **Editor and terminals to standard (done).**
+   - Code: search across files, git marks in the gutter, compare with HEAD, go to line, preview tabs, autosave and editor
+     settings. A Changes panel with diffs, stage, revert and commit.
+   - Terminals: settings, find, links, names, moving focus and panes, zoom, reordering, and a status mark for what Claude is
+     doing (`Agents/WorkStatus.swift`).
+21. **Chromium, updates and plugins (done).**
+   - The Browser tab can drive an installed Chromium browser over its debugging port (`Browser/Chromium*.swift`).
+   - Update notices from GitHub's latest release (`Core/Updates.swift`); no in-place install.
+   - Plugins (`Plugins/`): themes, commands, icons, languages, snippets, settings, keys and panels with a permissioned
+     bridge, and an index in `plugins/index.json`. See `docs/PLUGINS.md`.
+   - The Architecture graph's edge labels no longer overlap.
+22. **Resume and a Claude command per project (done; contributed by Henrik Peinar in PR #1; Resume not yet clicked
+    through by hand).**
+   - Claude sessions are remembered per project; one whose terminal went away while Claude ran is offered again with
+     `claude --resume` in the sidebar, on the empty Sessions tab and on its task (`Terminal/Resume.swift`).
+   - Project Settings… sets the command a project starts Claude with, such as an alias for a second account; Send to
+     dev, Resume, the MCP registration, Agent runs and Send to dev with follow it (`Agents/ClaudeCommand.swift`).
+   - The daemon spots Claude's dialogs (folder trust, permission) in its output and reads from its title whether it
+     works, so the status marks also work where the hooks say nothing; another running program gets a mark too.
 
 ## Later
 
-Git worktree per task, review/diff tab, cross-project "needs you" inbox, cost per task,
+Git worktree per task, cross-project "needs you" inbox, cost per task,
 saved workflows, ports/env panel, session search, CLAUDE.md editor.

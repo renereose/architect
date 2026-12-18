@@ -4,6 +4,10 @@ import Darwin
 struct SessionInfo: Decodable, Identifiable, Equatable {
     let id: String, project: String, cwd: String, title: String, pid: Int
     let topic: String?
+    /// Nil from an older daemon, which does not send them (see the protocol in Daemon.swift).
+    let name: String?, dir: String?, busy: Bool?
+    /// Claude Code says it works, or shows a dialog that waits for an answer. Nil from an older daemon.
+    var working: Bool? = nil, asking: Bool? = nil
 }
 
 /// Client side of the protocol documented in Daemon.swift. All calls here block; call them off the main actor
@@ -71,6 +75,22 @@ enum DaemonClient {
 
     static func kill(_ id: String) { _ = request(["op": "kill", "id": id]) }
 
+    /// False when the daemon did not take it: an older one closes without a reply.
+    @discardableResult
+    static func rename(_ id: String, _ name: String) -> Bool { request(["op": "rename", "id": id, "name": name])?.isEmpty == false }
+
+    /// How a session of a project starts (shell, its arguments, added environment), from the settings with the
+    /// project's own overrides. Sent with every attach; the daemon reads it only when it creates the session.
+    @MainActor static func launch(project root: String) -> [String: Any] {
+        let p = Preferences.shared
+        var launch: [String: Any] = ["args": p[.terminalShellArgs, project: root]]
+        let shell = p[.terminalShell, project: root]
+        if !shell.isEmpty { launch["shell"] = shell }
+        let env = p[.terminalEnv, project: root]
+        if !env.isEmpty { launch["env"] = env }
+        return launch
+    }
+
     /// Stops the daemon and every terminal in it. Does nothing if none is running.
     static func quit() { _ = request(["op": "quit"]) }
 }
@@ -81,11 +101,17 @@ final class Attached: @unchecked Sendable {
     private let lock = NSLock()
     private var closed = false
 
+    /// The attach request. `launch` (see `DaemonClient.launch`) adds its fields; without it the request is as it
+    /// always was, and the daemon starts the login shell.
+    static func request(id: String, project: String, cwd: String, cols: Int, rows: Int, launch: [String: Any] = [:]) -> [String: Any] {
+        launch.merging(["op": "attach", "id": id, "project": project, "cwd": cwd, "cols": cols, "rows": rows]) { $1 }
+    }
+
     /// `onData` and `onClose` are called on the reader thread.
-    init?(id: String, project: String, cwd: String, cols: Int, rows: Int,
+    init?(id: String, project: String, cwd: String, cols: Int, rows: Int, launch: [String: Any] = [:],
           onData: @escaping ([UInt8]) -> Void, onClose: @escaping () -> Void) {
         guard let fd = DaemonClient.connect() ?? (DaemonClient.ensureRunning() ? DaemonClient.connect() : nil) else { return nil }
-        let req: [String: Any] = ["op": "attach", "id": id, "project": project, "cwd": cwd, "cols": cols, "rows": rows]
+        let req = Self.request(id: id, project: project, cwd: cwd, cols: cols, rows: rows, launch: launch)
         guard let body = try? JSONSerialization.data(withJSONObject: req), Daemon.writeAll(fd, [UInt8](body) + [10]) else {
             Darwin.close(fd); return nil
         }

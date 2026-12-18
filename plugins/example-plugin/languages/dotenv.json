@@ -1,0 +1,38 @@
+{
+  "id": "dotenv",
+  "extensions": [".env"],
+  "filenames": [".env", ".env.local", ".env.example", ".env.development", ".env.production", ".env.test"],
+  "aliases": ["Dotenv", "env"],
+  "configuration": {
+    "comments": { "lineComment": "#" },
+    "brackets": [["{", "}"]],
+    "autoClosingPairs": [
+      { "open": "\"", "close": "\"" },
+      { "open": "'", "close": "'" },
+      { "open": "{", "close": "}" }
+    ],
+    "surroundingPairs": [
+      { "open": "\"", "close": "\"" },
+      { "open": "'", "close": "'" }
+    ]
+  },
+  "monarch": {
+    "tokenizer": {
+      "root": [
+        ["^\\s*#.*$", "comment"],
+        ["^(\\s*)(export)(\\s+)", ["", "keyword", ""]],
+        ["^\\s*[A-Za-z_][A-Za-z0-9_.-]*", "attribute.name"],
+        ["[A-Za-z_][A-Za-z0-9_.-]*(?=\\s*=)", "attribute.name"],
+        ["=", "delimiter"],
+        ["\\s+#.*$", "comment"],
+        ["\"([^\"\\\\]|\\\\.)*\"", "string"],
+        ["'[^']*'", "string"],
+        ["\\$\\{[^}]*\\}|\\$[A-Za-z_][A-Za-z0-9_]*", "tag"],
+        ["-?\\d+(\\.\\d+)?(?=\\s*(#|$))", "number"],
+        ["(true|false)(?=\\s*(#|$))", "keyword"],
+        ["[^\\s#\"'$]+", "string"],
+        ["\\s+", ""]
+      ]
+    }
+  }
+}

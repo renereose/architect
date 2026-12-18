@@ -15,7 +15,7 @@ struct QuickOpenView: View {
         let list = results
         VStack(spacing: 0) {
             TextField("Go to File…", text: $query)
-                .textFieldStyle(.plain).font(.system(size: 14)).padding(14)
+                .textFieldStyle(.plain).font(.ui(.large)).padding(Space.l)
                 .focused($focused)
                 .onSubmit { if list.indices.contains(picked) { choose(list[picked]) } }
                 .onKeyPress(.downArrow) { picked = min(picked + 1, max(list.count - 1, 0)); return .handled }
@@ -27,30 +27,31 @@ struct QuickOpenView: View {
                 ScrollView {
                     LazyVStack(spacing: 0) {
                         ForEach(Array(list.enumerated()), id: \.element) { i, path in
-                            HStack(spacing: 8) {
+                            HStack(spacing: Space.m) {
                                 FileIcon(name: (path as NSString).lastPathComponent)
                                 Text((path as NSString).lastPathComponent).foregroundStyle(Theme.primary)
                                 Text((path as NSString).deletingLastPathComponent).foregroundStyle(Theme.secondary).truncationMode(.middle)
                                 Spacer(minLength: 0)
                             }
-                            .font(.system(size: 12)).lineLimit(1).padding(.horizontal, 8).frame(height: 28)
+                            .font(.ui(.body)).lineLimit(1).padding(.horizontal, Space.m).frame(height: Height.control)
                             .hoverRow(selected: i == picked).onTapGesture { choose(path) }
                             .id(path)
                         }
                     }
-                    .padding(6)
+                    .padding(Space.s)
                 }
                 .onChange(of: picked) { if list.indices.contains(picked) { proxy.scrollTo(list[picked]) } }
             }
             .frame(maxHeight: 340)
         }
         .frame(width: 560)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.focus.opacity(0.6)))
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: Radius.l))
+        .overlay(RoundedRectangle(cornerRadius: Radius.l).strokeBorder(Theme.focus.opacity(0.6)))
         .shadow(color: .black.opacity(0.5), radius: 16, y: 6)
         .task(id: root) {
             focused = true
-            all = await Task.detached { [root] in CodeFiles.candidates(in: root) }.value
+            let hidden = Preferences.shared[.editorHiddenFolders]
+            all = await Task.detached { [root] in CodeFiles.candidates(in: root, hidden: hidden) }.value
         }
     }
 

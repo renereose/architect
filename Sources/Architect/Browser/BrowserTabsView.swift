@@ -8,10 +8,10 @@ struct BrowserTabsView: View {
     var body: some View {
         let tabs = browser.tabs(of: project)
         VStack(spacing: 0) {
-            HStack(spacing: 4) {
+            HStack(spacing: Space.xs) {
                 ScrollViewReader { proxy in
                     ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 2) {
+                        HStack(spacing: Space.xxs) {
                             ForEach(tabs.pages) { Tab(page: $0, active: $0 === tabs.active, project: project) }
                         }
                     }
@@ -19,7 +19,7 @@ struct BrowserTabsView: View {
                 }
                 IconButton("plus", "New tab (⌘T)") { browser.newTab(in: project) }
             }
-            .padding(.horizontal, 6).frame(height: 34).background(Theme.window)
+            .padding(.horizontal, Space.s).frame(height: Height.bar).background(Theme.window)
             Rectangle().fill(Theme.line).frame(height: 1)
         }
     }
@@ -33,19 +33,19 @@ struct BrowserTabsView: View {
 
         var body: some View {
             let name = BrowserScan.tabName(title: page.title, url: page.url)
-            HStack(spacing: 4) {
-                Text(name).font(.system(size: 12)).foregroundStyle(active ? Theme.primary : Theme.secondary)
+            HStack(spacing: Space.xs) {
+                Text(name).font(.ui(.body)).foregroundStyle(active ? Theme.primary : Theme.secondary)
                     .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                 Button { browser.close(page, in: project) } label: {
-                    Image(systemName: "xmark").font(.system(size: 8, weight: .bold)).foregroundStyle(Theme.secondary)
-                        .frame(width: 16, height: 16).hoverRow(radius: 4)
+                    Image(systemName: "xmark").font(.ui(.glyph, .bold)).foregroundStyle(Theme.secondary)
+                        .frame(width: 16, height: 16)
                 }
-                .buttonStyle(.plain).opacity(active || hover ? 1 : 0).accessibilityLabel("Close \(name)")
+                .buttonStyle(RowStyle(radius: Radius.s)).opacity(active || hover ? 1 : 0).animation(Motion.fast, value: hover).accessibilityLabel("Close \(name)")
             }
-            .padding(.leading, 10).padding(.trailing, 5).frame(width: 160, height: 26)
+            .padding(.leading, Space.m).padding(.trailing, Space.xs).frame(width: 160, height: Height.control)
             .hoverRow(selected: active)
             .onHover { hover = $0 }
-            .onTapGesture { browser.activate(page, in: project) }
+            .keyRow { browser.activate(page, in: project) }
             .contextMenu {
                 Button("Close") { browser.close(page, in: project) }
                 Button("Close Others") { for p in browser.tabs(of: project).pages where p !== page { browser.close(p, in: project) } }

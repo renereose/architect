@@ -4,20 +4,20 @@ import SwiftUI
 struct ArchGraphView: View {
     let file: ArchFile
     let cards: [RuntimeCard]
-    private let w: CGFloat = 168, h: CGFloat = 72, vgap: CGFloat = 28, hgap: CGFloat = 110, pad: CGFloat = 24
+    private var w: CGFloat { ArchScan.w }
+    private var h: CGFloat { ArchScan.h }
 
     var body: some View {
-        let cols = ArchScan.layers(file)
-        var frames: [String: CGRect] = [:]
-        for (c, ids) in cols.enumerated() { for (r, id) in ids.enumerated() {
-            frames[id] = CGRect(x: pad + CGFloat(c) * (w + hgap), y: pad + CGFloat(r) * (h + vgap), width: w, height: h)
-        } }
-        let size = CGSize(width: pad * 2 + CGFloat(cols.count) * w + CGFloat(max(cols.count - 1, 0)) * hgap,
-                          height: pad * 2 + CGFloat(cols.map(\.count).max() ?? 0) * (h + vgap) - vgap)
+        let (frames, size) = ArchScan.frames(file)
+        let edges = (file.edges ?? []).filter { e in frames[e.from].map { a in frames[e.to].map { $0 != a } ?? false } ?? false }
+        let curves = edges.map { ArchScan.curve(frames[$0.from]!, frames[$0.to]!) }
         return ScrollView([.horizontal, .vertical]) {
             ZStack(alignment: .topLeading) {
                 Canvas { ctx, _ in
-                    for e in file.edges ?? [] { if let a = frames[e.from], let b = frames[e.to], a != b { draw(e, a, b, &ctx) } }
+                    let texts = edges.map { e in (e.label ?? "").isEmpty ? nil : ctx.resolve(Text(e.label!).font(.ui(.caption)).foregroundColor(Theme.secondary)) }
+                    let sizes = texts.map { $0?.measure(in: CGSize(width: 200, height: 30)) ?? .zero }
+                    let spots = ArchScan.placeLabels(curves, sizes: sizes.map { CGSize(width: $0.width + 10, height: $0.height + 4) })
+                    for i in edges.indices { draw(curves[i], texts[i], sizes[i], spots[i], &ctx) }
                 }
                 ForEach(file.nodes) { n in
                     if let f = frames[n.id], !(n.id.isEmpty) { NodeBox(node: n, card: ArchScan.status(n, cards)).frame(width: w, height: h).position(x: f.midX, y: f.midY) }
@@ -25,35 +25,25 @@ struct ArchGraphView: View {
             }.frame(width: size.width, height: size.height)
         }
         .background(Theme.bg)
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.line, lineWidth: 1))
-        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: Radius.l).stroke(Theme.line, lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: Radius.l))
     }
 
-    private func draw(_ e: ArchEdge, _ a: CGRect, _ b: CGRect, _ ctx: inout GraphicsContext) {
-        var p = Path(), s: CGPoint, t: CGPoint, c1: CGPoint, c2: CGPoint
-        if b.minX > a.maxX {
-            s = CGPoint(x: a.maxX, y: a.midY); t = CGPoint(x: b.minX, y: b.midY)
-            c1 = CGPoint(x: s.x + 50, y: s.y); c2 = CGPoint(x: t.x - 50, y: t.y)
-        } else {  // same column or backwards: bulge out to the right of both
-            s = CGPoint(x: a.maxX, y: a.midY); t = CGPoint(x: b.maxX, y: b.midY)
-            let x = max(a.maxX, b.maxX) + 70
-            c1 = CGPoint(x: x, y: s.y); c2 = CGPoint(x: x, y: t.y)
-        }
-        p.move(to: s); p.addCurve(to: t, control1: c1, control2: c2)
+    private func draw(_ k: ArchCurve, _ txt: GraphicsContext.ResolvedText?, _ sz: CGSize, _ mid: CGPoint, _ ctx: inout GraphicsContext) {
+        var p = Path()
+        let t = k.t
+        p.move(to: k.s); p.addCurve(to: t, control1: k.c1, control2: k.c2)
         let col = Theme.secondary
         ctx.stroke(p, with: .color(col), lineWidth: 2)
-        let ang = atan2(t.y - c2.y, t.x - c2.x), L: CGFloat = 9
+        let ang = atan2(t.y - k.c2.y, t.x - k.c2.x), L: CGFloat = 9
         var ar = Path()
         ar.move(to: t)
         ar.addLine(to: CGPoint(x: t.x - L * cos(ang - 0.45), y: t.y - L * sin(ang - 0.45)))
         ar.addLine(to: CGPoint(x: t.x - L * cos(ang + 0.45), y: t.y - L * sin(ang + 0.45)))
         ar.closeSubpath()
         ctx.fill(ar, with: .color(col))
-        if let l = e.label, !l.isEmpty {
-            let mid = CGPoint(x: (s.x + 3 * c1.x + 3 * c2.x + t.x) / 8, y: (s.y + 3 * c1.y + 3 * c2.y + t.y) / 8)
-            let txt = ctx.resolve(Text(l).font(.system(size: 11)).foregroundColor(Theme.secondary))
-            let sz = txt.measure(in: CGSize(width: 200, height: 30))
-            ctx.fill(Path(roundedRect: CGRect(x: mid.x - sz.width / 2 - 5, y: mid.y - sz.height / 2 - 2, width: sz.width + 10, height: sz.height + 4), cornerRadius: 8), with: .color(Theme.bg))
+        if let txt {
+            ctx.fill(Path(roundedRect: CGRect(x: mid.x - sz.width / 2 - 5, y: mid.y - sz.height / 2 - 2, width: sz.width + 10, height: sz.height + 4), cornerRadius: Radius.m), with: .color(Theme.bg))
             ctx.draw(txt, at: mid, anchor: .center)
         }
     }
@@ -64,14 +54,14 @@ private struct NodeBox: View {
     let card: RuntimeCard?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(node.name ?? node.id).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.primary).lineLimit(1)
-            Text(subtitle).font(.system(size: 12)).foregroundStyle(Theme.secondary).lineLimit(2)
+        VStack(alignment: .leading, spacing: Space.xxs) {
+            Text(node.name ?? node.id).font(.ui(.large, .semibold)).foregroundStyle(Theme.primary).lineLimit(1)
+            Text(subtitle).font(.ui(.body)).foregroundStyle(Theme.secondary).lineLimit(2)
             Spacer(minLength: 0)
         }
-        .padding(10).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(border, lineWidth: 1.5))
+        .padding(Space.m).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: Radius.l))
+        .overlay(RoundedRectangle(cornerRadius: Radius.l).stroke(border, lineWidth: 1.5))
     }
 
     private var border: Color {

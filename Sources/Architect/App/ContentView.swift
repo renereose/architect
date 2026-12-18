@@ -8,12 +8,18 @@ struct ContentView: View {
     @AppStorage("selectedProject") private var selectedProject = ""
     @AppStorage("tab") private var tab: ProjectTab = .tasks
     private var selection: Binding<Project.ID?> {
-        Binding(get: { UUID(uuidString: selectedProject) }, set: { selectedProject = $0?.uuidString ?? "" })
+        // Picking a project in the sidebar opens it on the tab the owner chose, if they chose one.
+        Binding(get: { UUID(uuidString: selectedProject) }, set: {
+            selectedProject = $0?.uuidString ?? ""
+            if let t = ProjectTab.startup(preferences[.generalStartupTab]) { tab = t }
+        })
     }
     @State private var showingImporter = false
     @State private var showingUnreadable = false
     @Bindable private var preferences = Preferences.shared
+    @State private var updates = Updates.shared
     @AppStorage("sidebar") private var sidebar = true
+    private var commands: CommandRegistry { .shared }
     @AppStorage("sidebarWidth") private var sidebarWidth = 250.0
 
     var body: some View {
@@ -24,11 +30,28 @@ struct ContentView: View {
             }
             detail
         }
+        .overlay(alignment: .top) { UpdateNotice(updates: updates).frame(maxWidth: 560) }
+        .overlay(alignment: .bottom) { ToastView() }
+        .overlay {
+            if commands.paletteOpen {
+                ZStack(alignment: .top) {
+                    Theme.scrim.contentShape(Rectangle()).onTapGesture { commands.paletteOpen = false }
+                    CommandPalette(registry: commands).padding(.top, Space.xxxl)
+                        .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
+                }
+                .ignoresSafeArea()
+                .transition(.opacity)
+            }
+        }
+        .animation(Motion.fast, value: commands.paletteOpen)
         .ignoresSafeArea(edges: .top)  // content runs up beside the traffic lights
         .background(Theme.window.ignoresSafeArea())
         .task {
-            terminals.start(); store.startCapture()
+            terminals.store = store
+            terminals.start(); store.startCapture(); updates.start()
+            PluginManager.shared.start(store: store, terminals: terminals)
             if store.isNew { preferences.welcome = true }
+            if let t = ProjectTab.startup(preferences[.generalStartupTab]) { tab = t }
             showingUnreadable = store.unreadable != nil  // set here: an alert already on at the first draw never shows
             try? await Task.sleep(for: .seconds(2))
             disk.scan(projects: store.projects)
@@ -59,19 +82,9 @@ struct ContentView: View {
             ), tab: $tab)
             .id(id)
         } else {
-            VStack(spacing: 8) {
-                Image(systemName: "folder").font(.system(size: 28))
-                Text("No project selected").font(.headline)
-                Text("Add a project folder to get started.")
-                HStack {
-                    if !sidebar { Button("Show sidebar") { sidebar = true } }
-                    Button("Add project folder") { showingImporter = true }.buttonStyle(ArchButton(primary: true))
-                }
-                .buttonStyle(ArchButton()).padding(.top, 8)
-            }
-            .foregroundStyle(Theme.secondary)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(WindowDragArea())
+            EmptyState("folder", store.projects.isEmpty ? "No project yet. Add a folder to get started." : "No project selected. Pick one in the sidebar (⌘B shows it).",
+                       action: ("Add Project Folder…", { showingImporter = true }))
+                .background(WindowDragArea())
         }
     }
 }

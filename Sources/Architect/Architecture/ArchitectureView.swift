@@ -9,26 +9,23 @@ struct ArchitectureView: View {
     @State private var cards: [RuntimeCard] = []
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: Space.l) {
             if let loaded {
-                HStack(alignment: .top, spacing: 16) {
+                HStack(alignment: .top, spacing: Space.xl) {
                     Text("Drawn from .architect/architecture.json, which an agent writes from the compose file, package scripts and imports, then overlaid with what is running now. Blue border is Docker, orange is a terminal or local process, grey is not running.")
-                        .font(.system(size: 13)).foregroundStyle(Theme.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                        .font(.ui(.large)).foregroundStyle(Theme.secondary).frame(maxWidth: .infinity, alignment: .leading)
                     Button("Regenerate with Claude", action: generate)
                 }
                 switch loaded {
                 case .success(let f): ArchGraphView(file: f, cards: cards)
-                case .failure(let m): Text(m.text).font(.system(size: 13)).foregroundStyle(Theme.secondary)
+                case .failure(let m): Text(m.text).font(.ui(.large)).foregroundStyle(Theme.secondary)
                 }
             } else {
-                VStack(spacing: 14) {
-                    Text("No architecture map yet. An agent can draw one from the compose file, package scripts and imports.")
-                        .font(.system(size: 13)).foregroundStyle(Theme.secondary)
-                    Button("Generate with Claude", action: generate).buttonStyle(ArchButton(primary: true))
-                }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                EmptyState("square.stack.3d.up", "No architecture map yet. An agent can draw one from the compose file, package scripts and imports.",
+                           action: ("Generate with Claude", generate))
             }
         }
-        .padding(20)
+        .padding(Space.xl)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Theme.bg)
         .task(id: project.activePath) {
@@ -44,7 +41,7 @@ struct ArchitectureView: View {
     }
 
     private func generate() {
-        terminals.startClaude(in: project, prompt: ArchScan.prompt)
+        terminals.startClaude(in: project, prompt: ArchScan.prompt, name: "Architecture map")
         tab = .sessions
     }
 }

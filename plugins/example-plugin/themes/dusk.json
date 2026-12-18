@@ -1,0 +1,33 @@
+{
+  "id": "dusk",
+  "name": "Example Dusk",
+  "dark": true,
+  "colors": {
+    "window": "#15131C",
+    "bg": "#1B1924",
+    "card": "#24212F",
+    "inset": "#17151F",
+    "line": "#302C3D",
+    "selected": "#37324A",
+    "focus": "#5C5478",
+    "primary": "#EEEAF6",
+    "text": "#D4CFE2",
+    "secondary": "#9A93AE",
+    "accent": "#F2A65A",
+    "green": "#8FD694",
+    "blue": "#7AB8F5",
+    "error": "#F2777A",
+    "purple": "#C49BF2",
+    "yellow": "#EFD27A",
+    "teal": "#6FCFC4",
+    "orange": "#F59767",
+    "selection": "#3D3656",
+    "comment": "#7D7690",
+    "keyword": "#F07FA8",
+    "string": "#A8DBA0",
+    "number": "#C49BF2",
+    "type": "#7AB8F5",
+    "tag": "#F2A65A",
+    "attribute": "#6FCFC4"
+  }
+}

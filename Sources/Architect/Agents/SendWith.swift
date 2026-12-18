@@ -11,18 +11,22 @@ enum SendWith {
 
     static func label(_ with: String) -> String { with.isEmpty ? "Claude" : with.hasPrefix("/") ? with : with + " agent" }
 
-    /// The line typed into the new terminal, and the prompt that the file at `file` has to hold for it.
-    static func launch(_ with: String, prompt: String, file: String) -> (line: String, text: String) {
+    /// The line typed into the new terminal, and the prompt that the file at `file` has to hold for it. `session`
+    /// is the id Claude Code gives the session, so it can be resumed (see Resume).
+    static func launch(_ with: String, prompt: String, file: String, claude: String = ClaudeCommand.standard, session: UUID? = nil) -> (line: String, text: String) {
         let with = clean(with) ?? ""
+        let claude = ClaudeCommand.clean(claude).flatMap { $0.isEmpty ? nil : $0 } ?? ClaudeCommand.standard
         let path = "'" + file.replacingOccurrences(of: "'", with: "'\\''") + "'"
         let agent = with.isEmpty || with.hasPrefix("/") ? "" : "--agent '\(with)' "
         // "--": a task whose title starts with a dash is still the prompt, not an option.
-        return ("claude \(agent)-- \"$(cat \(path); rm -f \(path))\"\n", with.hasPrefix("/") ? with + " " + prompt : prompt)
+        let id = session.map { "--session-id \($0.uuidString.lowercased()) " } ?? ""
+        return ("\(claude) \(id)\(agent)-- \"$(cat \(path); rm -f \(path))\"\n", with.hasPrefix("/") ? with + " " + prompt : prompt)
     }
 
     /// The slash commands and agents of the project, of the user, and of the user's enabled plugins. Skills are left
     /// out; one can be typed. Reads Claude Code's own files, so anything unexpected there only makes the lists shorter.
-    static func choices(in root: String, home: String = NSHomeDirectory()) -> (commands: [String], agents: [String]) {
+    /// `config` is the user's Claude Code folder (see ClaudeCommand.configDir).
+    static func choices(in root: String, config: String) -> (commands: [String], agents: [String]) {
         var commands: [String] = [], agents: [String] = []
         func add(_ base: String, plugin: String? = nil) {
             for item in ClaudeScan.scan(base: base) where item.kind != .skill {
@@ -33,10 +37,10 @@ enum SendWith {
             }
         }
         func json(_ file: String) -> [String: Any] {
-            (try? JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: home + "/.claude/" + file)))) as? [String: Any] ?? [:]
+            (try? JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: config + "/" + file)))) as? [String: Any] ?? [:]
         }
         add(root + "/.claude")
-        add(home + "/.claude")
+        add(config)
         let enabled = json("settings.json")["enabledPlugins"] as? [String: Any] ?? [:]
         let installed = json("plugins/installed_plugins.json")["plugins"] as? [String: Any] ?? [:]
         for key in installed.keys.sorted() where enabled[key] as? Bool == true {

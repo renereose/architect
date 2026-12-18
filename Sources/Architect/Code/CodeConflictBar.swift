@@ -8,7 +8,7 @@ struct CodeConflictBar: View {
 
     var body: some View {
         let name = (path as NSString).lastPathComponent
-        HStack(spacing: 8) {
+        HStack(spacing: Space.m) {
             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.accent)
             Text(disk == .missing ? "\(name) was deleted while you were editing it." : "\(name) was changed by someone else while you were editing it.")
                 .foregroundStyle(Theme.primary).lineLimit(2)
@@ -18,8 +18,8 @@ struct CodeConflictBar: View {
             Button("Keep mine") { Task { await code.save(path, overwrite: true) } }.buttonStyle(ArchButton(primary: true))
                 .help(disk == .missing ? "Writes the file again" : "Saves your text over the new version")
         }
-        .font(.system(size: 12))
-        .padding(.horizontal, 14).padding(.vertical, 8)
+        .font(.ui(.body))
+        .padding(.horizontal, Space.l).padding(.vertical, Space.m)
         .background(Theme.accent.opacity(0.12))
         .overlay(alignment: .bottom) { Rectangle().fill(Theme.line).frame(height: 1) }
     }

@@ -1,0 +1,14 @@
+{
+  "name": "example-panel-plugin",
+  "title": "Example Panels",
+  "version": "1.0.0",
+  "description": "A tab that lists the project's tasks and adds one, and an Overview card with the number of open tasks. Uses only the bridge.",
+  "author": "Architect",
+  "homepage": "https://github.com/renereose/architect/tree/main/plugins/example-panel-plugin",
+  "minAppVersion": "0.1.0",
+  "permissions": ["tasks:read", "tasks:write"],
+  "panels": [
+    { "id": "tasks", "where": "tab", "title": "Task List", "icon": "list.bullet.rectangle", "page": "panels/tasks.html" },
+    { "id": "count", "where": "overview", "title": "Open tasks", "icon": "number", "page": "panels/count.html", "height": 96 }
+  ]
+}

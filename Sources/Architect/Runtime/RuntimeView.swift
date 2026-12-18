@@ -10,17 +10,18 @@ struct RuntimeView: View {
 
     var body: some View {
         ScrollView {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: Space.l, alignment: .top)], spacing: Space.l) {
+                ForEach(cards) { c in
+                    RuntimeCardView(card: c, open: { c in
+                        if let s = c.session { terminals.show(s, in: project.id); tab = .sessions }
+                    }, done: { tick += 1 })
+                }
+            }.padding(Space.xl)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay {
             if cards.isEmpty {
-                Text("Nothing is running for this project. Containers started with compose from this folder, processes in its terminals and local servers show up here.")
-                    .font(.system(size: 13)).foregroundStyle(Theme.secondary).padding(20).frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: 12, alignment: .top)], spacing: 12) {
-                    ForEach(cards) { c in
-                        RuntimeCardView(card: c, open: { c in
-                            if let s = c.session { terminals.show(s, in: project.id); tab = .sessions }
-                        }, done: { tick += 1 })
-                    }
-                }.padding(20)
+                EmptyState("bolt.horizontal", "Nothing is running for this project. Compose containers from this folder, processes in its terminals and local servers show up here.")
             }
         }
         .background(Theme.bg)

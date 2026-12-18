@@ -45,7 +45,7 @@ struct SkillsGraphView: View {
                 }
                 .frame(width: size.width, height: size.height)
                 ForEach(Array(kinds.enumerated()), id: \.offset) { c, k in
-                    Text(k.rawValue.capitalized + "s").font(.system(size: 12)).foregroundStyle(Theme.secondary)
+                    Text(k.rawValue.capitalized + "s").font(.ui(.body)).foregroundStyle(Theme.secondary)
                         .frame(width: w, alignment: .leading)
                         .offset(x: pad + CGFloat(c) * (w + cgap), y: pad)
                 }
@@ -57,22 +57,22 @@ struct SkillsGraphView: View {
         }
         .frame(height: 360)
         .background(Theme.bg)
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.line, lineWidth: 1))
-        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: Radius.l).stroke(Theme.line, lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: Radius.l))
     }
 
     private func node(_ i: ClaudeItem) -> some View {
         Button { selected = selected == i.id ? nil : i.id } label: {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(i.name).font(.system(size: 13, weight: .semibold, design: .monospaced)).foregroundStyle(Theme.primary).lineLimit(1)
+            VStack(alignment: .leading, spacing: Space.xs) {
+                Text(i.name).font(.mono(.large, .semibold)).foregroundStyle(Theme.primary).lineLimit(1)
                 Text(i.model.isEmpty ? i.kind.rawValue : i.kind.rawValue + " · " + i.model)
-                    .font(.system(size: 12)).foregroundStyle(Theme.secondary).lineLimit(1)
+                    .font(.ui(.body)).foregroundStyle(Theme.secondary).lineLimit(1)
             }
-            .padding(10).frame(width: w, height: h, alignment: .leading)
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).stroke(i.color, lineWidth: 1))
+            .padding(Space.m).frame(width: w, height: h, alignment: .leading)
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: Radius.l))
+            .overlay(RoundedRectangle(cornerRadius: Radius.l).stroke(i.color, lineWidth: 1))
             .opacity(linked(i) ? 1 : 0.35)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(TileStyle(radius: Radius.l))
     }
 }

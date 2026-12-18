@@ -6,24 +6,55 @@ import Foundation
 enum McpServer {
     static let name = "architect"
 
-    /// Shown to the agent by its client; this is what makes it use the tools without being asked.
+    /// Keeps the board true to what agents are doing. Also told to every session that starts in a project, with the
+    /// open tasks (see Store.sessionStart), so it does not hang on the agent reading these instructions.
+    static let boardRule = """
+        Before you plan or make the first change of any piece of work, call list_tasks. If a task covers the work, \
+        call update_task with status "dev" first; if none does and the work is more than a trivial fix, add it with \
+        add_task and move it to dev. Set it to "review" when the work is ready.
+        """
+
+    /// Shown to the agent by its client; this is what makes it use the tools without being asked. Every connected
+    /// session pays for its length.
     static let instructions = """
         This project is tracked in Architect, its owner's project board. Use these tools without being asked:
+        - \(boardRule)
+        - Read a task with get_task before starting it. When you hand it to review, comment what was done and what was not.
         - When you write a plan or find follow-up work, file every step or item with add_task, one call each, \
         with enough detail that a fresh session could do it. Do not file steps you are about to do yourself right now.
+        - When steps of a plan depend on each other, file the plan as cycles: add_cycle for each wave, in order, \
+        then add_task with its cycle and blocked_by; a milestone (add_milestone) groups tasks across cycles.
         - When you make a design or architecture choice the owner should confirm, record it with propose_decision.
-        - When you were started on a task from the board, call update_task with status "review" when the work is \
-        ready to be looked at.
-        - Call list_tasks before planning, so you do not file work that is already on the board.
         """
+
+    private static let id = "Task id, as ARC-12 from list_tasks or add_task."
+    private static let fields: [String: String] = [
+        "priority": "none, low, medium, high or urgent.",
+        "labels": "Comma-separated; replaces the labels.",
+        "estimate": "Points: 1, 2, 3, 5, 8 or none.",
+        "parent": "Id of the task this is a sub-task of, or none.",
+        "blocked_by": "Comma-separated ids of tasks that must be done first, or none.",
+        "assignee": "owner, claude, a /command, an agent name, or none.",
+        "cycle": "Name of a cycle from add_cycle, or none.",
+        "milestone": "Name of a milestone from add_milestone, or none.",
+    ]
 
     static let tools: [[String: Any]] = [
         tool("add_task", "File a task on the project's board, in the \"From agents\" column, for the owner to pick up or send to an agent.",
-             ["title": "Short imperative title.", "detail": "Everything a fresh session needs to do the task: context, files, acceptance."], required: ["title"]),
-        tool("list_tasks", "List the tasks on the project's board with their ids and status.",
-             ["status": "Only this column: inbox, ready, dev, review or done."], required: []),
-        tool("update_task", "Move a task on the project's board to another column.",
-             ["id": "Task id from list_tasks or add_task.", "status": "ready, dev, review or done."], required: ["id", "status"]),
+             fields.merging(["title": "Short imperative title.", "detail": "Everything a fresh session needs to do the task: context, files, acceptance."]) { $1 },
+             required: ["title"]),
+        tool("list_tasks", "List the tasks on the project's board: id [status priority blocked cycle] title.",
+             ["status": "Only this column: \(TaskStatus.allCases.map(\.rawValue).joined(separator: ", "))."], required: []),
+        tool("get_task", "One task in full: fields, relations, sub-tasks, description, recent activity.", ["id": id], required: ["id"]),
+        tool("update_task", "Change a task: its column and any field, with an optional comment.",
+             fields.merging(["id": id, "status": "backlog, ready, dev, review, done or canceled.", "comment": "Left on the task, e.g. what was done."]) { $1 },
+             required: ["id"]),
+        tool("comment_task", "Leave a comment on a task.", ["id": id, "text": "The comment."], required: ["id", "text"]),
+        tool("add_cycle", "Add a cycle: a wave (ordered group that ends when its tasks are closed), or a sprint when given both dates.",
+             ["name": "Short name, e.g. Wave 1.", "goal": "What the cycle is for.", "start": "YYYY-MM-DD, with end.", "end": "YYYY-MM-DD, with start."],
+             required: ["name"]),
+        tool("add_milestone", "Add a milestone: a named goal that tasks of any cycle work towards.",
+             ["name": "Short name.", "description": "What reaching it means.", "target": "YYYY-MM-DD."], required: ["name"]),
         tool("propose_decision", "Record a design or architecture decision for the owner to accept or reject.",
              ["title": "The decision, as one statement.", "rationale": "Why, and what was ruled out."], required: ["title", "rationale"]),
     ]
@@ -70,10 +101,32 @@ enum McpServer {
         return reply
     }
 
+    /// This process's ancestors: the agent that started it, the shell that started the agent, and so on.
+    private static let ancestors: [pid_t] = {
+        var out: [pid_t] = [], pid = getppid()
+        while pid > 1, out.count < 20 {
+            out.append(pid)
+            var info = kinfo_proc(), size = MemoryLayout<kinfo_proc>.stride
+            var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
+            guard sysctl(&mib, 4, &info, &size, nil, 0) == 0, size > 0 else { break }
+            pid = info.kp_eproc.e_ppid
+        }
+        return out
+    }()
+
+    /// The Architect terminal the calling agent runs in, with its topic: the daemon's session whose shell is one of
+    /// this process's ancestors. An agent's MCP servers need not get its environment, so ARCHITECT_TERMINAL_ID may
+    /// be missing here. Asked on each call, as the topic changes.
+    private static func terminalSession() -> (id: String, topic: String)? {
+        guard let s = DaemonClient.list()?.first(where: { ancestors.contains(pid_t($0.pid)) }) else { return nil }
+        return (s.id, s.topic ?? "")
+    }
+
     /// Sends one tool call to the app and waits for its answer.
     private static func forward(_ tool: String, _ args: [String: Any], client: String) -> (text: String, error: Bool) {
-        let request: [String: Any] = ["architect_mcp": tool, "args": args, "client": client,
+        var request: [String: Any] = ["architect_mcp": tool, "args": args, "client": client,
                                       "cwd": FileManager.default.currentDirectoryPath]
+        if let session = terminalSession() { request["terminal"] = session.id; request["topic"] = session.topic }
         guard let fd = DaemonClient.connect(path: HookServer.socketPath) else {
             return ("Architect is not running, so nothing was recorded. Ask the owner to open it.", true)
         }

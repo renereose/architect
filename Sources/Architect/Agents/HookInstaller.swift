@@ -5,65 +5,70 @@ import Foundation
 enum HookInstaller {
     static let marker = "hooks.sock"
     static let mcpPermission = "mcp__\(McpServer.name)"
-    /// Event, matcher, and whether it only counts in our own terminals: the last two become notifications (see
-    /// Notices), which the owner does not want for a Claude they run elsewhere.
+    /// Event, matcher, and whether it only counts in our own terminals. Every event that fires starts a shell, and
+    /// unless `ours` stops it outside our terminals, `cat` and `nc` too. SessionStart hands the agent the board (see
+    /// Store.sessionStart); the `ours` ones set a terminal's status (see WorkState), and Stop and Notification also
+    /// become notifications (see Notices), which the owner does not want for a Claude they run elsewhere.
+    /// Interrupt (Esc, or a refused permission) and StopFailure (an API error) end a turn without Stop.
     static let events: [(name: String, matcher: String?, ours: Bool)] = [
         ("PostToolUse", "TodoWrite|TaskCreate|TaskUpdate|ExitPlanMode", false), ("SubagentStop", nil, false), ("SessionStart", nil, false),
-        ("Stop", nil, true), ("Notification", "permission_prompt|elicitation_dialog|agent_needs_input", true),
+        ("UserPromptSubmit", nil, true), ("Stop", nil, true), ("StopFailure", nil, true), ("Interrupt", nil, true),
+        ("Notification", "permission_prompt|elicitation_dialog|agent_needs_input", true),
     ]
     /// In front of a command: skips it outside our terminals, which the daemon starts with this TERM_PROGRAM.
     static let onlyOurs = "[ \"$TERM_PROGRAM\" != Architect ] || "
 
-    /// Always exits 0 and prints nothing, whether or not the app is listening.
+    /// Sends the payload wrapped with the id of the terminal it runs in (ARCHITECT_TERMINAL_ID, set by the daemon;
+    /// empty elsewhere), see HookServer. Prints what the app answers, which is nothing except for SessionStart. Always
+    /// exits 0, and prints nothing when the app is not listening.
     static func command(socket: String = HookServer.socketPath) -> String {
-        "/usr/bin/nc -U -w 2 '\(socket.replacingOccurrences(of: "'", with: "'\\''"))' >/dev/null 2>&1 || true"
+        "{ printf '{\"architect_terminal\":\"%s\",\"architect_hook\":' \"$ARCHITECT_TERMINAL_ID\"; /bin/cat; printf '}'; } 2>/dev/null"
+            + " | /usr/bin/nc -U -w 2 '\(socket.replacingOccurrences(of: "'", with: "'\\''"))' 2>/dev/null || true"
     }
 
     static func settingsURL(project path: String) -> URL {
         URL(fileURLWithPath: path).appendingPathComponent(".claude/settings.local.json")
     }
 
-    static func install(project path: String, command: String = command()) {
+    /// `claude` is the project's command for Claude Code (see ClaudeCommand).
+    static func install(project path: String, claude: String, command: String = command()) {
         guard FileManager.default.fileExists(atPath: path) else { return }
         install(settingsAt: settingsURL(project: path), command: command)
-        registerMcp(project: path, add: true)
+        registerMcp(project: path, add: true, claude: claude)
     }
 
-    static func uninstall(project path: String) {
+    static func uninstall(project path: String, claude: String) {
         uninstall(settingsAt: settingsURL(project: path))
-        registerMcp(project: path, add: false)
+        registerMcp(project: path, add: false, claude: claude)
     }
 
     /// Adds or removes our MCP server for one folder in Claude Code's local scope (private to this user and
-    /// folder, kept in ~/.claude.json) through the `claude` CLI. Runs in the background; does nothing when the
-    /// registration is already as wanted.
-    static func registerMcp(project path: String, add: Bool) {
-        registrations.async { register(path, add) }
+    /// folder, kept in ~/.claude.json, or in the config folder of another account) through the project's `claude`
+    /// command. Runs in the background; does nothing when the registration is already as wanted.
+    static func registerMcp(project path: String, add: Bool, claude: String) {
+        registrations.async { register(path, add, claude) }
     }
 
     /// One at a time, in order: every `claude mcp` call rewrites the same ~/.claude.json.
     private static let registrations = DispatchQueue(label: "architect.mcp-registration")
 
-    private static func register(_ path: String, _ add: Bool) {
-        guard let exe = Bundle.main.executablePath else { return }
+    private static func register(_ path: String, _ add: Bool, _ claude: String) {
+        guard ClaudeCommand.clean(claude) != nil, let exe = Bundle.main.executablePath else { return }
         let home = ProcessInfo.processInfo.environment["ARCHITECT_HOME"]
         // Reading Claude Code's file only to skip needless work; all writing goes through its CLI.
-        let config = (try? Data(contentsOf: URL(fileURLWithPath: NSHomeDirectory() + "/.claude.json")))
+        let config = (try? Data(contentsOf: URL(fileURLWithPath: ClaudeCommand.configFile(claude))))
             .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
         let server = (((config?["projects"] as? [String: Any])?[path] as? [String: Any])?["mcpServers"] as? [String: Any])?[McpServer.name] as? [String: Any]
         let current = server != nil && server?["command"] as? String == exe && (server?["env"] as? [String: String])?["ARCHITECT_HOME"] == home
         if add ? current : server == nil { return }
         func quote(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
-        var script = "claude mcp remove --scope local \(McpServer.name) >/dev/null 2>&1"
+        var script = "\(claude) mcp remove --scope local \(McpServer.name) >/dev/null 2>&1"
         if add {
-            script += "; claude mcp add --scope local \(McpServer.name)" + (home.map { " -e ARCHITECT_HOME=" + quote($0) } ?? "")
+            script += "; \(claude) mcp add --scope local \(McpServer.name)" + (home.map { " -e ARCHITECT_HOME=" + quote($0) } ?? "")
                 + " -- " + quote(exe) + " --mcp"
         }
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/bin/zsh")
-        p.arguments = ["-lc", script]  // a login shell, so `claude` is found even when the app was started from Finder
+        let p = ClaudeCommand.shell(claude, script)
         p.currentDirectoryURL = URL(fileURLWithPath: path)
-        p.standardInput = FileHandle.nullDevice; p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice
         guard (try? p.run()) != nil else { return }
         p.waitUntilExit()
     }

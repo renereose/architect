@@ -4,10 +4,18 @@
 <meta charset="utf-8">
 <style>
   html, body, #editor { margin: 0; width: 100%; height: 100%; overflow: hidden; background: var(--bg); }
+  #diff { display: none; position: absolute; inset: 0; }
+  /* Git marks in the gutter: a bar for added and changed lines, a small triangle at the edge of a removed stretch. */
+  .g-added, .g-changed { margin-left: 3px; width: 3px !important; }
+  .g-added { background: var(--g-add); }
+  .g-changed { background: var(--g-chg); }
+  .g-removed { margin-left: 3px; width: 0 !important; height: 0 !important; border-left: 4px solid var(--g-del); border-top: 4px solid transparent; border-bottom: 4px solid transparent; position: relative; top: calc(100% - 4px); }
+  .g-removed.g-top { top: -4px; }
 </style>
 </head>
 <body>
 <div id="editor"></div>
+<div id="diff"></div>
 <script>document.documentElement.style.setProperty('--bg', window.theme.colors.bg);</script>
 <script src="vs/loader.js"></script>
 <script>
@@ -26,6 +34,9 @@
     const applyTheme = t => {
       const c = t.colors, token = (token, slot, more) => ({ token, foreground: c[slot].slice(1), ...more });
       document.documentElement.style.setProperty('--bg', c.bg);
+      document.documentElement.style.setProperty('--g-add', c.green);
+      document.documentElement.style.setProperty('--g-chg', c.blue);
+      document.documentElement.style.setProperty('--g-del', c.error);
       monaco.editor.defineTheme('architect', {
         base: t.dark ? 'vs-dark' : 'vs', inherit: true,
         rules: [
@@ -72,19 +83,17 @@
 
     const editor = monaco.editor.create(document.getElementById('editor'), {
       model: null, wordBasedSuggestions: 'off', theme: 'architect', automaticLayout: true,
-      minimap: { enabled: true, renderCharacters: false }, fontSize: 12.5, lineHeight: 20, fontFamily: 'ui-monospace, Menlo, monospace',
       scrollBeyondLastLine: false, links: false, occurrencesHighlight: 'off',
       smoothScrolling: true, padding: { top: 6, bottom: 12 }, renderLineHighlight: 'all', overviewRulerBorder: false,
-      stickyScroll: { enabled: true }, scrollbar: { verticalScrollbarSize: 10, horizontalScrollbarSize: 10 },
+      scrollbar: { verticalScrollbarSize: 10, horizontalScrollbarSize: 10 },
     });
     editor.onDidChangeCursorPosition(e => post('cursor', `Ln ${e.position.lineNumber}, Col ${e.position.column}`));
-    editor.onDidChangeModel(() => { const m = editor.getModel(); if (m) { post('language', m.getLanguageId()); post('cursor', 'Ln 1, Col 1'); } });
-    // Cmd +, Cmd -, Cmd 0 change the text size, Option Z wraps long lines.
-    const { KeyMod, KeyCode } = monaco;
-    for (const [key, id] of [[KeyCode.Equal, 'In'], [KeyCode.Minus, 'Out'], [KeyCode.Digit0, 'Reset']])
-      editor.addCommand(KeyMod.CtrlCmd | key, () => editor.trigger('', 'editor.action.fontZoom' + id));
-    let wrap = false;
-    editor.addCommand(KeyMod.Alt | KeyCode.KeyZ, () => editor.updateOptions({ wordWrap: (wrap = !wrap) ? 'on' : 'off' }));
+    // The indentation shown in the status bar: this model's, which a file's own tabs or spaces may have set.
+    let indented = null;
+    const showIndent = () => { const m = editor.getModel(); if (indented) indented.dispose(); indented = null; if (!m) return post('indent', ''); const o = m.getOptions(); post('indent', o.insertSpaces ? 'Spaces: ' + o.tabSize : 'Tabs'); indented = m.onDidChangeOptions(showIndent); };
+    editor.onDidChangeModel(() => { const m = editor.getModel(); if (m) { post('language', m.getLanguageId()); post('cursor', 'Ln 1, Col 1'); } showIndent(); });
+    editor.onDidBlurEditorWidget(() => post('blur', ''));
+    // The keys of the app's commands (zoom, word wrap, Go to Line, Search, next change) are caught by the app before they get here.
 
     // savedAt: the version of each model that is on disk. A model at any other version has unsaved edits.
     const models = {}, views = {}, savedAt = {}, dirty = {}, timers = {};
@@ -120,6 +129,62 @@
       m.pushEditOperations([], [{ range: new monaco.Range(s + 1, 1, last, m.getLineMaxColumn(last)), text: b.slice(s, b.length - e).join('\n') }], () => null);
       m.pushStackElement();
     };
+    // Git marks: [kind, line, count, top] per file, painted as decorations. Kept until the model exists.
+    const gutterOld = {}, gutterNew = {};
+    const paint = path => {
+      const m = models[path], h = gutterNew[path];
+      if (!m || !h) return;
+      const last = m.getLineCount();
+      gutterOld[path] = m.deltaDecorations(gutterOld[path] || [], h.map(([kind, line, count, top]) => {
+        const a = Math.min(Math.max(line, 1), last), b = kind === 'removed' ? a : Math.min(line + count - 1, last);
+        return { range: new monaco.Range(a, 1, b, 1), options: { isWholeLine: true, linesDecorationsClassName: 'g-' + kind + (top ? ' g-top' : '') } };
+      }));
+    };
+    // Where a search result or Go to Line wants the cursor, once that file is the one shown.
+    let wanted = null;
+    const place = () => {
+      const w = wanted, m = w && models[w.path];
+      if (!m || current !== w.path || editor.getModel() !== m) return;
+      wanted = null;
+      const line = Math.min(Math.max(w.line, 1), m.getLineCount());
+      const col = Math.min(Math.max(w.col, 1), m.getLineMaxColumn(line));
+      const range = new monaco.Range(line, col, line, Math.min(col + w.len, m.getLineMaxColumn(line)));
+      editor.setSelection(range);
+      editor.revealRangeInCenter(range);
+    };
+    let opts = {};  // the settings, from arch.options
+    const forDiff = () => { const { minimap, stickyScroll, ...rest } = opts; return rest; };
+    let diffEditor = null, diffOriginal = null, diffTemp = null;  // diffTemp: the right side of `compare`, a model of its own
+    const endDiff = () => {
+      if (!diffEditor) return;
+      diffEditor.setModel(null);
+      diffEditor.dispose();
+      diffOriginal.dispose();
+      if (diffTemp) diffTemp.dispose();
+      diffEditor = diffOriginal = diffTemp = null;
+      document.getElementById('diff').style.display = 'none';
+      document.getElementById('editor').style.display = 'block';
+    };
+    // The changes panel's diff. `cur` is the change the app is told about (index into getLineChanges), `moving` is set
+    // while this page moves the cursor itself.
+    let cur = 0, moving = false;
+    const lineChanges = () => (diffEditor && diffEditor.getLineChanges()) || [];
+    const report = i => {
+      cur = i;
+      const c = lineChanges(), ch = c[i];
+      post('change', ch ? [i, c.length, ch.originalStartLineNumber, ch.originalEndLineNumber, ch.modifiedStartLineNumber, ch.modifiedEndLineNumber].join('|') : '0|0|0|0|0|0');
+    };
+    const goChange = i => {
+      const c = lineChanges();
+      if (!c.length) return report(0);
+      i = ((i % c.length) + c.length) % c.length;  // wraps round
+      const line = Math.max(c[i].modifiedStartLineNumber, 1), mod = diffEditor.getModifiedEditor();
+      moving = true;
+      mod.setPosition({ lineNumber: line, column: 1 });
+      mod.revealLineInCenter(line);
+      moving = false;
+      report(i);
+    };
     const silently = f => { quiet = true; try { f(); } finally { quiet = false; } };
 
     window.arch = {
@@ -132,30 +197,35 @@
           m.file = path;
           m.onDidChangeContent(() => changed(m.file));
         });
+        paint(path);
         markSaved(path, models[path].getAlternativeVersionId());
         return true;
       },
       // Shows the file, or nothing when it has no model (binary, or still being read), so keys never reach a hidden file.
       show(path) {
-        if (current === path && models[path] && editor.getModel() === models[path]) return;
+        if (wanted && wanted.path !== path) wanted = null;
+        if (diffEditor && current !== path) endDiff();
+        if (current === path && models[path] && editor.getModel() === models[path]) return place();
         if (current && models[current]) views[current] = editor.saveViewState();
         current = models[path] ? path : null;
         editor.setModel(models[path] || null);
         if (views[path]) editor.restoreViewState(views[path]);
+        place();
       },
       close(path) {
         if (!models[path]) return;
+        if (diffEditor && current === path) endDiff();
         if (current === path) { editor.setModel(null); current = null; }
         clearTimeout(timers[path]);
         models[path].dispose();
-        for (const o of [models, views, savedAt, dirty, timers]) delete o[path];
+        for (const o of [models, views, savedAt, dirty, timers, gutterOld, gutterNew]) delete o[path];
       },
       // Renamed on disk: the same model goes on under the new name, with its unsaved edits and undo history.
       rename(path, to) {
         const m = models[path];
         if (!m) return;
         m.file = to;
-        for (const o of [models, views, savedAt, dirty, timers]) if (path in o) { o[to] = o[path]; delete o[path]; }
+        for (const o of [models, views, savedAt, dirty, timers, gutterOld, gutterNew]) if (path in o) { o[to] = o[path]; delete o[path]; }
         const probe = monaco.editor.createModel(m.getLineContent(1), undefined, address(to));  // finds the new name's language
         monaco.editor.setModelLanguage(m, probe.getLanguageId());
         probe.dispose();
@@ -171,11 +241,120 @@
       },
       // Puts unsaved text back after the web process was restarted.
       edit(path, text) { if (models[path]) setText(path, text); },
-      focus() { editor.focus(); },
+      focus() { (diffEditor ? diffEditor.getModifiedEditor() : editor).focus(); },
+      // Selects `len` characters at line:col of the file, as soon as that file is shown. Out of range is clamped.
+      reveal(path, line, col, len) { wanted = { path, line, col, len }; place(); },
+      // Git marks of a file against HEAD: [[kind, line, count, top], ...].
+      gutter(path, marks) { gutterNew[path] = marks; paint(path); },
+      // Side by side with the text of HEAD on the left, which cannot be edited. The right side is the file's own model.
+      diff(path, head) {
+        const m = models[path];
+        if (!m || current !== path) return false;
+        endDiff();
+        diffOriginal = monaco.editor.createModel(head, m.getLanguageId());
+        diffEditor = monaco.editor.createDiffEditor(document.getElementById('diff'), {
+          theme: 'architect', automaticLayout: true, originalEditable: false, renderSideBySide: true, enableSplitViewResizing: true,
+          minimap: { enabled: false }, ...forDiff(),
+          scrollBeyondLastLine: false, padding: { top: 6, bottom: 12 }, overviewRulerBorder: false,
+        });
+        diffEditor.setModel({ original: diffOriginal, modified: m });
+        document.getElementById('editor').style.display = 'none';
+        document.getElementById('diff').style.display = 'block';
+        return true;
+      },
+      endDiff,
+      // Two texts for the changes panel, read-only, side by side or inline. Nothing of it is a tab or a model of the
+      // editor. `name` only decides the language. `at` is the change to start on.
+      compare(name, left, right, inline, at) {
+        endDiff();
+        const uri = tag => monaco.Uri.file(name).with({ query: tag + (++serial) });
+        diffOriginal = monaco.editor.createModel(left, undefined, uri('old'));
+        diffTemp = monaco.editor.createModel(right, undefined, uri('new'));
+        diffEditor = monaco.editor.createDiffEditor(document.getElementById('diff'), {
+          theme: 'architect', automaticLayout: true, readOnly: true, originalEditable: false, renderSideBySide: !inline,
+          useInlineViewWhenSpaceIsLimited: false, ignoreTrimWhitespace: false, enableSplitViewResizing: true,
+          minimap: { enabled: false }, ...forDiff(),
+          scrollBeyondLastLine: false, padding: { top: 6, bottom: 12 }, overviewRulerBorder: false,
+        });
+        const mine = diffEditor;
+        mine.setModel({ original: diffOriginal, modified: diffTemp });
+        const mod = mine.getModifiedEditor();
+        mod.onDidChangeCursorPosition(() => {
+          if (moving) return;
+          const line = mod.getPosition().lineNumber, c = lineChanges();
+          let i = 0;
+          c.forEach((ch, k) => { if (Math.max(ch.modifiedStartLineNumber, 1) <= line) i = k; });
+          if (i !== cur) report(i);
+        });
+        let first = true;
+        mine.onDidUpdateDiff(() => { if (mine !== diffEditor) return; if (first) { first = false; goChange(at); } else report(cur); });
+        document.getElementById('editor').style.display = 'none';
+        document.getElementById('diff').style.display = 'block';
+        report(0);
+      },
+      setInline(on) { if (diffEditor) diffEditor.updateOptions({ renderSideBySide: !on }); },
+      step(by) { goChange(cur + by); },
+      // The settings object of EditorSettings.monaco, for the editor and a diff that is open.
+      options(o) {
+        opts = { ...o, minimap: { enabled: o.minimap, renderCharacters: false }, stickyScroll: { enabled: o.stickyScroll } };
+        editor.updateOptions(opts);
+        if (diffEditor) diffEditor.updateOptions(forDiff());
+      },
+      // Edits [line, from, to, text] of a save, one undo step.
+      tidy(path, edits) {
+        const m = models[path];
+        if (!m || !edits.length) return;
+        m.pushStackElement();
+        m.pushEditOperations([], edits.map(([l, a, b, t]) => ({ range: new monaco.Range(l, a, l, b), text: t })), () => null);
+        m.pushStackElement();
+      },
+      languages() { return monaco.languages.getLanguages().map(l => [l.id, (l.aliases && l.aliases[0]) || l.id]).sort((a, b) => a[1].localeCompare(b[1])); },
+      setLanguage(path, id) { const m = models[path]; if (m) { monaco.editor.setModelLanguage(m, id); if (current === path) post('language', id); } },
+      setIndent(path, spaces, size) { const m = models[path]; if (m) m.updateOptions({ insertSpaces: spaces, tabSize: size }); },
       theme: applyTheme,
     };
     post('ready', '');
   });
+</script>
+<script>
+  // Languages and snippets from plugins (Plugins/ in the app): plain data, never run as code. A Monarch tokenizer is
+  // JSON with its regular expressions as strings, which Monarch takes as they are. Each call brings the whole list and
+  // first undoes the last one, except the language ids themselves, which Monaco cannot drop.
+  let pluginParts = [];
+  window.archPlugins = list => {
+    pluginParts.forEach(d => d.dispose());
+    pluginParts = [];
+    const L = monaco.languages, known = new Set(L.getLanguages().map(l => l.id));
+    const re = s => typeof s === 'string' ? new RegExp(s) : s;
+    for (const p of list) {
+      for (const lang of p.languages) {
+        try {
+          if (!known.has(lang.id)) { L.register({ id: lang.id, extensions: lang.extensions, filenames: lang.filenames, aliases: lang.aliases }); known.add(lang.id); }
+          if (lang.monarch) pluginParts.push(L.setMonarchTokensProvider(lang.id, lang.monarch));
+          const c = lang.configuration;
+          if (c) {
+            const conf = { ...c, wordPattern: c.wordPattern && re(c.wordPattern) };
+            if (c.indentationRules) conf.indentationRules = Object.fromEntries(Object.entries(c.indentationRules).map(([k, v]) => [k, re(v)]));
+            pluginParts.push(L.setLanguageConfiguration(lang.id, conf));
+          }
+        } catch (e) { console.error(`plugin ${p.name}, language ${lang.id}: ${e.message}`); }
+      }
+      for (const [id, snippets] of Object.entries(p.snippets)) {
+        pluginParts.push(L.registerCompletionItemProvider(id, { provideCompletionItems: (model, at) => {
+          const w = model.getWordUntilPosition(at), range = new monaco.Range(at.lineNumber, w.startColumn, at.lineNumber, w.endColumn);
+          return { suggestions: snippets.map(s => ({ label: s.prefix, detail: s.name, documentation: s.description, range,
+            kind: L.CompletionItemKind.Snippet, insertText: s.body, insertTextRules: L.CompletionItemInsertTextRule.InsertAsSnippet })) };
+        } }));
+      }
+    }
+    // A file opened before its language was known is plain text: it gets the language its name now has.
+    for (const m of monaco.editor.getModels()) {
+      if (m.getLanguageId() !== 'plaintext' || m.isDisposed()) continue;
+      const probe = monaco.editor.createModel('', undefined, m.uri.with({ query: 'plugin-probe' }));
+      if (probe.getLanguageId() !== 'plaintext') monaco.editor.setModelLanguage(m, probe.getLanguageId());
+      probe.dispose();
+    }
+  };
 </script>
 </body>
 </html>

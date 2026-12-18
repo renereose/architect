@@ -1,63 +1,54 @@
 import SwiftUI
+import AppKit
 
-/// The Themes part of Settings: pick a theme, or copy one and change its colors. Every change shows in the whole app at once.
+/// The Themes part of Settings › Appearance: a gallery of the themes, import and export, and the colors of the
+/// selected one, which can be changed when it is a custom theme. Every change shows in the whole app at once.
 struct ThemeSettingsView: View {
     private let themes = Preferences.shared
     @State private var deleting = false
+    @State private var importProblem: String?
 
     var body: some View {
-        HStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 2) {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 2) {
-                        heading("Built in")
-                        ForEach(Palette.builtIn) { row($0) }
-                        if !themes.custom.isEmpty {
-                            heading("Yours").padding(.top, 10)
-                            ForEach(themes.custom) { row($0) }
-                        }
-                    }
-                }
-                Button("New theme", action: themes.duplicate).buttonStyle(ArchButton()).help("Starts as a copy of the selected theme")
+        VStack(alignment: .leading, spacing: Space.xl) {
+            gallery(Palette.builtIn, heading: nil)
+            if !themes.custom.isEmpty { gallery(themes.custom, heading: "Yours") }
+            // A plugin's themes under its title; they cannot be edited, only duplicated.
+            let sources = themes.pluginThemes.compactMap(\.source).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+            ForEach(sources, id: \.self) { source in gallery(themes.pluginThemes.filter { $0.source == source }, heading: source) }
+            HStack(spacing: Space.m) {
+                Button("New Theme", action: themes.duplicate).help("Starts as a copy of the selected theme")
+                Button("Import…", action: importTheme).help("A theme exported from Architect, an iTerm2 .itermcolors file or a Ghostty theme")
+                Button("Export…", action: exportTheme).help("Saves the selected theme as a JSON file")
+                Spacer()
             }
-            .padding(12).frame(width: 230)
-            .background(Theme.window)
-            ScrollView { colors.padding(20) }
-                .id(themes.current.id)  // a color well must not carry over to another theme
+            .buttonStyle(ArchButton())
+            colors.id(themes.current.id)  // a color well must not carry over to another theme
         }
-        .frame(width: 720, height: 660)
-        .background(Theme.bg)
+        .alert("The theme could not be imported", isPresented: Binding(get: { importProblem != nil }, set: { if !$0 { importProblem = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(importProblem ?? "") }
     }
 
-    private func heading(_ s: String) -> some View {
-        Text(s).font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.secondary).padding(.leading, 8).padding(.bottom, 2)
-    }
-
-    private func row(_ p: Palette) -> some View {
-        Button { themes.select(p) } label: {
-            HStack(spacing: 8) {
-                HStack(spacing: 3) {
-                    ForEach([Palette.Slot.accent, .keyword, .string, .type], id: \.self) { Circle().fill(Color(hex: p[$0])).frame(width: 6, height: 6) }
+    private func gallery(_ list: [Palette], heading: String?) -> some View {
+        VStack(alignment: .leading, spacing: Space.m) {
+            if let heading { Text(heading).font(.ui(.caption, .semibold)).foregroundStyle(Theme.secondary) }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 220), spacing: Space.l)], spacing: Space.l) {
+                ForEach(list) { p in
+                    let on = p.id == themes.current.id
+                    Button { themes.select(p) } label: { ThemeTile(palette: p, selected: on) }
+                        .buttonStyle(TileStyle(radius: Radius.l)).accessibilityLabel(p.name).accessibilityAddTraits(on ? .isSelected : [])
                 }
-                .frame(width: 44, height: 20)
-                .background(Color(hex: p[.bg]), in: RoundedRectangle(cornerRadius: 5))
-                .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Color(hex: p[.focus]), lineWidth: 1))
-                Text(p.name.isEmpty ? "Untitled" : p.name).font(.system(size: 13)).foregroundStyle(Theme.primary).lineLimit(1)
-                Spacer(minLength: 0)
             }
-            .padding(.horizontal, 8).frame(height: 32)
-            .hoverRow(selected: p.id == themes.current.id)
         }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(p.id == themes.current.id ? .isSelected : [])
     }
 
     private var colors: some View {
         let current = themes.current, custom = themes.isCustom(current.id)
-        return VStack(alignment: .leading, spacing: 18) {
+        return VStack(alignment: .leading, spacing: Space.xl) {
             if custom {
-                HStack(spacing: 10) {
+                HStack(spacing: Space.m) {
                     TextField("Name", text: Binding(get: { current.name }, set: { new in themes.edit { $0.name = new } })).archField()
+                        .accessibilityLabel("Theme name")
                     Picker("Appearance", selection: Binding(get: { current.dark }, set: { new in themes.edit { $0.dark = new } })) {
                         Text("Dark").tag(true)
                         Text("Light").tag(false)
@@ -71,36 +62,45 @@ struct ThemeSettingsView: View {
                 }
             } else {
                 HStack {
-                    Text(current.name).font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.primary)
+                    Text(current.name).font(.ui(.title, .semibold)).foregroundStyle(Theme.primary)
                     Spacer()
-                    Text("Built in. Make a new theme from it to change colors.").font(.system(size: 12)).foregroundStyle(Theme.secondary)
+                    Text(current.source.map { "From the plugin \($0). Make a new theme from it to change colors." } ?? "Built in. Make a new theme from it to change colors.").font(.ui(.body)).foregroundStyle(Theme.secondary)
                 }
-                .frame(height: 30)
+                .frame(height: Height.control)
             }
             ForEach(Self.groups, id: \.title) { group in
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(group.title).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.secondary)
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 24), GridItem(.flexible())], spacing: 6) {
-                        ForEach(group.slots, id: \.slot) { slot, label in
-                            HStack {
-                                Text(label).font(.system(size: 13)).foregroundStyle(Theme.terminalText)
-                                Spacer()
-                                if custom {
-                                    ColorPicker(label, selection: color(slot), supportsOpacity: false).labelsHidden()
-                                } else {  // a disabled picker would show the color faded
-                                    RoundedRectangle(cornerRadius: 5).fill(Color(hex: current[slot])).frame(width: 38, height: 18)
-                                        .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Theme.focus, lineWidth: 1))
-                                }
-                            }
-                        }
+                VStack(alignment: .leading, spacing: Space.m) {
+                    Text(group.title).font(.ui(.body, .semibold)).foregroundStyle(Theme.secondary)
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: Space.xxl), GridItem(.flexible())], spacing: Space.s) {
+                        ForEach(group.slots, id: \.slot) { slot, label in ColorSlotRow(slot: slot, label: label, editable: custom) }
                     }
                 }
             }
         }
     }
 
-    private func color(_ slot: Palette.Slot) -> Binding<Color> {
-        Binding(get: { Color(hex: themes.current[slot]) }, set: { new in if let hex = new.hex { themes.edit { $0[slot] = hex } } })
+    private func exportTheme() {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.json]
+        panel.nameFieldStringValue = (themes.current.name.isEmpty ? "Theme" : themes.current.name) + ".json"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do { try ThemeFiles.export(themes.current).write(to: url, options: .atomic) } catch { importProblem = error.localizedDescription }
+    }
+
+    /// Any file: a Ghostty theme usually has no extension.
+    private func importTheme() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.message = "Choose a theme exported from Architect, an iTerm2 .itermcolors file or a Ghostty theme."
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let imported = try ThemeFiles.read(Data(contentsOf: url), name: url.deletingPathExtension().lastPathComponent)
+            themes.duplicate()  // a new custom theme, selected, then made the imported one
+            themes.edit { p in let id = p.id; p = imported; p.id = id }
+        } catch {
+            importProblem = "\(url.lastPathComponent): \(error.localizedDescription)"
+        }
     }
 
     static let groups: [(title: String, slots: [(slot: Palette.Slot, label: String)])] = [

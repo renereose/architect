@@ -8,22 +8,22 @@ struct OverviewCard<Rows: View>: View {
     @ViewBuilder let rows: Rows
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: Space.xxs) {
             Button { open?() } label: {
-                HStack(spacing: 8) {
-                    Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.primary)
-                    if count > 0 { Text("\(count)").font(.system(size: 12)).foregroundStyle(Theme.secondary) }
+                HStack(spacing: Space.m) {
+                    Text(title).font(.ui(.large, .semibold)).foregroundStyle(Theme.primary)
+                    if count > 0 { Text("\(count)").font(.ui(.body)).foregroundStyle(Theme.secondary) }
                     Spacer()
-                    if open != nil { Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).foregroundStyle(Theme.secondary) }
+                    if open != nil { Image(systemName: "chevron.right").font(.ui(.tiny, .semibold)).foregroundStyle(Theme.secondary) }
                 }
-                .padding(.horizontal, 10).frame(height: 30).hoverRow()
+                .padding(.horizontal, Space.m).frame(height: Height.control)
             }
-            .buttonStyle(.plain).allowsHitTesting(open != nil)
+            .buttonStyle(RowStyle()).allowsHitTesting(open != nil)
             rows
         }
-        .padding(8).frame(maxWidth: .infinity, alignment: .topLeading)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.line, lineWidth: 1).allowsHitTesting(false))
+        .padding(Space.m).frame(maxWidth: .infinity, alignment: .topLeading)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: Radius.l))
+        .overlay(RoundedRectangle(cornerRadius: Radius.l).strokeBorder(Theme.line, lineWidth: 1).allowsHitTesting(false))
     }
 }
 
@@ -38,18 +38,18 @@ struct OverviewRow: View {
 
     var body: some View {
         Button { open?() } label: {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Image(systemName: icon).font(.system(size: 10)).foregroundStyle(tint).frame(width: 14)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.system(size: 12.5)).foregroundStyle(Theme.terminalText)
-                    if !detail.isEmpty { Text(detail).font(.system(size: 11)).foregroundStyle(Theme.secondary) }
+            HStack(alignment: .firstTextBaseline, spacing: Space.m) {
+                Image(systemName: icon).font(.ui(.tiny)).foregroundStyle(tint).frame(width: 14)
+                VStack(alignment: .leading, spacing: Space.xxs) {
+                    Text(title).font(.ui(.body)).foregroundStyle(Theme.terminalText)
+                    if !detail.isEmpty { Text(detail).font(.ui(.caption)).foregroundStyle(Theme.secondary) }
                 }
                 .lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 8)
-                if !note.isEmpty { Text(note).font(.system(size: 11)).foregroundStyle(Theme.secondary).fixedSize() }
+                if !note.isEmpty { Text(note).font(.ui(.caption)).foregroundStyle(Theme.secondary).fixedSize() }
             }
-            .padding(.horizontal, 10).padding(.vertical, 5).hoverRow()
+            .padding(.horizontal, Space.m).padding(.vertical, Space.xs)
         }
-        .buttonStyle(.plain).help(title).allowsHitTesting(open != nil)
+        .buttonStyle(RowStyle()).help(title).allowsHitTesting(open != nil)
     }
 }

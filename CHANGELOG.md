@@ -4,6 +4,41 @@ All notable changes are listed here, in the form of [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-18
+
+### Added
+
+- A command palette on ⇧⌘P. Every action is a command with an id, and every shortcut can be changed.
+- Settings are declared once and kept in `settings.json`, which applies as soon as you save it. A project can override them in `<project>/.architect/settings.json`. See [docs/SETTINGS.md](docs/SETTINGS.md).
+- A rebuilt Settings window: sections, search, live previews of the terminal and the editor, a shortcut editor, and theme import (Architect JSON, iTerm2 `.itermcolors`, Ghostty) and export. The welcome wizard asks the settings flagged for it.
+- Tasks modelled on an issue tracker: ids such as ARC-12, triage of what agents file, priority, labels, estimate, due date, sub-tasks, relations and blocked, activity with comments, and a detail view. See [docs/TASKS.md](docs/TASKS.md).
+- Board views: saved views, filter chips, grouping with swimlanes, a list layout, and single-key actions (`c`, `j`, `k`, `s`, `p` and more) that can be rebound.
+- Cycles (waves, or dated sprints with rollover, a record and a chart), milestones, and "Start cycle".
+- Agent tools `get_task`, `comment_task`, `add_cycle` and `add_milestone`; `add_task` and `update_task` take priority, labels, estimate, parent, `blocked_by`, assignee, cycle and milestone. A Claude session that starts in a project is handed its open tasks.
+- Code tab: search across files (⇧⌘F), git marks in the gutter, compare with HEAD, go to line (⌃G), preview tabs, autosave, and settings for font, indentation, wrapping, minimap and more.
+- A Changes panel in the Code tab: every changed file with its diff, stage, unstage, revert and commit, and a read-only view against the branch point.
+- Terminals: settings for font, cursor, scrollback, shell, arguments and environment; find (⌘F); ⌘-click on links and file paths; names; moving focus between panes and moving panes; zoom; equalize; reordering in the sidebar.
+- A status mark per Claude terminal: working, needs input, ready. The daemon also spots Claude's folder-trust and permission dialogs in its output and reads from its title whether it works, so the marks work where hooks say nothing; another running program gets a mark too (with Henrik Peinar, PR #1).
+- Resume Claude sessions: when a terminal goes away while Claude runs in it (the daemon stopped, a crash, a restart), the sidebar, the empty Sessions tab and its task offer to open it again with `claude --resume`. Contributed by Henrik Peinar (PR #1).
+- Project Settings… sets the command a project starts Claude with, such as an alias for a second account; Send to dev, Resume, the MCP registration, Agent runs and Send to dev with follow it. Contributed by Henrik Peinar (PR #1).
+- The Browser tab can use an installed Chromium browser (Chrome, Chromium, Brave, Edge, Arc, Vivaldi, Opera, or another app you pick) over its debugging port.
+- A notice when a newer release is out, with its notes and a download. See [docs/FEATURES.md](docs/FEATURES.md#updates).
+- Plugins: Git repositories with a `plugin.json` that add themes, commands, icons, languages, snippets, settings and shortcuts; panels (a project tab, an Overview card or a terminal pane button) in a web view with a permissioned bridge; and a public index in `plugins/index.json`. See [docs/PLUGINS.md](docs/PLUGINS.md).
+- Appearance settings: density (compact, regular, roomy), text size, tab names and reduce motion. Short transitions between states, and a toast for "saved", "sent to dev" and "copied".
+- The project tab bar shows names where there is room and the rest in an overflow menu; tabs can be hidden and reordered (Settings › General › Tabs, or right-click the bar).
+- Settings for the tab a project opens on, whether a plain quit keeps terminals running, which Claude notices you get and their sound, and the browser's home page and console.
+
+### Changed
+
+- The board has seven statuses: From agents, Backlog, Ready, In dev, Review, Done and Canceled.
+- One scale for type, spacing, corner radii and control heights across the app. The Overview reflows its cards by width, and every tab uses the same empty state.
+- Rows that only took clicks can be reached and activated by keyboard; icon-only buttons have labels for VoiceOver.
+- ⌘+, ⌘- and ⌘0 in a terminal change the terminal font size setting, so every terminal follows.
+
+### Fixed
+
+- Edge labels in the Architecture graph no longer overlap each other.
+
 ## [0.2.0] - 2026-12-16
 
 Coming from 0.1.0: choose "Quit and Stop All Terminals" before replacing the app, and do not go back to 0.1.0
@@ -30,6 +65,7 @@ First release.
 - Git branches and worktrees, a Monaco code editor, and disk usage.
 - Agent runs, skills and agents, runtime (Docker and ports), architecture map, browser, and overview.
 
-[Unreleased]: https://github.com/renereose/architect/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/renereose/architect/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/renereose/architect/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/renereose/architect/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/renereose/architect/releases/tag/v0.1.0

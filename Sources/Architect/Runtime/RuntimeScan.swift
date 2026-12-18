@@ -78,7 +78,8 @@ enum RuntimeScan {
 
     private static func card(_ p: Proc, id: String, origin: RuntimeCard.Origin, meta: String, ports: [Int], session: String?) -> RuntimeCard {
         let first = p.args.split(separator: " ").first.map(String.init) ?? p.args
-        let name = (first as NSString).lastPathComponent
+        // Claude Code's binary is named after its version (…/claude/versions/2.1.347): call it claude, as terminals do.
+        let name = first.contains("/claude/versions/") ? "claude" : (first as NSString).lastPathComponent
         // The command is shown with the program's name instead of its full path, so the arguments stay visible.
         return RuntimeCard(id: id, origin: origin, name: name, command: String((name + p.args.dropFirst(first.count)).prefix(120)),
                            meta: meta, ports: ports, pid: p.pid, container: nil, session: session)

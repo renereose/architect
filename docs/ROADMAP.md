@@ -2,22 +2,21 @@
 
 ## Released
 
-0.2.0 is the current release. [CHANGELOG.md](../CHANGELOG.md) lists what each version added.
+0.3.0 is the current release. [CHANGELOG.md](../CHANGELOG.md) lists what each version added, and what is built but not yet released.
+
+New in 0.3.0: the command palette and rebindable shortcuts, [settings](SETTINGS.md) with per-project overrides and a rebuilt Settings window, [tasks](TASKS.md) with ids, triage, relations, cycles and milestones, board views, code search, git marks and a Changes panel with commit, terminal settings, find, links and status marks, a Chromium option for the Browser tab, update notices, Claude session resume and a Claude command per project, and [plugins](PLUGINS.md).
 
 ## Planned
 
 - Git worktree per task
-- Review and diff tab
 - Cross-project "needs you" inbox
 - Cost per task
 - Saved workflows
 - Ports and env panel
 - Session search
 - CLAUDE.md editor
-- Notarized builds, so macOS no longer blocks the first open
+- Notarized builds, so macOS no longer blocks the first open, and installing an update in place
 - An Intel build
-- Update checks
-- Terminal search
 
 Nothing here has a date.
 
@@ -25,10 +24,17 @@ Nothing here has a date.
 
 - **Not notarized.** macOS blocks the first open; allow it under System Settings → Privacy & Security → Open Anyway. It can ask for folder permissions again after an update.
 - **Apple silicon only.** Builds are for the Mac's own architecture.
-- **No update check.** Download new releases by hand, and choose "Quit and Stop All Terminals" first.
+- **Updates are installed by hand.** Architect tells you when a release is out and downloads the zip, but replacing the running app needs a signed and notarized build. Choose "Quit and Stop All Terminals" first. The notice shows the release notes with bold, links and code only; headings and lists show as plain lines.
 - **Claude Code only.** The board, hooks and MCP server are built for it.
-- **Terminals have no search.**
-- **Browser sign-in popups don't work.** The Browser tab uses WebKit, not Chromium.
+- **Browser sign-in popups don't work in the built-in view.** It uses WebKit. The Chromium option runs your installed browser on a profile of Architect's own.
 - **Much of the UI is tested headlessly, not by hand.** [PLAN.md](PLAN.md) lists per milestone what has not been clicked through.
+- **Shortcuts:** the `+` key itself cannot be bound.
+- **Tasks.** A due date is stored as a day in your time zone, so moving to another time zone can shift it by a day. A cycle's chart counts tasks, not points, and only those still in the cycle, so an ended cycle's chart leaves out what rolled over. Dropping a card into a label group adds the label and keeps the one it came from.
+- **Agent capture.** A plan written by Claude becomes tasks only from top-level numbered lines (`1. step`, `1) step`); a plan in bullets or prose becomes one task titled with its first heading. The same step text in two plans of one session counts as one task. Agent runs read the 30 newest sessions, and the titles of sessions you have not opened are not shown.
+- **Code.** A renamed or copied file is marked as modified, and the old name is not shown as deleted. Search stops at 2,000 hits.
+- **Terminals.** Clear Terminal empties the screen, but the daemon's replay still has the old output, so reopening the app brings it back.
+- **Architecture graph.** Edge labels keep clear of each other, but not of other edges' lines.
+- **Disk.** A Compose project is matched to a folder by the folder's name; a `name:` key or `COMPOSE_PROJECT_NAME` is ignored.
+- **Plugins.** Turning a plugin off removes its language colouring and snippets, but the editor keeps the language's name until Architect restarts. See [PLUGINS.md](PLUGINS.md#the-security-model) for the rest.
 - **Placeholder icon.**
 - **0.1.0 cannot read a `projects.json` that holds a rejected decision** and starts empty. Do not go back to it with the same data.

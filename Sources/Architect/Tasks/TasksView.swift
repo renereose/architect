@@ -1,137 +1,235 @@
 import SwiftUI
 
+/// The board or the list, or one task in full in its place. As in Linear: a click opens a task, ⌘-click or X selects,
+/// Space peeks; Escape or the back button returns with the selection kept. Every key is a command (TaskKeys), run
+/// by the key monitor here while the board is in front. The actions are in TaskActions.swift.
 struct TasksView: View {
-    @EnvironmentObject private var terminals: Terminals
+    @EnvironmentObject var terminals: Terminals
     @Binding var project: Project
-    @State private var editing: TaskItem?
-    @State private var deleting: TaskItem?
-    @State private var target: TaskStatus?
+    @AppStorage("tab") var tab: ProjectTab = .tasks
+    /// The task shown in full, and a new one being written.
+    @State var opened: UUID?
+    @State var draft: TaskItem?
+    @State var peek: UUID?
+    @State var deleting: [TaskItem] = []
+    @State var spot: DropSpot?
+    /// The search, which is not part of a view and not saved.
+    @State var query = ""
+    /// The selected tasks, and the one the arrow keys are on.
+    @State var selection: Set<UUID> = []
+    @State var cursor: UUID?
+    @State var heights: [UUID: CGFloat] = [:]
+    /// A move to done that would leave sub-tasks open, waiting for an answer.
+    @State var closing: Closing?
+    /// A blocked task waiting for "send anyway".
+    @State var sending: UUID?
+    @State var settings = false
+    /// The small filterable menu of S, P, L, A, E, ⇧D, ⌘K and F, with the tasks it acts on.
+    @State var menu: TaskMenuState?
+    @State var savingView = false
+    /// Who "A" offers besides you and plain Claude: the commands and agents found for the project.
+    @State var choices: (commands: [String], agents: [String]) = ([], [])
+    @State var keyMonitor: Any?
+    /// Tells the key monitor which window the board is in.
+    @State var anchor = NSView()
+    @FocusState var boardFocus: Bool
+    @FocusState var searchFocus: Bool
+
+    struct Closing { var ids: Set<UUID>; var status: TaskStatus; var before: UUID?; var parents: [UUID] }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Button("New task") { editing = TaskItem(title: "") }.buttonStyle(ArchButton(primary: true))
-                Spacer()
-                Text("Send to dev with").font(.system(size: 12)).foregroundStyle(Theme.secondary)
-                SendWithMenu(selection: Binding(get: { project.sendWith ?? "" }, set: { project.sendWith = ($0 ?? "").isEmpty ? nil : $0 }),
-                             root: project.activePath)
+        Group {
+            if draft != nil {
+                // A view that goes away writes its last edits: once the draft is gone they have nowhere to go.
+                detail(Binding(get: { draft ?? TaskItem(title: "") }, set: { if draft != nil { draft = $0 } }), isDraft: true)
+            } else if let opened, project.tasks.task(opened) != nil {
+                detail(Binding(get: { project.tasks.task(opened) ?? TaskItem(title: "") }, set: { new in project.tasks.set(opened) { $0 = new } }), isDraft: false)
+                    .id(opened)
+            } else {
+                board
             }
-            // Columns share the width; below 200 points each they scroll sideways.
-            GeometryReader { g in
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(alignment: .top, spacing: 10) {
-                        ForEach(TaskStatus.allCases) { status in
-                            column(for: status).frame(width: max(200, (g.size.width - 40) / 5))
-                        }
-                    }
+        }
+        .transition(.asymmetric(insertion: .opacity, removal: .identity))
+        .animation(Motion.fast, value: draft == nil ? opened : draft?.id)
+        .background(TaskWindowAnchor(view: anchor))
+        .overlay(alignment: .top) {
+            if let m = menu {
+                ZStack(alignment: .top) {
+                    Color.clear.contentShape(Rectangle()).onTapGesture(perform: closeMenu)
+                    TaskQuickMenu(title: menuTitle(m), items: { menuItems(m, $0) }, onClose: closeMenu).padding(.top, Space.xxxl).id(m.kind)
+                        .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
                 }
             }
         }
-        .padding(16)
-        .sheet(item: $editing) { task in
-            TaskSheet(task: task, isNew: !project.tasks.contains { $0.id == task.id }, project: project,
-                      onSave: { save($0, from: task, send: $1) }, onDelete: { project.tasks.removeAll { $0.id == task.id } })
-        }
-        .confirmationDialog("Delete \u{201C}\(deleting?.title ?? "")\u{201D}?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { task in
-            Button("Delete", role: .destructive) { project.tasks.removeAll { $0.id == task.id } }
-        } message: { _ in Text("This can't be undone.") }
-    }
-
-    private func save(_ edited: TaskItem, from original: TaskItem, send: Bool) {
-        // Looked up again, and only what the sheet changed is written: an agent may have moved the task meanwhile.
-        if let i = project.tasks.firstIndex(where: { $0.id == edited.id }) {
-            project.tasks[i].title = edited.title
-            project.tasks[i].detail = edited.detail
-            project.tasks[i].sendWith = edited.sendWith
-            if edited.status != original.status { project.tasks[i].status = edited.status }
-        } else {
-            project.tasks.append(edited)
-        }
-        if send { sendToDev(edited) }
-    }
-
-    private func move(_ task: TaskItem, to status: TaskStatus) {
-        guard let index = project.tasks.firstIndex(where: { $0.id == task.id }) else { return }
-        project.tasks[index].status = status
-    }
-
-    /// Starts a `claude` session in a new terminal with the task as its prompt, then moves the card to In dev.
-    private func sendToDev(_ task: TaskItem) {
-        guard let index = project.tasks.firstIndex(where: { $0.id == task.id }),
-              terminals.startClaude(in: project, prompt: task.prompt, with: task.sendWith ?? project.sendWith ?? "") != nil else { return }
-        project.tasks[index].status = .dev
-        project.tasks[index].source = "Sent to claude"
-    }
-
-    private func tint(_ status: TaskStatus) -> Color {
-        switch status {
-        case .inbox: Theme.blue
-        case .ready: Theme.secondary
-        case .dev: Theme.accent
-        case .review: Theme.purple
-        case .done: Theme.green
-        }
-    }
-
-    private func column(for status: TaskStatus) -> some View {
-        let tasks = project.tasks.filter { $0.status == status }
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                Circle().fill(tint(status)).frame(width: 7, height: 7)
-                Text(status.title).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.primary)
-                Text("\(tasks.count)").font(.system(size: 12)).foregroundStyle(Theme.secondary)
-                Spacer()
-                Button { editing = TaskItem(title: "", status: status) } label: {
-                    Image(systemName: "plus").font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.secondary).frame(width: 18, height: 18).contentShape(Rectangle())
+        .animation(Motion.fast, value: menu == nil)
+        .confirmationDialog(deleting.count == 1 ? "Delete \(project.ref(deleting[0])) \u{201C}\(deleting[0].title)\u{201D}?" : "Delete \(deleting.count) tasks?",
+                            isPresented: Binding(get: { !deleting.isEmpty }, set: { if !$0 { deleting = [] } })) {
+            Button("Delete", role: .destructive) { delete(Set(deleting.map(\.id))) }
+        } message: { Text("This can't be undone.") }
+        .confirmationDialog(closingTitle, isPresented: Binding(get: { closing != nil }, set: { if !$0 { closing = nil } })) {
+            if let c = closing {
+                Button("Close Sub-tasks Too") {
+                    let subs = c.parents.flatMap { project.tasks.openSubtasks(of: $0) }.map(\.id)
+                    project.tasks.move(c.ids.union(subs), to: c.status, before: c.before)
                 }
-                .buttonStyle(.plain).help("New task in \(status.title)").accessibilityLabel("New task in \(status.title)")
+                Button(c.ids.count == 1 ? "Only This Task" : "Only These Tasks") { project.tasks.move(c.ids, to: c.status, before: c.before) }
             }
-            .padding(.horizontal, 4).padding(.bottom, 2)
-            ScrollView(showsIndicators: false) {
-                VStack(spacing: 8) { ForEach(tasks) { card(for: $0) } }
-            }
+        } message: { Text("Its sub-tasks that are not done or canceled stay open unless you close them too.") }
+        .confirmationDialog(sendingTitle, isPresented: Binding(get: { sending != nil }, set: { if !$0 { sending = nil } })) {
+            Button("Send Anyway") { if let id = sending { start(id) } }
+        } message: { Text("Claude starts on it although the tasks blocking it are not done.") }
+        .task(id: menu?.kind) {
+            guard menu?.kind == .assignee else { return }
+            let root = project.activePath
+            let claude = project.claude
+            choices = await Task.detached { SendWith.choices(in: root, config: ClaudeCommand.configDir(claude)) }.value
         }
-        .padding(8)
-        .frame(maxHeight: .infinity, alignment: .top)
-        .background(Theme.window, in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.accent, lineWidth: target == status ? 1.5 : 0))
-        // A card carries its task's id as text, so text dragged in from elsewhere matches no task and is refused.
-        .dropDestination(for: String.self) { ids, _ in
-            guard let task = project.tasks.first(where: { ids.contains($0.id.uuidString) }) else { return false }
-            move(task, to: status)
-            return true
-        } isTargeted: { over in
-            if over { target = status } else if target == status { target = nil }
+        .onAppear {
+            CommandRegistry.shared.replace(source: TaskKeys.source, with: TaskKeys.commands(title: commandTitle, enabled: enabled, run: perform))
+            installKeys()
+        }
+        .onDisappear {
+            CommandRegistry.shared.replace(source: TaskKeys.source, with: [])
+            if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+            keyMonitor = nil
         }
     }
 
-    private func card(for task: TaskItem) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(task.title).font(.system(size: 13)).foregroundStyle(Theme.primary)
-            if let detail = task.detail, !task.isPlanStep {  // every step of a plan would preview the same lines
-                Text(detail).font(.system(size: 12)).foregroundStyle(Theme.terminalText).lineLimit(3)
-            }
-            Text(task.source + (task.sendWith.map { " · " + SendWith.label($0) } ?? "")).font(.system(size: 11)).foregroundStyle(Theme.secondary)
-            if task.status == .inbox || task.status == .ready {
-                Button("Send to dev") { sendToDev(task) }.buttonStyle(ArchButton(primary: true)).padding(.top, 2)
-            }
+    private var closingTitle: String {
+        guard let c = closing else { return "" }
+        let open = c.parents.flatMap { project.tasks.openSubtasks(of: $0) }.count
+        return (c.parents.count == 1 ? project.ref(c.parents[0]) + " has" : "\(c.parents.count) tasks have") + " \(open) open sub-task\(open == 1 ? "" : "s")"
+    }
+
+    private var sendingTitle: String {
+        guard let id = sending else { return "" }
+        return "\(project.ref(id)) is blocked by " + project.tasks.openBlockers(of: id).map(project.ref).joined(separator: ", ")
+    }
+
+    // MARK: keys
+
+    /// The board's own key handling, ahead of the focused view and the menus: one place, so a key never runs twice.
+    private func installKeys() {
+        guard keyMonitor == nil else { return }
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            nonisolated(unsafe) let e = event
+            return MainActor.assumeIsolated { take(e) } ? nil : e
         }
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.line, lineWidth: 1))
-        .contentShape(Rectangle())
-        .onTapGesture { editing = task }
-        .draggable(task.id.uuidString)
-        .help(task.detail ?? "")
-        .contextMenu {
-            Button("Edit…") { editing = task }
-            Divider()
-            ForEach(TaskStatus.allCases) { status in
-                Button("Move to \(status.title)") { move(task, to: status) }
+    }
+
+    private func take(_ e: NSEvent) -> Bool {
+        guard let w = e.window, w === anchor.window else { return false }
+        if menu != nil, e.keyCode == 53 { closeMenu(); return true }  // Escape, though the menu's field has the keyboard
+        let registry = CommandRegistry.shared
+        let place = TaskKeys.Place(mainKeyWindow: w.isKeyWindow && w.isMainWindow, sheet: w.attachedSheet != nil,
+                                   palette: registry.paletteOpen, typing: w.firstResponder is NSText)
+        guard let pressed = TaskKeys.shortcut(key: e.characters(byApplyingModifiers: []), modifiers: e.modifierFlags),
+              let c = TaskKeys.command(for: pressed, at: place, in: registry.commands, overrides: registry.overrides) else { return false }
+        if !e.isARepeat || TaskKeys.repeating.contains(c.id) { perform(c.id) }
+        return true
+    }
+
+    // MARK: detail
+
+    private func detail(_ task: Binding<TaskItem>, isDraft: Bool) -> some View {
+        TaskDetail(project: $project, task: task, isDraft: isDraft,
+                   onBack: { draft = nil; opened = nil; boardFocus = true },
+                   onCreate: create,
+                   onStatus: { s in
+                       if isDraft { draft?.status = s } else { moveTasks([task.wrappedValue.id], to: s) }
+                   },
+                   onOpen: { id in draft = nil; open(id) },
+                   onAddSubtask: { newDraft(parent: task.wrappedValue) },
+                   onSend: { sendToDev(task.wrappedValue.id) },
+                   onSession: { _ in goToSession(task.wrappedValue.id) },
+                   sessionName: { id in terminals.sessions.first { $0.id == id }.map(terminals.name) },
+                   onDelete: { delete([task.wrappedValue.id]) })
+    }
+
+    // MARK: board
+
+    private var board: some View {
+        let shown = arrangement
+        // Two rows: what to look at (views, the cycle, new task), then how (search, filters, send with, layout).
+        return VStack(alignment: .leading, spacing: Space.m) {
+            HStack(spacing: Space.m) {
+                TaskViewTabs(project: $project, saving: $savingView)
+                Spacer(minLength: Space.m)
+                CycleStrip(project: $project)
+                IconButton("gearshape", "Task ids…") { settings = true }
+                    .popover(isPresented: $settings) { TaskKeyPopover(project: $project) }
+                Button("New task") { newDraft() }.buttonStyle(ArchButton(primary: true))
             }
-            Divider()
-            Button("Delete…", role: .destructive) { deleting = task }
+            TaskFilterBar(project: $project, query: $query, searchFocus: $searchFocus, selected: selection.count) { boardFocus = true }
+            Group {
+                if options.layout == .board {
+                    TaskBoardColumns(project: project, groups: shown.groups, lanes: shown.lanes, options: options, selection: selection, cursor: cursor,
+                                     spot: $spot, heights: $heights, act: act)
+                } else {
+                    TaskListView(project: project, groups: shown.groups, options: options, selection: selection, cursor: cursor, act: act)
+                }
+            }
+            .focusable().focusEffectDisabled().focused($boardFocus)
+            .overlay(alignment: .topTrailing) { peekPanel }
+            .animation(Motion.fast, value: peek)
         }
+        .padding(Space.xl)
+        .onAppear { boardFocus = true }
+    }
+
+    @ViewBuilder private var peekPanel: some View {
+        if let peek, let task = project.tasks.task(peek) {
+            VStack(alignment: .leading, spacing: 0) {
+                TaskPeek(project: project, task: task)
+                Button("Open") { open(task.id) }.buttonStyle(ArchButton()).padding([.horizontal, .bottom], Space.l)
+            }
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: Radius.l))
+            .overlay(RoundedRectangle(cornerRadius: Radius.l).strokeBorder(Theme.line, lineWidth: 1).allowsHitTesting(false))
+            .shadow(color: .black.opacity(0.3), radius: 10, y: 4)
+            .padding(Space.m)
+            .transition(.opacity.combined(with: .move(edge: .trailing)))
+        }
+    }
+
+    /// Moves tasks, asking first when that would close a parent with open sub-tasks.
+    func moveTasks(_ ids: Set<UUID>, to status: TaskStatus, before: UUID? = nil) {
+        if status == .done {
+            let parents = project.tasks.closingWithOpenSubtasks(ids)
+            if !parents.isEmpty { closing = Closing(ids: ids, status: status, before: before, parents: parents); return }
+        }
+        project.tasks.move(ids, to: status, before: before)
+    }
+
+    /// Starts Claude on a task, after a confirmation when open tasks block it.
+    func sendToDev(_ id: UUID) {
+        switch project.tasks.sendCheck(id) {
+        case .notOpen: return
+        case .blocked: sending = id
+        case .ok: start(id)
+        }
+    }
+
+    /// Starts a `claude` session in a new terminal with the task as its prompt, then moves it to In dev, assigned to
+    /// what started it and linked to that terminal.
+    private func start(_ id: UUID) {
+        guard let t = project.tasks.task(id) else { return }
+        let with = t.sendWith ?? project.sendWith ?? ""
+        guard let session = terminals.startClaude(in: project, prompt: "Task \(project.ref(t)): " + t.prompt, with: with, name: t.title, task: t.id) else { return }
+        project.tasks.set(id) {
+            $0.status = .dev
+            $0.session = TaskSession(id: session, name: SendWith.label(with))
+            if $0.assignee == nil { $0.assignee = with }
+        }
+        Toast.shared.show("Sent \(project.ref(t)) to dev", icon: "paperplane")
+    }
+
+    /// Shows the terminal Claude works on the task in, or when that terminal is gone, resumes Claude's session on it.
+    func goToSession(_ id: UUID) {
+        if let s = project.tasks.task(id)?.session, terminals.sessions.contains(where: { $0.id == s.id }) {
+            terminals.show(s.id, in: project.id)
+        } else if let c = project.session(for: id), let terminal = terminals.resume(c, in: project) {
+            project.tasks.set(id) { $0.session = TaskSession(id: terminal, name: $0.session?.name ?? c.name) }
+        } else { return }
+        tab = .sessions
     }
 }

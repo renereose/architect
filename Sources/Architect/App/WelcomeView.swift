@@ -1,7 +1,40 @@
 import SwiftUI
 
-/// The first-run wizard: theme, Claude Code, projects. Every choice applies at once and is in Settings or the sidebar
-/// later, so it can be left at any step. Help > Welcome to Architect opens it again.
+/// One page of the welcome wizard. `settings` holds the rows of a page made from settings flagged with
+/// `askedOnFirstRun`; the theme, Claude Code and projects pages have none.
+struct WelcomeStep: Equatable {
+    let id: String
+    let title: String
+    let detail: String
+    var settings: [Setting] = []
+
+    /// Theme, Claude Code, one page per section of flagged settings (in the order of their lowest flag, each sorted by
+    /// its flag), then projects. Built from the declarations as they are, so a setting flagged anywhere, or declared at
+    /// run time, gets asked without a change here.
+    static func steps(_ declarations: [Setting]) -> [WelcomeStep] {
+        let flagged = declarations.enumerated().compactMap { i, s in s.firstRun.map { (order: $0, index: i, setting: s) } }
+            .sorted { ($0.order, $0.index) < ($1.order, $1.index) }.map(\.setting)
+        var groups: [(section: String, settings: [Setting])] = []
+        for s in flagged {
+            let section = SettingsSection.id(for: s.section)
+            if let i = groups.firstIndex(where: { $0.section == section }) { groups[i].settings.append(s) } else { groups.append((section, [s])) }
+        }
+        let asked = groups.map { g in
+            let title = SettingsSection.title(of: g.section)
+            return WelcomeStep(id: "settings." + g.section, title: title,
+                               detail: "A few choices to start with. These and more are in Settings › \(title) (⌘,).", settings: g.settings)
+        }
+        return [
+            WelcomeStep(id: "theme", title: "Pick a theme", detail: "It colors the app, the terminals and the code editor. Make your own later in Settings (⌘,)."),
+            WelcomeStep(id: "claude", title: "Work with Claude Code", detail: "Architect is made to run next to it."),
+        ] + asked + [
+            WelcomeStep(id: "projects", title: "Add your projects", detail: "Each folder gets its own terminals, tasks, code editor and browser."),
+        ]
+    }
+}
+
+/// The first-run wizard: theme, Claude Code, the settings flagged to be asked, projects. Every choice applies at once
+/// and is in Settings or the sidebar later, so it can be left at any step. Help > Welcome to Architect opens it again.
 struct WelcomeView: View {
     @EnvironmentObject private var store: Store
     @Environment(\.dismiss) private var dismiss
@@ -10,38 +43,34 @@ struct WelcomeView: View {
     /// Only the ones added here are listed, with a button to take them back.
     @State private var added: [Project.ID] = []
 
-    private static let steps = [
-        ("Pick a theme", "It colors the app, the terminals and the code editor. Make your own later in Settings (⌘,)."),
-        ("Work with Claude Code", "Architect is made to run next to it."),
-        ("Add your projects", "Each folder gets its own terminals, tasks, code editor and browser."),
-    ]
-
     var body: some View {
+        let steps = WelcomeStep.steps(Preferences.shared.declarations), page = steps[min(step, steps.count - 1)]
         VStack(alignment: .leading, spacing: 0) {
-            Text(Self.steps[step].0).font(.system(size: 20, weight: .semibold)).foregroundStyle(Theme.primary)
-            Text(Self.steps[step].1).font(.system(size: 13)).foregroundStyle(Theme.secondary).padding(.top, 4)
+            Text(page.title).font(.ui(.display, .semibold)).foregroundStyle(Theme.primary)
+            Text(page.detail).font(.ui(.large)).foregroundStyle(Theme.secondary).padding(.top, Space.xs)
             Group {
-                switch step {
-                case 0: themes
-                case 1: ConnectClaudeView()
-                default: projects
+                switch page.id {
+                case "theme": themes
+                case "claude": ConnectClaudeView()
+                case "projects": projects
+                default: ScrollView { SettingsGroup(settings: page.settings, project: nil) }
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(.top, 22)
-            HStack(spacing: 8) {
-                HStack(spacing: 6) {
-                    ForEach(Self.steps.indices, id: \.self) { Circle().fill($0 == step ? Theme.accent : Theme.selected).frame(width: 7, height: 7) }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(.top, Space.xxl)
+            HStack(spacing: Space.m) {
+                HStack(spacing: Space.s) {
+                    ForEach(steps.indices, id: \.self) { Circle().fill($0 == step ? Theme.accent : Theme.selected).frame(width: 7, height: 7) }
                 }
-                .accessibilityElement().accessibilityLabel("Step \(step + 1) of \(Self.steps.count)")
+                .accessibilityElement().accessibilityLabel("Step \(step + 1) of \(steps.count)")
                 Spacer()
                 if step == 0 { Button("Skip") { dismiss() }.keyboardShortcut(.cancelAction) } else { Button("Back") { step -= 1 } }
-                let last = step == Self.steps.count - 1
+                let last = step >= steps.count - 1
                 Button(last ? "Start" : "Next") { if last { dismiss() } else { step += 1 } }
                     .buttonStyle(ArchButton(primary: true)).keyboardShortcut(.defaultAction)
             }
             .buttonStyle(ArchButton())
         }
-        .padding(28)
+        .padding(Space.xxl)
         .frame(width: 620, height: 470)
         .background(Theme.bg)
         .fileImporter(isPresented: $picking, allowedContentTypes: [.folder], allowsMultipleSelection: true) { result in
@@ -51,62 +80,39 @@ struct WelcomeView: View {
     }
 
     private var themes: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: 3), spacing: 14) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Space.l), count: 3), spacing: Space.l) {
             ForEach(Palette.builtIn) { p in
                 let on = p.id == Preferences.shared.current.id
-                Button { Preferences.shared.select(p) } label: {
-                    VStack(spacing: 7) {
-                        sample(p).overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(on ? Theme.accent : Theme.line, lineWidth: on ? 2 : 1))
-                        Text(p.name).font(.system(size: 12, weight: on ? .semibold : .regular)).foregroundStyle(on ? Theme.primary : Theme.secondary)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain).accessibilityLabel(p.name).accessibilityAddTraits(on ? .isSelected : [])
+                Button { Preferences.shared.select(p) } label: { ThemeTile(palette: p, selected: on) }
+                    .buttonStyle(TileStyle(radius: Radius.l)).accessibilityLabel(p.name).accessibilityAddTraits(on ? .isSelected : [])
             }
         }
-    }
-
-    /// The window in small: sidebar, and a panel with a few lines of code.
-    private func sample(_ p: Palette) -> some View {
-        func bar(_ slot: Palette.Slot, _ width: CGFloat) -> some View { Capsule().fill(Color(hex: p[slot])).frame(width: width, height: 5) }
-        return HStack(alignment: .top, spacing: 8) {
-            VStack(alignment: .leading, spacing: 7) { bar(.accent, 24); bar(.secondary, 30); bar(.secondary, 20) }.padding(.top, 9)
-            VStack(alignment: .leading, spacing: 7) {
-                HStack(spacing: 5) { bar(.keyword, 18); bar(.text, 34) }
-                HStack(spacing: 5) { bar(.type, 26); bar(.string, 30) }
-                HStack(spacing: 5) { bar(.number, 12); bar(.comment, 48) }
-            }
-            .padding(9).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(Color(hex: p[.bg]), in: RoundedRectangle(cornerRadius: 6))
-        }
-        .padding(8).frame(height: 88)
-        .background(Color(hex: p[.window]), in: RoundedRectangle(cornerRadius: 9))
     }
 
     private var projects: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: Space.m) {
             ScrollView {
-                VStack(spacing: 6) {
+                VStack(spacing: Space.s) {
                     ForEach(store.projects.filter { added.contains($0.id) }) { p in
-                        HStack(spacing: 8) {
+                        HStack(spacing: Space.m) {
                             Image(systemName: "folder.fill").foregroundStyle(Theme.secondary)
-                            Text(p.name).font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.primary)
-                            Text(p.path.abbreviatingHome).font(.system(size: 12)).foregroundStyle(Theme.secondary).lineLimit(1).truncationMode(.middle)
+                            Text(p.name).font(.ui(.large, .medium)).foregroundStyle(Theme.primary)
+                            Text(p.path.abbreviatingHome).font(.ui(.body)).foregroundStyle(Theme.secondary).lineLimit(1).truncationMode(.middle)
                             Spacer(minLength: 0)
                             IconButton("xmark", "Take \(p.name) off the list") { added.removeAll { $0 == p.id }; store.removeProject(p.id) }
                         }
-                        .padding(.leading, 10).padding(.trailing, 4).frame(height: 34)
-                        .background(Theme.card, in: RoundedRectangle(cornerRadius: 7))
+                        .padding(.leading, Space.m).padding(.trailing, Space.xs).frame(height: Height.bar)
+                        .background(Theme.card, in: RoundedRectangle(cornerRadius: Radius.m))
                     }
                 }
             }
             .overlay {
                 if added.isEmpty {
-                    Text("No folders added yet. You can also do this later with + in the sidebar.").font(.system(size: 13)).foregroundStyle(Theme.secondary)
+                    Text("No folders added yet. You can also do this later with + in the sidebar.").font(.ui(.large)).foregroundStyle(Theme.secondary)
                 }
             }
             Button("Add folders…") { picking = true }.buttonStyle(ArchButton())
         }
-        .padding(.bottom, 14)
+        .padding(.bottom, Space.l)
     }
 }
