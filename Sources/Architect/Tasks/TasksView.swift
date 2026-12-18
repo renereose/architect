@@ -126,6 +126,7 @@ struct TasksView: View {
 
     private var board: some View {
         VStack(alignment: .leading, spacing: 12) {
+            CycleStrip(project: $project)
             HStack(spacing: 8) {
                 Button("New task") { newDraft() }.buttonStyle(ArchButton(primary: true))
                 Spacer()

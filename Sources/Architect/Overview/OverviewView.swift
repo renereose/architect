@@ -107,6 +107,14 @@ struct OverviewView: View {
         let dev = project.tasks.filter { $0.status == .dev }, ready = project.tasks.filter { $0.status == .ready }
         let done = project.tasks.filter { $0.status == .done }.count
         return OverviewCard(title: "Tasks", count: project.openTaskCount, open: { tab = .tasks }) {
+            if let c = project.activeCycle(now: Date()) {
+                let p = CycleProgress(of: project.tasks(inCycle: c.id)), left = project.daysLeft(c, now: Date())
+                ProgressView(value: p.fraction) {
+                    Text("\(c.name) · \(p.done) of \(p.total) done" + (left.map { " · \($0) day\($0 == 1 ? "" : "s") left" } ?? ""))
+                        .font(.system(size: 11)).foregroundStyle(Theme.secondary)
+                }
+                .tint(Theme.accent).padding(.horizontal, 10).padding(.bottom, 6)
+            }
             if project.tasks.isEmpty {
                 Text("No tasks yet.").font(.system(size: 12)).foregroundStyle(Theme.secondary).padding(.horizontal, 10).padding(.bottom, 8)
             } else {

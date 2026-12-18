@@ -166,6 +166,42 @@ struct Cycle: Identifiable, Codable, Hashable {
     var goal: String?
     var start: Date?
     var end: Date?
+    /// The tasks in it when it started, set once by the store on the first run on or after the start day (dated only).
+    var startIDs: [UUID]?
+    /// Set when a dated cycle has ended: what the end of it found.
+    var record: CycleRecord?
+
+    var isDated: Bool { start != nil && end != nil }
+}
+
+/// What a dated cycle kept when it ended.
+struct CycleRecord: Codable, Hashable {
+    var ended: Date
+    /// In it when it started.
+    var planned: Int
+    /// In it at the end but not at the start.
+    var added: Int
+    var completed: Int
+    /// Unfinished tasks that moved on to the next cycle.
+    var rolledOver: Int
+}
+
+/// Per project; every field optional so older files load, and the getters give the defaults.
+struct CycleSettings: Codable, Hashable {
+    var weeks: Int?
+    /// 1 Sunday ... 7 Saturday, as `Calendar` counts.
+    var startWeekday: Int?
+    var cooldownDays: Int?
+    /// How many cycles that have not started are kept created ahead. 0 or nil: none are made.
+    var ahead: Int?
+    /// Whether a task accepted from "From agents" goes into the active cycle.
+    var autoAdd: Bool?
+
+    var length: Int { Swift.min(8, Swift.max(1, weeks ?? 2)) }
+    var weekday: Int { Swift.min(7, Swift.max(1, startWeekday ?? 2)) }
+    var cooldown: Int { Swift.min(28, Swift.max(0, cooldownDays ?? 0)) }
+    var upcoming: Int { Swift.min(6, Swift.max(0, ahead ?? 0)) }
+    var addsAccepted: Bool { autoAdd ?? false }
 }
 
 /// A named goal with tasks assigned to it (`TaskItem.milestone`), across cycles.
@@ -193,6 +229,7 @@ struct Project: Identifiable, Codable, Hashable {
     /// In order: the first one that is not finished is the active one. Nil in files from before cycles.
     var cycles: [Cycle]?
     var milestones: [Milestone]?
+    var cycleSettings: CycleSettings?
 
     /// Where new terminals, "Send to dev" and the code viewer open.
     var activePath: String { worktree ?? path }

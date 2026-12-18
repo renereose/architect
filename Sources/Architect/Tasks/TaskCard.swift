@@ -73,6 +73,7 @@ struct TaskCard: View {
                 Image(systemName: sourceMark).font(.system(size: 9)).foregroundStyle(Theme.secondary)
                     .help(task.source + (task.assignee.map { " · " + TaskItem.assigneeTitle($0) } ?? ""))
                     .accessibilityLabel(task.source)
+                CycleMark(id: task.cycle)
                 if let progress { mark("checklist", "\(progress.done)/\(progress.total)", help: "Sub-tasks done") }
                 if let due { mark("calendar", due.text, help: due.overdue ? "Overdue" : "Due", tint: due.overdue ? Theme.error : Theme.secondary) }
                 if let e = task.estimate { mark("circle.dotted", "\(e)", help: "\(e) point\(e == 1 ? "" : "s")") }

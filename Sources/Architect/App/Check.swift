@@ -50,6 +50,8 @@ enum Check {
         report("commands: shortcut text round trip, unique ids, overrides, palette filter, old ids present", commands())
         report("board: order, move at an index, old and new JSON, filter, multi move, preview cut", board())
         report("task model: 0.2.0 file, ids and keys, triage, blocked with a loop, sub-tasks, activity, MCP arguments and errors", taskModel(homePath))
+        report("cycles: rollover and its record, upcoming cycles with cooldown, active cycle, Start cycle, progress, MCP arguments, old file",
+               MainActor.assumeIsolated { cycles(homePath) })
         report("settings schema: defaults, only changes written, unknown keys kept, bad values reported, project overrides, hand edits", settingsSchema(homePath))
         report("updates: versions, release parsing, skip, once a day", updates())
         report("editor settings: options mapping, autosave rules, trim and final newline, size limit, hidden folders, named keys, code commands", codeSettings(homePath))
@@ -423,7 +425,7 @@ enum Check {
             let hello = rpc("initialize", ["protocolVersion": "2025-06-18", "clientInfo": ["name": "check"]])
             guard hello["protocolVersion"] as? String == "2025-06-18", (hello["instructions"] as? String)?.contains("add_task") == true
             else { return "bad initialize result" }
-            guard (rpc("tools/list")["tools"] as? [[String: Any]])?.count == 6 else { return "expected six tools" }
+            guard (rpc("tools/list")["tools"] as? [[String: Any]])?.count == 8 else { return "expected eight tools" }
             if McpServer.respond(to: ["jsonrpc": "2.0", "method": "notifications/initialized"], call: { _, _ in ("", false) }) != nil { return "answered a notification" }
             if rpc("nope")["rpcError"] == nil { return "unknown method was not an error" }
 

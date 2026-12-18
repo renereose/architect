@@ -22,6 +22,8 @@ enum McpServer {
         - Read a task with get_task before starting it. When you hand it to review, comment what was done and what was not.
         - When you write a plan or find follow-up work, file every step or item with add_task, one call each, \
         with enough detail that a fresh session could do it. Do not file steps you are about to do yourself right now.
+        - When steps of a plan depend on each other, file the plan as cycles: add_cycle for each wave, in order, \
+        then add_task with its cycle and blocked_by; a milestone (add_milestone) groups tasks across cycles.
         - When you make a design or architecture choice the owner should confirm, record it with propose_decision.
         """
 
@@ -33,19 +35,26 @@ enum McpServer {
         "parent": "Id of the task this is a sub-task of, or none.",
         "blocked_by": "Comma-separated ids of tasks that must be done first, or none.",
         "assignee": "owner, claude, a /command, an agent name, or none.",
+        "cycle": "Name of a cycle from add_cycle, or none.",
+        "milestone": "Name of a milestone from add_milestone, or none.",
     ]
 
     static let tools: [[String: Any]] = [
         tool("add_task", "File a task on the project's board, in the \"From agents\" column, for the owner to pick up or send to an agent.",
              fields.merging(["title": "Short imperative title.", "detail": "Everything a fresh session needs to do the task: context, files, acceptance."]) { $1 },
              required: ["title"]),
-        tool("list_tasks", "List the tasks on the project's board: id [status priority blocked] title.",
+        tool("list_tasks", "List the tasks on the project's board: id [status priority blocked cycle] title.",
              ["status": "Only this column: \(TaskStatus.allCases.map(\.rawValue).joined(separator: ", "))."], required: []),
         tool("get_task", "One task in full: fields, relations, sub-tasks, description, recent activity.", ["id": id], required: ["id"]),
         tool("update_task", "Change a task: its column and any field, with an optional comment.",
              fields.merging(["id": id, "status": "backlog, ready, dev, review, done or canceled.", "comment": "Left on the task, e.g. what was done."]) { $1 },
              required: ["id"]),
         tool("comment_task", "Leave a comment on a task.", ["id": id, "text": "The comment."], required: ["id", "text"]),
+        tool("add_cycle", "Add a cycle: a wave (ordered group that ends when its tasks are closed), or a sprint when given both dates.",
+             ["name": "Short name, e.g. Wave 1.", "goal": "What the cycle is for.", "start": "YYYY-MM-DD, with end.", "end": "YYYY-MM-DD, with start."],
+             required: ["name"]),
+        tool("add_milestone", "Add a milestone: a named goal that tasks of any cycle work towards.",
+             ["name": "Short name.", "description": "What reaching it means.", "target": "YYYY-MM-DD."], required: ["name"]),
         tool("propose_decision", "Record a design or architecture decision for the owner to accept or reject.",
              ["title": "The decision, as one statement.", "rationale": "Why, and what was ruled out."], required: ["title", "rationale"]),
     ]

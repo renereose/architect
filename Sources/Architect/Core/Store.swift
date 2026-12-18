@@ -21,6 +21,21 @@ final class Store: ObservableObject {
         fileURL = supportDir.appendingPathComponent("projects.json")
         isNew = !FileManager.default.fileExists(atPath: fileURL.path)
         load()
+        applyCycles()
+        // Once a day at most, and not at all while the Mac sleeps: no timer.
+        NotificationCenter.default.addObserver(forName: .NSCalendarDayChanged, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.applyCycles() }
+        }
+    }
+
+    /// Ends dated cycles whose last day has passed (their unfinished tasks roll over) and makes the upcoming ones.
+    func applyCycles(now: Date = Date()) {
+        acting(as: "cycles") {
+            for i in projects.indices {
+                var p = projects[i]
+                if p.applyCycles(now: now) { projects[i] = p }
+            }
+        }
     }
 
     @discardableResult
@@ -102,7 +117,10 @@ final class Store: ObservableObject {
     private func record(since old: [Project]) {
         let before = Dictionary(old.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         var next = projects
-        for i in next.indices { next[i].record(since: before[next[i].id], by: actor) }
+        for i in next.indices {
+            next[i].addAccepted(since: before[next[i].id], now: Date())
+            next[i].record(since: before[next[i].id], by: actor)
+        }
         if next != projects { projects = next }
     }
 

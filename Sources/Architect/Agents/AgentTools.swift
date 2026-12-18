@@ -22,6 +22,8 @@ extension Store {
             case "get_task": return getTask(edit, in: i)
             case "update_task": return updateTask(edit, in: i, session: terminal.map { TaskSession(id: $0, name: who) })
             case "comment_task": return commentTask(edit, in: i, who: who)
+            case "add_cycle": return addCycle(edit, in: i)
+            case "add_milestone": return addMilestone(edit, in: i)
             case "propose_decision":
                 let title = edit.text("title")
                 guard !title.isEmpty else { return ("A decision needs a title.", true) }
@@ -47,6 +49,30 @@ extension Store {
         if let problem = edit.apply(to: task.id, in: &tasks) { return (problem, true) }
         projects[i].tasks = tasks
         return ("Filed as \(projects[i].ref(projects[i].tasks.last!)) in From agents.", false)
+    }
+
+    private func addCycle(_ edit: TaskEdit, in i: Int) -> (String, Bool) {
+        let name = edit.text("name")
+        guard !name.isEmpty else { return ("A cycle needs a name.", true) }
+        if projects[i].cycle(named: name) != nil { return ("Cycle \(name) exists; nothing added.", false) }
+        let start = TaskEdit.date(edit.text("start")), end = TaskEdit.date(edit.text("end"))
+        guard (edit.text("start").isEmpty && edit.text("end").isEmpty) || (start != nil && end != nil && start! <= end!) else {
+            return ("Give start and end as YYYY-MM-DD with start not after end, or neither.", true)
+        }
+        let goal = edit.text("goal")
+        projects[i].cycles = projects[i].cycleList + [Cycle(name: String(name.prefix(100)), goal: goal.isEmpty ? nil : goal, start: start, end: end)]
+        return ("Added cycle \(name) as number \(projects[i].cycleList.count). Give tasks to it with add_task's cycle.", false)
+    }
+
+    private func addMilestone(_ edit: TaskEdit, in i: Int) -> (String, Bool) {
+        let name = edit.text("name")
+        guard !name.isEmpty else { return ("A milestone needs a name.", true) }
+        if projects[i].milestone(named: name) != nil { return ("Milestone \(name) exists; nothing added.", false) }
+        let target = TaskEdit.date(edit.text("target"))
+        guard edit.text("target").isEmpty || target != nil else { return ("Give target as YYYY-MM-DD.", true) }
+        let detail = edit.text("description")
+        projects[i].milestones = (projects[i].milestones ?? []) + [Milestone(name: String(name.prefix(100)), detail: detail.isEmpty ? nil : detail, target: target)]
+        return ("Added milestone \(name).", false)
     }
 
     private func listTasks(_ edit: TaskEdit, in i: Int) -> (String, Bool) {
@@ -127,7 +153,8 @@ extension Store {
 extension Project {
     /// A task as agents see it: id, column with priority and a blocked mark, title.
     func agentLine(_ t: TaskItem) -> String {
-        let marks = [t.status.rawValue, t.priority == .none ? nil : t.priority.rawValue, tasks.isBlocked(t.id) ? "blocked" : nil].compactMap { $0 }
+        let marks = [t.status.rawValue, t.priority == .none ? nil : t.priority.rawValue, tasks.isBlocked(t.id) ? "blocked" : nil,
+                     cycle(t.cycle).map { "cycle " + $0.name }].compactMap { $0 }
         return "\(ref(t)) [\(marks.joined(separator: " "))] \(t.title)"
     }
 
@@ -139,6 +166,8 @@ extension Project {
         if let d = t.dueDate { head.append("due " + d.formatted(.iso8601.year().month().day())) }
         if t.assignee != nil { head.append("assignee " + (t.assignee == TaskItem.me ? "owner" : TaskItem.assigneeTitle(t.assignee))) }
         var out = ["\(ref(t)) [\(head.joined(separator: ", "))] \(t.title)"]
+        if let c = cycle(t.cycle) { out.append("Cycle: " + c.name) }
+        if let m = milestone(t.milestone) { out.append("Milestone: " + m.name) }
         if !t.labels.isEmpty { out.append("Labels: " + t.labels.joined(separator: ", ")) }
         if let p = t.parent, let parent = tasks.task(p) { out.append("Parent: " + agentLine(parent)) }
         for link in tasks.links(of: t.id) { out.append("\(link.kind.title): " + agentLine(link.task)) }
@@ -161,7 +190,14 @@ extension Project {
 struct TaskEdit {
     let args: [String: Any]
     let project: Project
-    static let fields = ["priority", "labels", "estimate", "parent", "blocked_by", "assignee"]
+    static let fields = ["priority", "labels", "estimate", "parent", "blocked_by", "assignee", "cycle", "milestone"]
+
+    /// "YYYY-MM-DD" as the start of that day, nil for anything else.
+    static func date(_ text: String) -> Date? {
+        let f = DateFormatter()
+        f.calendar = .current; f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
+        return f.date(from: text)
+    }
     /// Whether any of `fields` was given.
     var hasFields: Bool { Self.fields.contains { args[$0] != nil } }
 
@@ -191,7 +227,7 @@ struct TaskEdit {
         }
     }
 
-    /// Sets priority, labels, estimate, parent, blocked_by and assignee where given. Returns the first problem and
+    /// Sets priority, labels, estimate, parent, blocked_by, assignee, cycle and milestone where given. Returns the first problem and
     /// leaves `tasks` as it was then.
     func apply(to id: UUID, in tasks: inout [TaskItem]) -> String? {
         var t = tasks
@@ -239,6 +275,18 @@ struct TaskEdit {
             default:
                 guard let name = SendWith.clean(a), !name.isEmpty else { return "Assignee must be owner, claude, a /command, an agent name or none." }
                 t.set(id) { $0.assignee = name }
+            }
+        }
+        if !text("cycle").isEmpty {
+            if text("cycle").lowercased() == "none" { t.set(id) { $0.cycle = nil } } else {
+                guard let c = project.cycle(named: text("cycle")) else { return "No cycle \(text("cycle")). add_cycle creates it." }
+                t.set(id) { $0.cycle = c.id }
+            }
+        }
+        if !text("milestone").isEmpty {
+            if text("milestone").lowercased() == "none" { t.set(id) { $0.milestone = nil } } else {
+                guard let m = project.milestone(named: text("milestone")) else { return "No milestone \(text("milestone")). add_milestone creates it." }
+                t.set(id) { $0.milestone = m.id }
             }
         }
         tasks = t

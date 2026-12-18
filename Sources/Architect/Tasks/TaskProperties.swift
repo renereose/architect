@@ -65,6 +65,22 @@ struct TaskProperties: View {
                 }
                 .labelsHidden().fixedSize()
             }
+            if !project.cycleList.isEmpty {
+                row("Cycle") {
+                    Picker("Cycle", selection: $task.cycle) {
+                        Text("None").tag(UUID?.none)
+                        ForEach(project.cycleList) { Text($0.name).tag(UUID?.some($0.id)) }
+                    }.labelsHidden().fixedSize()
+                }
+            }
+            if let milestones = project.milestones, !milestones.isEmpty {
+                row("Milestone") {
+                    Picker("Milestone", selection: $task.milestone) {
+                        Text("None").tag(UUID?.none)
+                        ForEach(milestones) { Text($0.name).tag(UUID?.some($0.id)) }
+                    }.labelsHidden().fixedSize()
+                }
+            }
             row("Due date") {
                 if let due = task.dueDate {
                     HStack(spacing: 4) {
