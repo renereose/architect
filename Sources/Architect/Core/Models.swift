@@ -158,6 +158,24 @@ struct Decision: Identifiable, Codable, Hashable {
     var createdAt = Date()
 }
 
+/// A group of tasks worked on together, after the cycle before it. With dates it is a sprint that ends on its end
+/// date; without, a wave that ends when its tasks are done. A task points at its cycle with `TaskItem.cycle`.
+struct Cycle: Identifiable, Codable, Hashable {
+    var id = UUID()
+    var name: String
+    var goal: String?
+    var start: Date?
+    var end: Date?
+}
+
+/// A named goal with tasks assigned to it (`TaskItem.milestone`), across cycles.
+struct Milestone: Identifiable, Codable, Hashable {
+    var id = UUID()
+    var name: String
+    var detail: String?
+    var target: Date?
+}
+
 struct Project: Identifiable, Codable, Hashable {
     var id = UUID()
     var name: String
@@ -172,6 +190,9 @@ struct Project: Identifiable, Codable, Hashable {
     var key: String?
     /// The highest task number ever given, so a deleted task's number is not given again.
     var lastNumber: Int?
+    /// In order: the first one that is not finished is the active one. Nil in files from before cycles.
+    var cycles: [Cycle]?
+    var milestones: [Milestone]?
 
     /// Where new terminals, "Send to dev" and the code viewer open.
     var activePath: String { worktree ?? path }
