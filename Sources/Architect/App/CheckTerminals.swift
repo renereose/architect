@@ -1,0 +1,268 @@
+import AppKit
+import SwiftTerm
+
+/// Terminals: the daemon protocol between old and new, what a new session starts, links, the pane model, names and
+/// the sidebar's order.
+extension Check {
+    static func terminals(_ home: String) -> String? {
+        if let problem = launchProtocol() { return "protocol: " + problem }
+        if let problem = launched(home) { return "session: " + problem }
+        if let problem = links(home) { return "links: " + problem }
+        if let problem = MainActor.assumeIsolated({ paneModel() }) { return "panes: " + problem }
+        if let problem = MainActor.assumeIsolated({ naming() }) { return "names: " + problem }
+        if let problem = MainActor.assumeIsolated({ keys() }) { return "commands: " + problem }
+        return MainActor.assumeIsolated { order() }.map { "order: " + $0 }
+    }
+
+    /// The attach request with and without the new fields, read by the daemon; list replies read by old and new apps.
+    private static func launchProtocol() -> String? {
+        let env = ["SHELL": "/bin/zsh", "PATH": "/usr/bin:/bin"]
+        typealias Launch = Daemon.Launch
+        func launch(_ req: [String: Any]) -> Launch {
+            // through JSON, as over the socket
+            let data = (try? JSONSerialization.data(withJSONObject: req)) ?? Data()
+            return Launch((try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:], environment: env)
+        }
+        var today = Launch([:], environment: env)
+        guard today.shell == "/bin/zsh", today.args == ["-l"], today.env.isEmpty else { return "an old request: \(today)" }
+        guard Launch([:], environment: [:]).shell == "/bin/zsh" else { return "no SHELL" }
+        let old = Attached.request(id: "i", project: "p", cwd: "/", cols: 80, rows: 24)
+        guard Set(old.keys) == ["op", "id", "project", "cwd", "cols", "rows"], launch(old) == today else { return "a request without settings changed" }
+        let new = Attached.request(id: "i", project: "p", cwd: "/", cols: 80, rows: 24, launch: ["shell": "sh", "args": ["-c", "x"], "env": ["A": "1"]])
+        today.shell = "/bin/sh"; today.args = ["-c", "x"]; today.env = ["A": "1"]
+        guard new["op"] as? String == "attach", new["id"] as? String == "i", launch(new) == today else { return "the new fields: \(launch(new))" }
+        guard launch(["shell": " ", "args": "-l", "env": ["A": 1]]) == Launch([:], environment: env) else { return "wrong types are not ignored" }
+        guard launch(["shell": "~/bin/x"]).shell == NSHomeDirectory() + "/bin/x" else { return "a shell under ~" }
+
+        struct OldInfo: Decodable { let id, project, cwd, title: String; let pid: Int; let topic: String? }  // what an older app reads
+        let oldReply = #"[{"id":"a","project":"p","cwd":"/c","title":"zsh","pid":1}]"#
+        let newReply = #"[{"id":"a","project":"p","cwd":"/c","title":"vim","pid":1,"topic":"T","name":"N","dir":"/d","busy":true}]"#
+        guard let fromOld = try? JSONDecoder().decode([SessionInfo].self, from: Data(oldReply.utf8)).first,
+              fromOld.name == nil, fromOld.dir == nil, fromOld.busy == nil else { return "an older daemon's list" }
+        guard let fromNew = try? JSONDecoder().decode([SessionInfo].self, from: Data(newReply.utf8)).first,
+              fromNew.name == "N", fromNew.dir == "/d", fromNew.busy == true,
+              (try? JSONDecoder().decode([OldInfo].self, from: Data(newReply.utf8)))?.first?.title == "vim" else { return "a newer daemon's list" }
+        return MainActor.assumeIsolated {
+            let t = Terminals()
+            return t.isShell(fromOld) && !t.isShell(fromNew) && t.folder(fromOld) == "/c" && t.folder(fromNew) == "/d" ? nil : "shell in front, folder"
+        }
+    }
+
+    /// Shell, arguments and environment reach a real session; the folder follows `cd`; busy; a name the daemon keeps.
+    private static func launched(_ home: String) -> String? {
+        func start(_ launch: [String: Any]) -> (String, Attached, () -> String)? {
+            let id = UUID().uuidString, lock = NSLock()
+            var output = [UInt8]()
+            guard let conn = Attached(id: id, project: "check", cwd: home, cols: 80, rows: 24, launch: launch,
+                                      onData: { lock.lock(); output += $0; lock.unlock() }, onClose: {}) else { return nil }
+            return (id, conn, { lock.lock(); defer { lock.unlock() }; return String(decoding: output, as: UTF8.self) })
+        }
+        func info(_ id: String, until ok: (SessionInfo) -> Bool) -> SessionInfo? {
+            var s: SessionInfo?
+            for _ in 0..<100 where s.map(ok) != true { usleep(50_000); s = DaemonClient.list()?.first { $0.id == id } }
+            return s
+        }
+        let script = "printf 'launch:%s:%s\\n' \"$1\" \"$ARCH_CHECK\"; sleep 5"
+        guard let (one, conn1, output) = start(["shell": "sh", "args": ["-c", script, "sh", "arg ok"], "env": ["ARCH_CHECK": "env ok"]]) else { return "attach failed" }
+        defer { DaemonClient.kill(one); conn1.close() }
+        for _ in 0..<100 where !output().contains("launch:arg ok:env ok") { usleep(50_000) }
+        guard output().contains("launch:arg ok:env ok") else { return "shell, arguments or environment did not arrive: \(output().suffix(120))" }
+
+        let sub = home + "/folder-check/sub"
+        try? FileManager.default.createDirectory(atPath: sub, withIntermediateDirectories: true)
+        guard let (two, conn2, _) = start(["args": ["-l"]]) else { return "attach failed" }
+        defer { DaemonClient.kill(two); conn2.close() }
+        conn2.send(Array("cd '\(sub)'\n".utf8)[...])
+        guard let moved = info(two, until: { $0.dir?.hasSuffix("/folder-check/sub") == true && $0.busy == false }) else { return "no session" }
+        guard moved.dir?.hasSuffix("/folder-check/sub") == true, moved.busy == false else { return "folder \(moved.dir ?? "none"), busy \(String(describing: moved.busy))" }
+        let shown = MainActor.assumeIsolated { () -> String in let t = Terminals(); t.update([moved]); return t.name(moved) }
+        guard shown == "sub" else { return "a shell after cd is named \(shown)" }
+        conn2.send(Array("sleep 4\n".utf8)[...])
+        guard let busy = info(two, until: { $0.busy == true }), busy.title == "sleep" else { return "a running program is not busy" }
+
+        guard DaemonClient.rename(two, " Mine "), let named = info(two, until: { $0.name != nil }), named.name == "Mine" else { return "the daemon did not keep the name" }
+        let restarted = MainActor.assumeIsolated { () -> String in let t = Terminals(); t.update([named]); return t.name(named) }
+        guard restarted == "Mine" else { return "a new app shows \(restarted), not the name" }
+        guard DaemonClient.rename(two, ""), info(two, until: { $0.name == nil })?.name == nil else { return "an empty name did not clear it" }
+        return nil
+    }
+
+    /// What SwiftTerm finds under the pointer, as a ⌘-click hands it over, and what that opens.
+    private static func links(_ home: String) -> String? {
+        let dir = home + "/links", fm = FileManager.default
+        try? fm.createDirectory(atPath: dir + "/src", withIntermediateDirectories: true)
+        try? fm.createDirectory(atPath: dir + "/my dir", withIntermediateDirectories: true)
+        fm.createFile(atPath: dir + "/src/a.swift", contents: Data("x\n".utf8))
+        fm.createFile(atPath: dir + "/my dir/c.txt", contents: Data())
+        final class Quiet: TerminalDelegate { func send(source: Terminal, data: ArraySlice<UInt8>) {} }
+        let quiet = Quiet(), term = Terminal(delegate: quiet, options: TerminalOptions(cols: 200, rows: 4))
+        func click(_ line: String, _ word: String) -> TerminalLink? {
+            guard let at = line.range(of: word) else { return nil }
+            let col = line.distance(from: line.startIndex, to: at.lowerBound)
+            let found = term.terminalLock.withLock { () -> String? in
+                term.feed(text: "\u{1b}[2J\u{1b}[H" + line)
+                return term.link(at: .screen(Position(col: col, row: 0)), mode: .explicitAndImplicit)
+            }
+            return found.flatMap { TerminalLink.resolve($0, cwd: dir) }
+        }
+        let cases: [(String, String, TerminalLink?)] = [
+            ("see https://example.com/a?b=1, then", "example", .web("https://example.com/a?b=1")),
+            ("error: \(dir)/src/a.swift:12:3: bad", "a.swift", .file(dir + "/src/a.swift", line: 12, column: 3)),
+            ("  src/a.swift:12 here", "src", .file(dir + "/src/a.swift", line: 12, column: nil)),
+            ("open \"\(dir)/my dir/c.txt\" now", "c.txt", .file(dir + "/my dir/c.txt", line: nil, column: nil)),
+            ("ls \(dir)/src done", "src", .folder(dir + "/src")),
+            ("nothing to see here", "nothing", nil),
+            ("missing /no/such/file.txt", "such", nil),
+            ("run javascript:alert(1)", "alert", nil),
+            ("at 12:30 today", "12", nil),
+            ("\(dir)/src/a.swift:99x", "a.swift", nil),
+        ]
+        for (line, word, want) in cases where click(line, word) != want {
+            return "\(line.replacingOccurrences(of: dir, with: "…")) at \(word): \(String(describing: click(line, word)))"
+        }
+        guard TerminalLink.resolve("file://\(dir)/my%20dir/c.txt", cwd: "/") == .file(dir + "/my dir/c.txt", line: nil, column: nil),
+              TerminalLink.resolve("'src/a.swift:7'", cwd: dir) == .file(dir + "/src/a.swift", line: 7, column: nil),
+              TerminalLink.resolve("\(dir)/src/a.swift is here", cwd: "/") == .file(dir + "/src/a.swift", line: nil, column: nil),
+              TerminalLink.resolve("ssh://host", cwd: dir) == .web("ssh://host"), TerminalLink.resolve("vscode://x", cwd: dir) == nil,
+              TerminalLink.osc7Folder("file://mac.local/Users/a/b%20c") == "/Users/a/b c", TerminalLink.osc7Folder("http://x/y") == nil
+        else { return "link text alone" }
+        return nil
+    }
+
+    /// Move to each edge, sizes, neighbours by position, zoom and back, equalize, as `panes()` does for splits.
+    @MainActor private static func paneModel() -> String? {
+        let a = "a", b = "b", c = "c"
+        let start = [PaneColumn(ids: [a, c]), PaneColumn(ids: [b])]
+        func ids(_ columns: [PaneColumn]) -> [[String]] { columns.map(\.ids) }
+        guard ids(start.moving(b, to: a, .top)) == [[b, a, c]], ids(start.moving(b, to: c, .bottom)) == [[a, c, b]],
+              ids(start.moving(c, to: b, .left)) == [[a], [c], [b]], ids(start.moving(a, to: b, .right)) == [[c], [b], [a]],
+              start.moving(a, to: a, .left) == start, start.moving("x", to: a, .left) == start else { return "move to an edge" }
+        let left = start.moving(c, to: b, .left).frames(in: CGSize(width: 1000, height: 500), gap: 0)
+        guard left[a]?.width == 500, left[c] == CGRect(x: 500, y: 0, width: 250, height: 500), left[b]?.minX == 750 else { return "a moved pane takes half: \(left)" }
+        let top = start.moving(b, to: a, .top).frames(in: CGSize(width: 100, height: 1000), gap: 0)
+        guard top[b]?.height == 250, top[a]?.minY == 250, top[c]?.height == 500 else { return "a pane moved on top takes half" }
+        let gapped = start.frames(in: CGSize(width: 206, height: 106), gap: 6)
+        guard gapped[a] == CGRect(x: 0, y: 0, width: 100, height: 50), gapped[c]?.minY == 56, gapped[b] == CGRect(x: 106, y: 0, width: 100, height: 106) else { return "gaps" }
+        guard start.neighbour(of: c, .right) == b, start.neighbour(of: b, .left) == a, start.neighbour(of: a, .bottom) == c,
+              start.neighbour(of: c, .top) == a, start.neighbour(of: a, .top) == nil, start.neighbour(of: b, .right) == nil else { return "neighbours" }
+        guard start.next(after: c, by: 1) == b, start.next(after: b, by: 1) == a, start.next(after: a, by: -1) == b,
+              [PaneColumn(ids: [a])].next(after: a, by: 1) == nil else { return "next and previous" }
+        guard PaneEdge.nearest(CGPoint(x: 5, y: 50), in: CGSize(width: 100, height: 100)) == .left,
+              PaneEdge.nearest(CGPoint(x: 95, y: 40), in: CGSize(width: 100, height: 100)) == .right,
+              PaneEdge.nearest(CGPoint(x: 50, y: 3), in: CGSize(width: 100, height: 100)) == .top,
+              PaneEdge.nearest(CGPoint(x: 40, y: 90), in: CGSize(width: 100, height: 100)) == .bottom else { return "the edge a drop lands on" }
+
+        let t = Terminals(), p = UUID()
+        func new(_ place: Terminals.Place) -> String { t.newTerminal(in: p, place); return t.focused ?? "" }
+        let x = new(.here), y = new(.right), z = new(.below)
+        guard ids(t.columns(p)) == [[x], [y, z]] else { return "splits: \(ids(t.columns(p)))" }
+        t.toggleZoom(p)
+        guard t.zoomedPane(p) == z else { return "zoom" }
+        t.toggleZoom(p)
+        guard t.zoomedPane(p) == nil, t.focusedPane(p) == z else { return "back from zoom" }
+        t.toggleZoom(p)
+        t.focusPane(.left, in: p)
+        guard t.focusedPane(p) == x, t.zoomedPane(p) == nil else { return "focusing another pane did not end the zoom" }
+        t.focusPane(.right, in: p)
+        guard t.focusedPane(p) == y else { return "focus right" }
+        t.focusPane(.bottom, in: p)
+        guard t.focusedPane(p) == z else { return "focus down" }
+        t.focusPane(step: 1, in: p)
+        guard t.focusedPane(p) == x else { return "focus next goes round" }
+        t.share(p, column: 0, 0.25)
+        t.share(p, column: 1, row: 0, 0.8)
+        let shared = t.columns(p).frames(in: CGSize(width: 1000, height: 1000), gap: 0)
+        guard shared[x]?.width == 250, abs((shared[y]?.height ?? 0) - 800) < 0.001 else { return "dividers: \(shared)" }
+        t.equalize(p)
+        let even = t.columns(p).frames(in: CGSize(width: 1000, height: 1000), gap: 0)
+        guard even[x]?.width == 500, even[y]?.height == 500, even[z]?.height == 500 else { return "equalize: \(even)" }
+        t.move(x, to: z, .bottom, in: p)
+        guard ids(t.columns(p)) == [[y, z, x]], t.focusedPane(p) == x else { return "drag a pane: \(ids(t.columns(p)))" }
+        t.movePane(.top, in: p)
+        guard ids(t.columns(p)) == [[y, x, z]] else { return "move pane up: \(ids(t.columns(p)))" }
+
+        let prefs = Preferences.shared, q = UUID()
+        prefs[.terminalNewPlacement] = "below"
+        t.newTerminal(in: q); t.newTerminal(in: q)
+        prefs.set(.terminalNewPlacement, nil)
+        t.newTerminal(in: q)
+        return ids(t.columns(q)).map(\.count) == [2] ? nil : "the placement setting: \(ids(t.columns(q)))"
+    }
+
+    /// A name the owner gave wins; Claude's topic; a shell is named after its folder; other programs by their name.
+    @MainActor private static func naming() -> String? {
+        func name(_ custom: String?, _ title: String, _ topic: String?, _ folder: String, _ shell: Bool) -> String {
+            Terminals.name(custom: custom, title: title, topic: topic, folder: folder, shell: shell, home: "/h")
+        }
+        let cases: [(String, String)] = [
+            (name("Mine", "claude", "Topic", "/x", false), "Mine"), (name("Mine", "zsh", nil, "/x/src", true), "Mine"),
+            (name(nil, "claude", "Fix the cart", "/x", false), "Fix the cart"), (name(nil, "claude", nil, "/x", false), "claude"),
+            (name(nil, "zsh", nil, "/code/shop/src", true), "src"), (name(nil, "zsh", nil, "/h", true), "~"),
+            (name(nil, "npm", nil, "/code/shop", false), "npm"), (name("", "zsh", nil, "/code/a", true), "a"),
+        ]
+        for (i, c) in cases.enumerated() where c.0 != c.1 { return "case \(i): \(c.0)" }
+        return nil
+    }
+
+    /// Every terminal command is registered, its default shortcut reads, and key presses match it: arrows, Return, ⌘+.
+    @MainActor private static func keys() -> String? {
+        Terminals().registerCommands()
+        let r = CommandRegistry.shared
+        let ids = ["find", "clear", "textBigger", "textSmaller", "textReset", "zoom", "focusNext", "focusPrevious", "focusLeft", "focusRight",
+                   "focusUp", "focusDown", "moveLeft", "moveRight", "moveUp", "moveDown", "equalize", "rename", "kill"].map { "terminal." + $0 }
+        for id in ids {
+            guard let c = r.command(id) else { return "\(id) is not registered" }
+            if !["terminal.rename", "terminal.kill"].contains(id), c.shortcut.flatMap({ Shortcut($0.text) }) != c.shortcut || c.shortcut == nil { return "\(id) has no shortcut that reads back" }
+        }
+        func press(_ chars: String, _ code: UInt16, _ flags: NSEvent.ModifierFlags) -> NSEvent {
+            NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0, context: nil,
+                             characters: chars, charactersIgnoringModifiers: chars, isARepeat: false, keyCode: code)!
+        }
+        func keys(_ id: String) -> Shortcut { r.shortcut(for: r.command(id)!)! }
+        let arrow = "\u{F703}"  // what the right arrow key types
+        guard Terminals.matches(keys("terminal.focusRight"), press(arrow, 124, [.command, .option, .numericPad, .function])),
+              !Terminals.matches(keys("terminal.focusRight"), press(arrow, 124, [.command])),
+              !Terminals.matches(keys("terminal.focusLeft"), press(arrow, 124, [.command, .option])),
+              Terminals.matches(keys("terminal.moveRight"), press(arrow, 124, [.command, .option, .shift])),
+              Terminals.matches(keys("terminal.zoom"), press("\r", 36, [.command, .shift])),
+              !Terminals.matches(keys("terminal.zoom"), press("\r", 36, [.command])),
+              Terminals.matches(keys("terminal.textBigger"), press("=", 24, [.command])),
+              Terminals.matches(keys("terminal.textBigger"), press("+", 24, [.command, .shift])),
+              Terminals.matches(keys("terminal.find"), press("f", 3, [.command])),
+              !Terminals.matches(keys("terminal.find"), press("f", 3, [.command, .shift])),
+              Terminals.matches(keys("terminal.focusNext"), press("]", 30, [.command])) else { return "a key press and its shortcut" }
+        return nil
+    }
+
+    /// Terminals and projects dragged to a new place keep it, in a new app too.
+    @MainActor private static func order() -> String? {
+        let p = UUID()
+        func list(_ ids: [String]) -> [SessionInfo] {
+            let json = "[" + ids.map { #"{"id":"\#($0)","project":"\#(p.uuidString)","cwd":"/","title":"zsh","pid":1}"# }.joined(separator: ",") + "]"
+            return (try? JSONDecoder().decode([SessionInfo].self, from: Data(json.utf8))) ?? []
+        }
+        let t = Terminals()
+        t.update(list(["a", "b", "c"]))
+        t.moveTerminal("c", to: "a", in: p)
+        guard t.sessions(of: p).map(\.id) == ["c", "a", "b"] else { return "move up: \(t.sessions(of: p).map(\.id))" }
+        t.moveTerminal("c", to: "b", in: p)
+        t.moveTerminal("a", to: "b", in: p)
+        guard t.sessions(of: p).map(\.id) == ["b", "a", "c"] else { return "move down: \(t.sessions(of: p).map(\.id))" }
+        let again = Terminals()
+        again.update(list(["a", "b", "c", "d"]))
+        guard again.sessions(of: p).map(\.id) == ["b", "a", "c", "d"] else { return "not loaded: \(again.sessions(of: p).map(\.id))" }
+        again.update(list(["b", "c"]))
+        let third = Terminals()
+        third.update(list(["c", "b", "e"]))
+        guard third.order == ["b", "c"], third.sessions(of: p).map(\.id) == ["b", "c", "e"] else { return "ended terminals stay in the order" }
+
+        let store = Store()
+        let mine = ["o1", "o2", "o3"].map { Project(name: $0, path: "/nonexistent/" + $0) }
+        store.projects += mine
+        store.projects = store.projects.moving(mine[2].id, to: mine[0].id)
+        let ids = Set(mine.map(\.id))  // by id: a saved project has gained its key and numbers
+        let saved = Store().projects.filter { ids.contains($0.id) }.map(\.name)
+        store.projects.removeAll { ids.contains($0.id) }
+        return saved == ["o3", "o1", "o2"] ? nil : "projects: \(saved)"
+    }
+}

@@ -13,10 +13,14 @@ import Darwin
 ///
 ///   {"op":"list"}
 ///       Reply: one JSON line, then close.
-///       [{"id":"…","project":"…","cwd":"…","title":"zsh","pid":123,"topic":"…"}]
+///       [{"id":"…","project":"…","cwd":"…","title":"zsh","pid":123,"topic":"…","name":"…","dir":"…","busy":false}]
 ///       `title` is the name of the foreground process in that terminal (zsh, npm, claude…).
 ///       `topic` is the last window title a program set in it (OSC 0 or 2), without leading symbols such as
 ///       Claude Code's animated glyph. Left out until there is one.
+///       Added later, so an older daemon leaves them out (the app then goes by `title` and `cwd`):
+///       `name` is what the owner named the terminal (see "rename"), left out while it has none.
+///       `dir` is the shell's current folder, which follows `cd` whether or not the shell reports it.
+///       `busy` is true while a program other than the shell is in front.
 ///
 ///   {"op":"kill","id":"…"}
 ///       Ends the session (SIGHUP to its process group). Reply: "{}\n", then close.
@@ -25,10 +29,17 @@ import Darwin
 ///       Stops the daemon. Every terminal closes with it, so the kernel hangs up (SIGHUP) whatever runs in them.
 ///       Reply: "{}\n", then close.
 ///
-///   {"op":"attach","id":"…","project":"…","cwd":"…","cols":80,"rows":24}
-///       Creates the session if `id` is unknown: the user's login shell ($SHELL -l) in `cwd`,
-///       TERM=xterm-256color, TERM_PROGRAM=Architect, ARCHITECT_TERMINAL_ID=`id` (hooks send it along, see
-///       HookInstaller). `project` and `cwd` are stored and echoed back by `list`.
+///   {"op":"rename","id":"…","name":"…"}
+///       Names the session; an empty name gives it back its automatic one. Reply: "{}\n", then close.
+///       An older daemon closes without a reply, and the name lasts only as long as the app.
+///
+///   {"op":"attach","id":"…","project":"…","cwd":"…","cols":80,"rows":24,"shell":"…","args":["-l"],"env":{"K":"V"}}
+///       Creates the session if `id` is unknown: `shell` with `args` in `cwd`, TERM=xterm-256color,
+///       TERM_PROGRAM=Architect, the daemon's own environment plus `env`, and ARCHITECT_TERMINAL_ID=`id` (hooks send
+///       it along, see HookInstaller). `project` and `cwd` are stored and echoed back by `list`.
+///       `shell`, `args` and `env` are optional, each on its own, and only read when the session is created: missing
+///       (an older app), empty or of the wrong type, they are the user's login shell ($SHELL, else /bin/zsh), ["-l"]
+///       and nothing added. An older daemon ignores them. A shell given without a folder is looked up in PATH.
 ///       The connection then becomes a stream:
 ///         daemon -> client: raw PTY bytes. First a replay of the last <= 256 KB of output,
 ///             then live output. After the replay the daemon sends SIGWINCH to the foreground
@@ -115,11 +126,14 @@ enum Daemon {
         switch op {
         case "list":
             lock.lock()
-            let all = sessions.values.sorted { $0.created < $1.created }.map { (s: $0, topic: $0.topic) }  // stable order for the sidebar
+            let all = sessions.values.sorted { $0.created < $1.created }.map { (s: $0, topic: $0.topic, name: $0.name) }  // stable order for the sidebar
             lock.unlock()
-            let arr = all.map { s, topic -> [String: Any] in
-                var d: [String: Any] = ["id": s.id, "project": s.project, "cwd": s.cwd, "title": s.title(), "pid": Int(s.proc.shellPid)]
+            let arr = all.map { s, topic, name -> [String: Any] in
+                let front = s.foreground()
+                var d: [String: Any] = ["id": s.id, "project": s.project, "cwd": s.cwd, "title": front.title, "pid": Int(s.proc.shellPid), "busy": front.busy]
                 if let topic { d["topic"] = topic }
+                if let name { d["name"] = name }
+                if let dir = s.dir() { d["dir"] = dir }
                 return d
             }
             let data = (try? JSONSerialization.data(withJSONObject: arr)) ?? Data("[]".utf8)
@@ -128,6 +142,11 @@ enum Daemon {
         case "kill":
             lock.lock(); let s = sessions.removeValue(forKey: id); lock.unlock()
             s?.kill()
+            _ = writeAll(fd, Array("{}\n".utf8))
+            close(fd)
+        case "rename":
+            let name = (req["name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            lock.lock(); sessions[id]?.name = name.isEmpty ? nil : name; lock.unlock()
             _ = writeAll(fd, Array("{}\n".utf8))
             close(fd)
         case "quit":
@@ -139,7 +158,8 @@ enum Daemon {
             lock.lock()
             var s = sessions[id]
             if s == nil {
-                s = Session(id: id, project: req["project"] as? String ?? "", cwd: req["cwd"] as? String ?? NSHomeDirectory(), cols: cols, rows: rows)
+                s = Session(id: id, project: req["project"] as? String ?? "", cwd: req["cwd"] as? String ?? NSHomeDirectory(),
+                            cols: cols, rows: rows, launch: Launch(req))
                 sessions[id] = s
             }
             lock.unlock()
@@ -154,6 +174,27 @@ enum Daemon {
             session.detach(fd)
         default:
             close(fd)
+        }
+    }
+
+    /// What a new session starts, from an attach request. Each field may be missing (an older app): then it is what
+    /// the daemon always started, the login shell with -l and the daemon's own environment.
+    struct Launch: Equatable {
+        var shell: String, args: [String], env: [String: String]
+
+        init(_ req: [String: Any], environment: [String: String] = ProcessInfo.processInfo.environment) {
+            let asked = (req["shell"] as? String)?.trimmingCharacters(in: .whitespaces) ?? ""
+            shell = asked.isEmpty ? environment["SHELL"] ?? "/bin/zsh" : Self.find(asked, path: environment["PATH"] ?? "")
+            args = req["args"] as? [String] ?? ["-l"]
+            env = req["env"] as? [String: String] ?? [:]
+        }
+
+        /// "fish" as /opt/homebrew/bin/fish: the first folder in PATH (or a usual one) that has it. A path is kept.
+        private static func find(_ shell: String, path: String) -> String {
+            let shell = (shell as NSString).expandingTildeInPath
+            guard !shell.contains("/") else { return shell }
+            let dirs = path.split(separator: ":").map(String.init) + ["/opt/homebrew/bin", "/usr/local/bin", "/bin", "/usr/bin"]
+            return dirs.map { $0 + "/" + shell }.first { FileManager.default.isExecutableFile(atPath: $0) } ?? shell
         }
     }
 
@@ -193,42 +234,57 @@ enum Daemon {
     final class Session: LocalProcessDelegate {
         let id: String, project: String, cwd: String
         let created = Date()
+        /// What `title` says while the shell is in front.
+        let shellName: String
         private(set) var proc: LocalProcess!
         fileprivate private(set) var topic: String?  // guarded by Daemon.lock: the session's own is held while writing to clients
+        fileprivate var name: String?  // guarded by Daemon.lock
         private var titles = TitleScanner()  // only touched on the pty queue
         private let lock = NSLock()
         private var clients: [Int32] = []
         private var replay = [UInt8]()
         private var size: winsize
 
-        init(id: String, project: String, cwd: String, cols: Int, rows: Int) {
+        init(id: String, project: String, cwd: String, cols: Int, rows: Int, launch: Launch = Launch([:])) {
             self.id = id; self.project = project; self.cwd = cwd
+            shellName = URL(fileURLWithPath: launch.shell).lastPathComponent
             size = winsize(ws_row: UInt16(clamping: rows), ws_col: UInt16(clamping: cols), ws_xpixel: 0, ws_ypixel: 0)
             proc = LocalProcess(delegate: self, dispatchQueue: DispatchQueue(label: "pty.\(id)"))
             var env = ProcessInfo.processInfo.environment
             env["TERM"] = "xterm-256color"
             env["COLORTERM"] = "truecolor"
             env["TERM_PROGRAM"] = "Architect"
-            env["ARCHITECT_TERMINAL_ID"] = id  // which terminal a Claude Code hook event comes from
             // Identity of whatever launched the app must not leak into its shells: zsh would "restore" an
             // Apple Terminal session, and `claude` would think it is nested inside another Claude Code.
             for key in ["TERM_PROGRAM_VERSION", "TERM_SESSION_ID", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT"] { env[key] = nil }
             if (env["LANG"] ?? "").isEmpty { env["LANG"] = "en_US.UTF-8" }
-            let shell = env["SHELL"] ?? "/bin/zsh"
-            proc.startProcess(executable: shell, args: ["-l"], environment: env.map { "\($0.key)=\($0.value)" }, currentDirectory: cwd)
+            env.merge(launch.env) { $1 }
+            env["ARCHITECT_TERMINAL_ID"] = id  // which terminal a Claude Code hook event comes from
+            proc.startProcess(executable: launch.shell, args: launch.args, environment: env.map { "\($0.key)=\($0.value)" }, currentDirectory: cwd)
         }
 
-        func title() -> String {
+        /// The program in front (see `list`), and whether it is another than the shell.
+        func foreground() -> (title: String, busy: Bool) {
             if case .success(let dup?) = proc.duplicatePrimaryDescriptor() {
                 defer { close(dup) }
                 let pg = tcgetpgrp(dup)
+                let busy = pg > 0 && pg != proc.shellPid  // the shell leads its own process group
                 var name = [CChar](repeating: 0, count: 256)
                 // Claude Code's binary is named after its version (…/claude/versions/2.1.347): call it claude.
                 var path = [CChar](repeating: 0, count: 4096)
-                if pg > 0, proc_pidpath(pg, &path, 4096) > 0, String(cString: path).contains("/claude/versions/") { return "claude" }
-                if pg > 0, proc_name(pg, &name, 256) > 0 { return String(cString: name) }
+                if pg > 0, proc_pidpath(pg, &path, 4096) > 0, String(cString: path).contains("/claude/versions/") { return ("claude", busy) }
+                if pg > 0, proc_name(pg, &name, 256) > 0 { return (String(cString: name), busy) }
             }
-            return URL(fileURLWithPath: ProcessInfo.processInfo.environment["SHELL"] ?? "zsh").lastPathComponent
+            return (shellName, false)
+        }
+
+        /// The shell's current folder, read from the system: it follows `cd` also when the shell does not report it.
+        func dir() -> String? {
+            var info = proc_vnodepathinfo()
+            let size = Int32(MemoryLayout<proc_vnodepathinfo>.size)
+            guard proc.shellPid > 0, proc_pidinfo(proc.shellPid, PROC_PIDVNODEPATHINFO, 0, &info, size) == size else { return nil }
+            let path = withUnsafeBytes(of: info.pvi_cdir.vip_path) { String(cString: $0.bindMemory(to: CChar.self).baseAddress!) }
+            return path.isEmpty ? nil : path
         }
 
         /// Sends the replay and registers the client under one lock, so no live byte is lost or reordered.

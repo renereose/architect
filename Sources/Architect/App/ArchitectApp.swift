@@ -179,7 +179,7 @@ struct ArchitectApp: App {
     private func newTerminal(_ place: Terminals.Place) {
         guard let project else { return }
         tab = .sessions
-        terminals.newTerminal(in: project.id, place)
+        terminals.newTerminal(in: project.id, place == .here ? nil : place)  // nil: where the placement setting says
     }
 
     /// Quits the app and the daemon, after asking if that ends any terminal.
