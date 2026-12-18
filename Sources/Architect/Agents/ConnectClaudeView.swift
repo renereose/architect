@@ -29,12 +29,9 @@ struct ConnectClaudeView: View {
         .task { found = await Task.detached { Self.hasClaude() }.value }
     }
 
-    /// Asks a login shell, as the terminals do: an app started from Finder does not have the user's PATH.
+    /// Asks the user's shell, as the terminals do: an app started from Finder does not have the user's PATH.
     nonisolated private static func hasClaude() -> Bool {
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/bin/zsh")
-        p.arguments = ["-lc", "command -v claude"]
-        p.standardInput = FileHandle.nullDevice; p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice
+        let p = ClaudeCommand.shell("command -v claude")
         guard (try? p.run()) != nil else { return true }
         p.waitUntilExit()
         return p.terminationStatus == 0

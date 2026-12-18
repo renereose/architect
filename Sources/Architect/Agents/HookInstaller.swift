@@ -67,7 +67,7 @@ enum HookInstaller {
             script += "; \(claude) mcp add --scope local \(McpServer.name)" + (home.map { " -e ARCHITECT_HOME=" + quote($0) } ?? "")
                 + " -- " + quote(exe) + " --mcp"
         }
-        let p = ClaudeCommand.shell(claude, script)
+        let p = ClaudeCommand.shell(script)
         p.currentDirectoryURL = URL(fileURLWithPath: path)
         guard (try? p.run()) != nil else { return }
         p.waitUntilExit()

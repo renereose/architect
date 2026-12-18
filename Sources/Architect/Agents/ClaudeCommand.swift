@@ -13,12 +13,12 @@ enum ClaudeCommand {
         return t.range(of: #"^[A-Za-z0-9_][A-Za-z0-9_.-]*$"#, options: .regularExpression) == nil ? nil : t
     }
 
-    /// A shell that knows the command. An alias only exists in an interactive shell (it comes from ~/.zshrc); a
-    /// login shell is enough for `claude` itself, and finds it even when the app was started from Finder.
-    static func shell(_ command: String, _ script: String) -> Process {
+    /// A shell that knows the command, even when the app was started from Finder. Interactive, because ~/.zshrc
+    /// is where aliases live, and often the PATH to `claude` itself (the installer puts it in ~/.local/bin).
+    static func shell(_ script: String) -> Process {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/zsh")
-        p.arguments = [command == standard ? "-lc" : "-lic", script]
+        p.arguments = ["-lic", script]
         p.environment = own(ProcessInfo.processInfo.environment)
         p.standardInput = FileHandle.nullDevice; p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice
         return p
@@ -74,7 +74,7 @@ enum ClaudeCommand {
     }
 
     private static func run(_ command: String, _ script: String) -> String {
-        let p = shell(command, script), pipe = Pipe()
+        let p = shell(script), pipe = Pipe()
         p.standardOutput = pipe
         guard (try? p.run()) != nil else { return "" }
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
