@@ -45,6 +45,7 @@ enum Check {
         report("settings: themes complete and readable, custom ones and choices survive a restart, a broken file is kept aside", themes(homePath))
         report("commands: shortcut text round trip, unique ids, overrides, palette filter, old ids present", commands())
         report("board: order, move at an index, old and new JSON, filter, multi move, preview cut", board())
+        report("settings schema: defaults, only changes written, unknown keys kept, bad values reported, project overrides, hand edits", settingsSchema(homePath))
         report("quit: daemon exits, its terminals end, socket removed", daemon.map(quit) ?? "daemon did not start")
         daemon?.terminate()
         daemon?.waitUntilExit()
