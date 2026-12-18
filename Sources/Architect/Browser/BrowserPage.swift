@@ -12,13 +12,17 @@ final class BrowserPage: NSObject, ObservableObject, Identifiable, WKNavigationD
     var openTab: (URLRequest) -> Void = { _ in }
     private var watching: Set<AnyCancellable> = []
     @Published var address = ""
-    @Published private(set) var url: URL?
-    @Published private(set) var title = ""
-    @Published private(set) var canGoBack = false
-    @Published private(set) var canGoForward = false
-    @Published private(set) var loading = false
-    @Published private(set) var progress = 0.0
-    @Published private(set) var log: [Entry] = []
+    @Published var url: URL?
+    @Published var title = ""
+    @Published var canGoBack = false
+    @Published var canGoForward = false
+    @Published var loading = false
+    @Published var progress = 0.0
+    @Published var log: [Entry] = []
+    /// Set for a page that lives in a Chromium browser: it is shown in that browser's window, not here.
+    let chromium: ChromiumTab?
+    /// Why a Chromium page is not connected (the browser quit, or would not start); nil while it is.
+    @Published var disconnected: String?
 
     // Fixed script: page values only travel as message bodies.
     private static let script = """
@@ -56,7 +60,14 @@ final class BrowserPage: NSObject, ObservableObject, Identifiable, WKNavigationD
     })();
     """
 
+    init(chromium tab: ChromiumTab) {
+        chromium = tab
+        super.init()
+        tab.page = self
+    }
+
     init(_ store: WKWebsiteDataStore) {
+        chromium = nil
         let config = WKWebViewConfiguration()
         config.websiteDataStore = store
         config.preferences.javaScriptCanOpenWindowsAutomatically = false  // new tabs only from a click
@@ -85,6 +96,7 @@ final class BrowserPage: NSObject, ObservableObject, Identifiable, WKNavigationD
 
     /// Ends the page and lets go of the web view, which ends its process.
     func close() {
+        chromium?.close()
         view?.navigationDelegate = nil
         view?.uiDelegate = nil
         view?.configuration.userContentController.removeAllScriptMessageHandlers()
@@ -95,15 +107,15 @@ final class BrowserPage: NSObject, ObservableObject, Identifiable, WKNavigationD
 
     func go(_ text: String) {
         guard let u = BrowserScan.normalize(text) else { return }
-        view?.load(URLRequest(url: u))
+        if let chromium { chromium.go(u) } else { view?.load(URLRequest(url: u)) }
     }
-    func back() { view?.goBack() }
-    func forward() { view?.goForward() }
-    func reload() { view?.reload() }
-    func stop() { view?.stopLoading() }
+    func back() { if let chromium { chromium.back() } else { view?.goBack() } }
+    func forward() { if let chromium { chromium.forward() } else { view?.goForward() } }
+    func reload() { if let chromium { chromium.reload() } else { view?.reload() } }
+    func stop() { if let chromium { chromium.stop() } else { view?.stopLoading() } }
     func clear() { log = [] }
 
-    private func add(_ kind: String, _ text: String) {
+    func add(_ kind: String, _ text: String) {
         log.append(Entry(kind: kind, text: text, at: Date()))
         if log.count > 500 { log.removeFirst(log.count - 500) }
     }

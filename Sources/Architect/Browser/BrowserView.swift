@@ -8,6 +8,7 @@ struct BrowserView: View {
     @State private var cards: [RuntimeCard] = []
 
     var body: some View {
+        let _ = model.paths[project.id] = project.path  // so the project's own browser setting applies to its next tab
         Content(page: model.page(for: project.id), project: $project, cards: cards)
             .task(id: project.activePath) {
                 let roots = Array(Set([project.path, project.activePath]))
@@ -44,7 +45,9 @@ struct BrowserView: View {
                     BrowserTabsView(project: project.id)
                     toolbar
                     ZStack {
-                        if page.url == nil && !page.loading { hint } else { BrowserWeb(page: page).id(page.id) }
+                        if page.url == nil && !page.loading && page.disconnected == nil { hint }
+                        else if let tab = page.chromium { ChromiumPlaceholder(page: page, tab: tab) }
+                        else { BrowserWeb(page: page).id(page.id) }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }

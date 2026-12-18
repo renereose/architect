@@ -4,6 +4,7 @@ import AppKit
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     weak var code: CodeModel?
+    weak var browser: BrowserModel?
     /// Set by "Quit and Stop All Terminals"; cleared when that quit is cancelled, so a later plain quit keeps them.
     var stopTerminals = false
 
@@ -30,7 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        if stopTerminals { DaemonClient.quit() }
+        if stopTerminals { DaemonClient.quit(); browser?.stopAll() }  // also the Chromium browsers the app started
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -70,7 +71,7 @@ struct ArchitectApp: App {
                 .environmentObject(runs)
                 .environmentObject(browser)
                 .frame(minWidth: 960, minHeight: 600)
-                .onAppear { appDelegate.code = code; registerCommands() }
+                .onAppear { appDelegate.code = code; appDelegate.browser = browser; registerCommands() }
                 .onChange(of: projectSignature) { registerProjectCommands() }
                 .onChange(of: registry.revision) { _, v in menuVersion = v }
                 .onChange(of: themeSignature) { registerThemeCommands() }

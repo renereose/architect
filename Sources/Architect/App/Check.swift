@@ -43,6 +43,7 @@ enum Check {
         report("runtime: ps, lsof and docker parsers, host ports, descendants, container filter", runtime())
         report("architecture: decode, load, layers with a cycle, status by port, match, command", architecture(homePath))
         report("browser: address normalising, port, task title, tabs open, close and free their web view", browser())
+        report("chromium: detection, port file, profile folder, command line, protocol messages as console lines", chromium(homePath))
         report("drop: escaping, own path kept, copies of temporary, odd-named and HEIC images", drop(homePath))
         report("settings: themes complete and readable, custom ones and choices survive a restart, a broken file is kept aside", themes(homePath))
         report("commands: shortcut text round trip, unique ids, overrides, palette filter, old ids present", commands())

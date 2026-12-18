@@ -13,7 +13,7 @@ extension Setting {
         .editorDetectIndentation, .editorWordWrap, .editorMinimap, .editorLineNumbers, .editorStickyScroll, .editorRenderWhitespace,
         .editorAutosave, .editorAutosaveDelay, .editorTrimTrailingWhitespace, .editorInsertFinalNewline, .editorMaxFileSizeMB, .editorHiddenFolders,
         .notificationsClaudeFinished, .notificationsClaudeNeedsInput, .notificationsSound,
-        .browserHomePage, .browserOpenConsole,
+        .browserHomePage, .browserOpenConsole, .browserEngine,
         .keys,
     ]
 
@@ -119,6 +119,8 @@ extension Setting {
     static let browserHomePage = string("browser.homePage", "", "Home page", "The address a new tab opens. Empty leaves it blank.")
     static let browserOpenConsole = bool("browser.openConsole", true, "Show the console",
         "The console and network log start open beside the page.")
+    static let browserEngine = string("browser.engine", "builtin", "Browser",
+        "Built-in shows pages inside Architect. A Chromium browser you have (its bundle id) opens each page in that browser's own window, with its own profile: sign-in popups and extensions work. Architect keeps the tabs, address bar and console.")
 
     // MARK: Keys
 
