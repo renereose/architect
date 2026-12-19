@@ -99,6 +99,22 @@ extension Check {
         let presses: [(String, NSEvent.ModifierFlags, String?)] = [("P", [.command, .shift], "shift+cmd+p"), ("1", [.command, .option], "alt+cmd+1"),
             ("p", [.shift], nil), ("+", [.command], nil), ("\u{F700}", [.command], nil), ("\r", [.command], nil), (",", [.command], "cmd+,")]
         for (key, mods, want) in presses where ShortcutEdits.shortcut(key: key, modifiers: mods)?.text != want { return "key \(key.debugDescription)" }
+        // bare keys: only for task commands, and conflicts only within a source
+        func task(_ id: String, _ keys: String?) -> Command { var c = cmd(id, nil); c.source = TaskKeys.source; c.shortcut = keys.flatMap(Shortcut.allowingBareKey); return c }
+        guard ShortcutEdits.shortcut(key: "n", modifiers: [], allowingBare: true)?.text == "n", ShortcutEdits.shortcut(key: "n", modifiers: [], allowingBare: true)?.display == "N",
+              ShortcutEdits.shortcut(key: "n", modifiers: [], allowingBare: false) == nil else { return "bare key press" }
+        let tasks = [task("t1", "c"), task("t2", nil)], n = ShortcutEdits.shortcut(key: "n", modifiers: [], allowingBare: true)
+        o = ShortcutEdits.assign(n, to: "t2", in: tasks, overrides: [:], taking: false)
+        guard o == ["t2": "n"], ShortcutEdits.effective(tasks[1], o)?.display == "N" else { return "bare key for a task: \(o)" }
+        guard ShortcutEdits.effective(cmd("m", nil), ["m": "n"]) == nil, ShortcutEdits.effective(cmd("m", nil), ["m": "cmd+n"]) != nil else { return "bare key for a menu command" }
+        let r = CommandRegistry(), t3 = task("t3", nil)
+        r.register(t3); r.setOverrides(["t3": "n"])
+        guard r.shortcut(for: t3)?.display == "N" else { return "palette shows a bare key" }
+        var other = cmd("x", nil); other.source = "plugin"
+        let mixed = tasks + [other]
+        guard ShortcutEdits.conflict(n!, for: "x", in: mixed, overrides: ["t2": "n"]) == nil, ShortcutEdits.conflict(n!, for: "t1", in: mixed, overrides: ["t2": "n"])?.id == "t2" else { return "conflict across sources" }
+        o = ShortcutEdits.assign(n, to: "t1", in: tasks, overrides: ["t2": "n"], taking: true)
+        guard o == ["t1": "n", "t2": ""] else { return "taking a task key: \(o)" }
         return nil
     }
 

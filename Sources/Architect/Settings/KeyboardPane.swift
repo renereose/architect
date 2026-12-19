@@ -153,8 +153,9 @@ struct KeyboardPane: View {
         ShortcutOverrides.recording = true
         held = []
         if notice?.id != target { notice = nil }
+        let bare = target == Self.finding || registry.command(target)?.allowsBareKey == true
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { event in
-            let press = Press(modifiersOnly: event.type == .flagsChanged, code: event.keyCode, shortcut: event.type == .keyDown ? ShortcutEdits.shortcut(event) : nil,
+            let press = Press(modifiersOnly: event.type == .flagsChanged, code: event.keyCode, shortcut: event.type == .keyDown ? ShortcutEdits.shortcut(event, allowingBare: bare) : nil,
                               held: event.modifierFlags.intersection([.command, .option, .control, .shift]))
             return MainActor.assumeIsolated { pressed(press) } ? nil : event
         }
@@ -186,7 +187,8 @@ struct KeyboardPane: View {
             return true
         }
         guard let s = press.shortcut else {
-            notice = Notice(id: target, text: "Use ⌘, ⌥ or ⌃ with a letter, a digit or a sign. Escape cancels.")
+            let bare = target == Self.finding || registry.command(target)?.allowsBareKey == true
+            notice = Notice(id: target, text: (bare ? "Use a letter, a digit or a sign." : "Use ⌘, ⌥ or ⌃ with a letter, a digit or a sign.") + " Escape cancels.")
             return true
         }
         stop()
