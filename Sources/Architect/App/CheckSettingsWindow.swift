@@ -114,7 +114,9 @@ extension Check {
         let mixed = tasks + [other]
         guard ShortcutEdits.conflict(n!, for: "x", in: mixed, overrides: ["t2": "n"]) == nil, ShortcutEdits.conflict(n!, for: "t1", in: mixed, overrides: ["t2": "n"])?.id == "t2" else { return "conflict across sources" }
         o = ShortcutEdits.assign(n, to: "t1", in: tasks, overrides: ["t2": "n"], taking: true)
-        guard o == ["t1": "n", "t2": ""] else { return "taking a task key: \(o)" }
+        guard o == ["t1": "n"] else { return "taking a task key: \(o)" }
+        o = ShortcutEdits.assign(n, to: "t2", in: tasks, overrides: ["t1": "n"], taking: true)
+        guard o == ["t2": "n", "t1": ""] else { return "taking a task key with a default: \(o)" }
         return nil
     }
 
