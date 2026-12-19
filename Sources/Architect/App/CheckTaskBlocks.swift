@@ -23,6 +23,12 @@ extension Check {
         if TaskText.blocks("- run\n  ```\n  - not a list\n  swift build\n  ```") != [.list(ordered: false, start: 1, ["run"]), .code("- not a list\nswift build")] {
             return "an indented fence was not a code block"
         }
+        if TaskText.blocks("- keep the key\n  so a retry is safe\n- log it") != [.list(ordered: false, start: 1, ["keep the key\nso a retry is safe", "log it"])] {
+            return "a wrapped list item was torn apart"
+        }
+        if TaskText.blocks("1. one\n   1. sub a\n   2. sub b\n2. two") != [.list(ordered: true, start: 1, ["one", "   1. sub a", "   2. sub b", "two"])] {
+            return "nested numbers were lost"
+        }
         return nil
     }
 }

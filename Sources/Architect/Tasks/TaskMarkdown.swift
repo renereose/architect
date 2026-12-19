@@ -41,7 +41,10 @@ extension TaskText {
             } else if let item = listItem(bare) {
                 if !items.isEmpty && ordered != item.ordered && indent <= base { flush() } else if !para.isEmpty || !quote.isEmpty { flush() }
                 if items.isEmpty { start = item.number; ordered = item.ordered; base = indent }
-                items.append(String(repeating: " ", count: indent) + item.text)
+                let marker = item.ordered && indent > base ? "\(item.number). " : ""
+                items.append(String(repeating: " ", count: indent) + marker + item.text)
+            } else if indent > 0, !items.isEmpty {
+                items[items.count - 1] += "\n" + bare
             } else {
                 if !quote.isEmpty || !items.isEmpty { flush() }
                 para.append(line)
@@ -52,7 +55,7 @@ extension TaskText {
         return out
     }
 
-    private static func listItem(_ line: String) -> (ordered: Bool, number: Int, text: String)? {
+    static func listItem(_ line: String) -> (ordered: Bool, number: Int, text: String)? {
         if line.hasPrefix("- ") || line.hasPrefix("* ") { return (false, 1, String(line.dropFirst(2))) }
         let digits = line.prefix(while: \.isNumber)
         if !digits.isEmpty, digits.count <= 3, line.dropFirst(digits.count).hasPrefix(". ") {
@@ -85,9 +88,10 @@ struct TaskMarkdownView: View {
                 ForEach(Array(items.enumerated()), id: \.offset) { i, s in
                     let nested = s.prefix(while: { $0 == " " }).count > base
                     let number = start + items[..<i].filter { $0.prefix(while: { $0 == " " }).count <= base }.count
+                    let typed = nested ? TaskText.listItem(s.trimmingCharacters(in: .whitespaces)).flatMap { $0.ordered ? $0 : nil } : nil
                     HStack(alignment: .firstTextBaseline, spacing: Space.s) {
-                        Text(ordered && !nested ? "\(number)." : "•").font(.ui(.large)).foregroundStyle(Theme.secondary)
-                        inline(s.trimmingCharacters(in: .whitespaces))
+                        Text(typed.map { "\($0.number)." } ?? (ordered && !nested ? "\(number)." : "•")).font(.ui(.large)).foregroundStyle(Theme.secondary)
+                        inline(typed?.text ?? s.trimmingCharacters(in: .whitespaces))
                     }
                     .padding(.leading, nested ? Space.xl : 0)
                 }
