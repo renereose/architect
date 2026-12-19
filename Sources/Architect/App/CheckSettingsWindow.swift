@@ -99,7 +99,7 @@ extension Check {
         let presses: [(String, NSEvent.ModifierFlags, String?)] = [("P", [.command, .shift], "shift+cmd+p"), ("1", [.command, .option], "alt+cmd+1"),
             ("p", [.shift], nil), ("+", [.command], nil), ("\u{F700}", [.command], nil), ("\r", [.command], nil), (",", [.command], "cmd+,")]
         for (key, mods, want) in presses where ShortcutEdits.shortcut(key: key, modifiers: mods)?.text != want { return "key \(key.debugDescription)" }
-        // bare keys: only for task commands, and conflicts only within a source
+        // bare keys: only for task commands; other conflicts count across all commands
         func task(_ id: String, _ keys: String?) -> Command { var c = cmd(id, nil); c.source = TaskKeys.source; c.shortcut = keys.flatMap(Shortcut.allowingBareKey); return c }
         guard ShortcutEdits.shortcut(key: "n", modifiers: [], allowingBare: true)?.text == "n", ShortcutEdits.shortcut(key: "n", modifiers: [], allowingBare: true)?.display == "N",
               ShortcutEdits.shortcut(key: "n", modifiers: [], allowingBare: false) == nil else { return "bare key press" }
@@ -110,9 +110,13 @@ extension Check {
         let r = CommandRegistry(), t3 = task("t3", nil)
         r.register(t3); r.setOverrides(["t3": "n"])
         guard r.shortcut(for: t3)?.display == "N" else { return "palette shows a bare key" }
-        var other = cmd("x", nil); other.source = "plugin"
-        let mixed = tasks + [other]
-        guard ShortcutEdits.conflict(n!, for: "x", in: mixed, overrides: ["t2": "n"]) == nil, ShortcutEdits.conflict(n!, for: "t1", in: mixed, overrides: ["t2": "n"])?.id == "t2" else { return "conflict across sources" }
+        for key in ["\u{F72D}", "\u{F710}", "\u{3}"] where ShortcutEdits.shortcut(key: key, modifiers: [], allowingBare: true) != nil { return "a key without a name: \(key.debugDescription)" }
+        for key in ["\u{F701}", "ö", "/"] where ShortcutEdits.shortcut(key: key, modifiers: [], allowingBare: true) == nil { return "bare \(key.debugDescription)" }
+        var theme = cmd("theme", nil), save = cmd("save", nil)
+        theme.source = "themes"; save.shortcut = Shortcut("cmd+s")
+        guard ShortcutEdits.conflict(Shortcut("cmd+s")!, for: "theme", in: [save, theme], overrides: [:])?.id == "save" else { return "conflict across sources" }
+        guard ShortcutEdits.conflict(n!, for: "t1", in: tasks + [theme], overrides: ["t2": "n"])?.id == "t2",
+              ShortcutEdits.conflict(n!, for: "t1", in: tasks + [theme], overrides: ["theme": "n"]) == nil else { return "conflict over a bare key" }
         o = ShortcutEdits.assign(n, to: "t1", in: tasks, overrides: ["t2": "n"], taking: true)
         guard o == ["t1": "n"] else { return "taking a task key: \(o)" }
         o = ShortcutEdits.assign(n, to: "t2", in: tasks, overrides: ["t1": "n"], taking: true)

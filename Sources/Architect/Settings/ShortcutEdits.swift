@@ -9,10 +9,9 @@ enum ShortcutEdits {
         return c.allowsBareKey ? Shortcut.allowingBareKey(text) : Shortcut(text)
     }
 
-    /// The other command of the same source that has this shortcut now.
+    /// The other command that has this shortcut now. Only a task command can have a bare key (see `effective`).
     static func conflict(_ s: Shortcut, for id: String, in commands: [Command], overrides: [String: String]) -> Command? {
-        let source = commands.first { $0.id == id }?.source
-        return commands.first { $0.id != id && $0.source == source && effective($0, overrides) == s }
+        commands.first { $0.id != id && effective($0, overrides) == s }
     }
 
     /// The overrides after giving `id` the shortcut `s` (nil: none). With `taking`, the command that had `s` is left
