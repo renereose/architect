@@ -87,7 +87,7 @@ A shortcut is text such as `cmd+shift+p`: modifiers `cmd`, `shift`, `alt` (or `o
 | `terminal.env` | object of text | `{}` | Variables for new terminals, added to the app's own. |
 | `terminal.bell` | one of: off, sound, visual | `sound` | What a program ringing the bell does. |
 | `terminal.copyOnSelect` | true or false | `false` | Selected text goes to the clipboard at once. |
-| `terminal.optionAsMeta` | true or false | `true` | Option sends Meta for shell shortcuts like Option-B, instead of typing special characters. |
+| `terminal.optionAsMeta` | true or false | `false` | Option sends Meta on every key, for shell key bindings like Option-B. Off, Option types the keyboard's special characters (@ is Option-2 on many layouts) and is Meta only on the keys that type none: Option-Left, Option-Backspace. |
 | `terminal.padding` | whole number 0 to 40 | `10` | Space between the pane's edge and the text, in points. |
 | `terminal.gpu` | true or false | `true` | Busy output costs far less processor time. Off draws on the processor. |
 | `terminal.newPlacement` | one of: here, right, below | `here` | Where a new terminal goes: in the focused pane, or beside or below it. Asked in the welcome wizard. |

@@ -50,6 +50,7 @@ final class LiveTerminal: TerminalViewDelegate {
         view.bellStyle = new.bellStyle
         view.copyOnSelect = new.copyOnSelect ? .clipboard : .off
         view.optionAsMetaKey = new.optionAsMeta
+        view.optionAsMetaKeyForFunctionalKeys = true  // Option-Left and Option-Backspace stay words when Option types characters
         // Drawn by the GPU: with the default renderer a Claude session that animates costs a third of a processor
         // core. Stays on the processor where there is no usable GPU.
         if old?.gpu != new.gpu { try? view.setUseMetal(new.gpu) }

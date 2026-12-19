@@ -8,6 +8,10 @@ All notable changes are listed here, in the form of [Keep a Changelog](https://k
 
 - "What's new" after an update: the first start of a new version shows what changed since the version you had, from this changelog. Help › What's New in Architect… shows every version. See [docs/FEATURES.md](docs/FEATURES.md#updates).
 
+### Fixed
+
+- Option types the keyboard's special characters in a terminal, such as @ (Option-2 on many layouts). The `terminal.optionAsMeta` setting is now off by default; Option-Left and Option-Backspace still move and delete by word.
+
 ## [0.3.1] - 2026-12-18
 
 ### Fixed

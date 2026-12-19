@@ -69,8 +69,8 @@ extension Setting {
     static let terminalBell = choice("terminal.bell", "sound", "Bell", "What a program ringing the bell does.",
         options: ["off", "sound", "visual"], titles: ["Nothing", "Sound", "Flash"])
     static let terminalCopyOnSelect = bool("terminal.copyOnSelect", false, "Copy on select", "Selected text goes to the clipboard at once.")
-    static let terminalOptionAsMeta = bool("terminal.optionAsMeta", true, "Option as Meta",
-        "Option sends Meta for shell shortcuts like Option-B, instead of typing special characters.")
+    static let terminalOptionAsMeta = bool("terminal.optionAsMeta", false, "Option as Meta",
+        "Option sends Meta on every key, for shell key bindings like Option-B. Off, Option types the keyboard's special characters (@ is Option-2 on many layouts) and is Meta only on the keys that type none: Option-Left, Option-Backspace.")
     static let terminalPadding = int("terminal.padding", 10, "Padding",
         "Space between the pane's edge and the text, in points.", in: 0...40)
     static let terminalGPU = bool("terminal.gpu", true, "Draw with the GPU",
