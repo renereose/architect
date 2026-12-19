@@ -4,6 +4,8 @@ All notable changes are listed here, in the form of [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-19
+
 ### Fixed
 
 - Architect no longer crashes at start when a project opens on the Overview, as reported on macOS 26.
@@ -93,7 +95,8 @@ First release.
 - Git branches and worktrees, a Monaco code editor, and disk usage.
 - Agent runs, skills and agents, runtime (Docker and ports), architecture map, browser, and overview.
 
-[Unreleased]: https://github.com/renereose/architect/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/renereose/architect/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/renereose/architect/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/renereose/architect/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/renereose/architect/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/renereose/architect/compare/v0.3.0...v0.3.1

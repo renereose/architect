@@ -2,7 +2,7 @@
 
 ## Released
 
-0.5.0 is the current release. [CHANGELOG.md](../CHANGELOG.md) lists what each version added, and what is built but not yet released.
+0.5.1 is the current release. [CHANGELOG.md](../CHANGELOG.md) lists what each version added, and what is built but not yet released.
 
 New in 0.5.0: terminals and panes come back after Quit and Stop All Terminals, a crash or a restart of the Mac.
 
