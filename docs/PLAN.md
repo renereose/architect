@@ -166,6 +166,10 @@ diagram and browser.
      file into the app.
    - The first start of a newer version shows the sections since the version last run on this data
      (`Core/WhatsNew.swift`, `App/WhatsNewView.swift`); Help › What's New in Architect… shows them all.
+24. **Terminals and panes come back (done; the Resume pane not yet looked at by hand).**
+   - `terminals.json` holds every terminal (folder, name, order) and each project's pane tree, in step with the daemon's
+     list (`Terminal/SavedTerminals.swift`). When the daemon was gone, shells start again under their old ids; a terminal
+     Claude ran in is not started, and its pane offers Resume (`Terminals.bringBack`).
 
 ## Later
 

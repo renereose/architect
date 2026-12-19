@@ -4,6 +4,10 @@ All notable changes are listed here, in the form of [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Added
+
+- Terminals and panes come back after Quit and Stop All Terminals, a crash or a restart of the Mac: every project's shells open again in their folders, with their names, order and pane layout. A pane Claude ran in keeps its place and offers Resume. Other programs that ran are not started again. The pane layout now also survives a plain quit.
+
 ## [0.4.0] - 2026-12-19
 
 ### Added

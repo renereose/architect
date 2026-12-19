@@ -54,14 +54,15 @@ struct TerminalPane: View {
 
     var body: some View {
         let info = terminals.sessions.first { $0.id == id }
-        let cwd = info?.cwd ?? project.activePath
+        let ended = terminals.waiting(id, in: project)
+        let cwd = info?.cwd ?? ended?.cwd ?? project.activePath
         let claude = info?.title == "claude"
         let mark = terminals.mark(id)
         let padding = CGFloat(Preferences.shared[.terminalPadding])
         VStack(spacing: 0) {
             HStack(spacing: Space.m) {
-                PromptTile(title: info?.title ?? "", mark: mark)
-                Text(info.map(terminals.name) ?? "shell").font(.ui(.body, .medium))
+                PromptTile(title: info?.title ?? (ended == nil ? "" : "claude"), mark: mark)
+                Text(info.map(terminals.name) ?? ended?.name ?? "shell").font(.ui(.body, .medium))
                     .foregroundStyle(focused ? Theme.primary : Theme.secondary).lineLimit(1).layoutPriority(1)
                     .onTapGesture(count: 2) { terminals.renaming = id }
                     .help("Double-click to rename")
@@ -99,9 +100,15 @@ struct TerminalPane: View {
                 terminals.dragging = id
                 return NSItemProvider(object: id as NSString)
             }
-            TerminalHost(terminals: terminals, id: id, project: project, cwd: cwd, focused: focused, palette: Theme.palette, look: .current)
-                .id(terminals.epoch[id] ?? 0)
-                .padding(padding)
+            if let ended {
+                EmptyState("terminal", "Claude ran here when its terminal ended.", action: ("Resume", { terminals.resume(ended, in: project) }))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .contentShape(Rectangle()).onTapGesture { terminals.focus(id) }
+            } else {
+                TerminalHost(terminals: terminals, id: id, project: project, cwd: cwd, focused: focused, palette: Theme.palette, look: .current)
+                    .id(terminals.epoch[id] ?? 0)
+                    .padding(padding)
+            }
         }
         .panel()
         // Fades in by itself: an animated frame would resize the running terminals at every step.

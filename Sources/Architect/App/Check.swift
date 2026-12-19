@@ -60,7 +60,7 @@ enum Check {
         report("what's new: changelog sections, links, versions shown after an update", whatsNew())
         report("editor settings: options mapping, autosave rules, trim and final newline, size limit, hidden folders, named keys, code commands", codeSettings(homePath))
         report("settings window: row controls, changes and project overrides, search, shortcut conflicts into the registry and menus, theme files, wizard steps", settingsWindow(homePath))
-        report("terminals: old and new protocol, shell/args/env, folder, busy, names, links, pane moves, zoom, focus, order",
+        report("terminals: old and new protocol, shell/args/env, folder, busy, names, links, pane moves, zoom, focus, order, coming back after the daemon stopped",
                daemon == nil ? "daemon did not start" : terminals(homePath))
         report("plugins: manifest, file parsers, sample, trust, grants, layers, turning off, URL and remove guards, install and update from git",
                MainActor.assumeIsolated { plugins(homePath) })

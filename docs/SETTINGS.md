@@ -57,7 +57,7 @@ A shortcut is text such as `cmd+shift+p`: modifiers `cmd`, `shift`, `alt` (or `o
 | Key | Type and values | Default | What it does |
 | --- | --- | --- | --- |
 | `general.startupTab` | one of: last, or a tab: overview, tasks, sessions, code, browser, runs, skills, decisions, runtime, architecture, disk | `last` | The tab a project opens on: the one used last, or always the same one. |
-| `general.quitKeepsTerminals` | true or false | `true` | Their programs go on and are there again on the next start. Quit and Stop All Terminals always ends them. |
+| `general.quitKeepsTerminals` | true or false | `true` | Their programs go on and are there again on the next start. Quit and Stop All Terminals always ends them; the next start then opens new shells in the same folders and panes. |
 | `general.confirmCloseRunning` | true or false | `false` | Asks first when a program other than the shell is still running in it. |
 | `general.checkForUpdates` | true or false | `true` | Asks GitHub for the latest release once a day. Nothing about you or your projects is sent. |
 | `general.tabOrder` | list of text | `[]` | Tab ids in the order the bar shows them; tabs not listed follow in their own order. |

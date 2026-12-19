@@ -11,7 +11,65 @@ extension Check {
         if let problem = MainActor.assumeIsolated({ paneModel() }) { return "panes: " + problem }
         if let problem = MainActor.assumeIsolated({ naming() }) { return "names: " + problem }
         if let problem = MainActor.assumeIsolated({ keys() }) { return "commands: " + problem }
-        return MainActor.assumeIsolated { order() }.map { "order: " + $0 }
+        if let problem = MainActor.assumeIsolated({ order() }) { return "order: " + problem }
+        return MainActor.assumeIsolated { comeBack(home) }.map { "coming back: " + $0 }
+    }
+
+    /// After the daemon stopped, shells start again in their folders and panes, with their names and order; a pane
+    /// Claude ran in waits for Resume. With the daemon still there, a terminal that ended stays gone.
+    @MainActor private static func comeBack(_ home: String) -> String? {
+        let sub = home + "/come-back/sub", a = UUID().uuidString, b = UUID().uuidString, c = UUID().uuidString
+        try? FileManager.default.createDirectory(atPath: sub, withIntermediateDirectories: true)
+        let project = Project(name: "back", path: home + "/come-back"), p = project.id, store = Store()
+        // "true" stands in for claude: resuming types "true --resume <id>"
+        let claude = ClaudeSession(id: UUID().uuidString, terminal: c, cwd: sub, command: "true", name: "Topic")
+        store.projects.append(project)
+        store.projects[store.projects.count - 1].claudeSessions = [claude]
+        var mine: Project { store.projects.first { $0.id == p }! }
+        var opened: [Terminals] = []
+        func app(stopped: Bool) -> Terminals { let t = Terminals(); t.store = store; t.stopped = stopped; opened.append(t); return t }
+        defer { for id in [a, b, c] { DaemonClient.kill(id) }; store.projects.removeAll { $0.id == p } }
+        func list(_ ids: [String]) -> [SessionInfo] {
+            ids.map { SessionInfo(id: $0, project: p.uuidString, cwd: project.path, title: $0 == c ? "claude" : "zsh", pid: 1, topic: nil,
+                                  name: $0 == a ? "Mine" : nil, dir: $0 == a ? sub : nil, busy: $0 == c) }
+        }
+        func real(_ t: Terminals, until ok: ([SessionInfo]) -> Bool) -> Bool {
+            (0..<100).contains { _ in
+                usleep(50_000)
+                let now = (DaemonClient.list() ?? []).filter { $0.project == p.uuidString }
+                t.update(now)
+                return ok(now)
+            }
+        }
+
+        let before = app(stopped: false)
+        before.update(list([a, b, c]))
+        before.show(c, in: p); before.show(b, in: p, split: .right); before.show(a, in: p, split: .below)
+        before.moveTerminal(c, to: a, in: p)
+        before.update(list([a, b, c]))
+        let shape = "r(\(c),s(\(b),\(a)))"
+        guard before.layout(p)?.shape == shape else { return "the panes to keep: \(before.layout(p)?.shape ?? "none")" }
+
+        let after = app(stopped: true)
+        after.update([])
+        guard after.layout(p)?.shape == shape, after.waiting(c, in: mine)?.id == claude.id, after.waiting(a, in: mine) == nil else { return "panes: \(after.layout(p)?.shape ?? "none")" }
+        guard real(after, until: { now in
+            now.count == 2 && now.contains { $0.id == a && $0.name == "Mine" && $0.dir?.hasSuffix("/come-back/sub") == true } && now.contains { $0.id == b }
+        }) else { return "shells, folder or name: \(after.sessions)" }
+
+        let quit = app(stopped: false)  // a plain quit: the daemon still runs, and Claude was not resumed yet
+        guard real(quit, until: { $0.count == 2 }), quit.layout(p)?.shape == shape, quit.waiting(c, in: mine) != nil else { return "after a plain quit: \(quit.layout(p)?.shape ?? "none")" }
+        guard quit.resume(claude, in: mine) == c, quit.waiting(c, in: mine) == nil, real(quit, until: { $0.count == 3 }),
+              quit.layout(p)?.shape == shape, quit.focused == c, quit.sessions(of: p).map(\.id) == [c, a, b] else { return "resumed in its pane: \(quit.sessions(of: p).map(\.id))" }
+        quit.update(list([a, c]))
+        guard quit.layout(p)?.shape == "r(\(c),\(a))" else { return "a terminal that ended by itself: \(quit.layout(p)?.shape ?? "none")" }
+
+        store.projects[store.projects.count - 1].claudeSessions = [claude]
+        let forgotten = app(stopped: true)
+        forgotten.update(list([a]))
+        guard forgotten.paneIDs(p) == [c, a] else { return "Claude's pane: \(forgotten.paneIDs(p))" }
+        forgotten.dismiss(claude)
+        return forgotten.paneIDs(p) == [a] ? nil : "a forgotten session keeps its pane"
     }
 
     /// The attach request with and without the new fields, read by the daemon; list replies read by old and new apps.

@@ -29,8 +29,10 @@ struct SessionsView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity).panel()
-            } else {
+            } else if terminals.loaded {
                 GeometryReader { geo in panes(layout!, in: geo.size) }
+            } else {  // the saved panes; a pane would start its terminal anew before the daemon says which still run
+                Color.clear.panel()
             }
         }
         .renameTerminal($terminals.renaming)

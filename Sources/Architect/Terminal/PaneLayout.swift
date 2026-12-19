@@ -7,7 +7,7 @@ import CoreGraphics
 ///
 /// Kept tidy by every change: a split has at least two children, and none of a split's children splits the same
 /// way as it does (a row in a row is folded into it), so a pane put beside another in a row joins that row.
-struct PaneNode: Identifiable, Equatable {
+struct PaneNode: Identifiable, Equatable, Codable {
     var id = UUID().uuidString
     /// The session shown, in a pane; nil in a split.
     var pane: String?

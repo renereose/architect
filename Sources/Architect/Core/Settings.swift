@@ -23,7 +23,7 @@ extension Setting {
         "The tab a project opens on: the one used last, or always the same one.",
         options: ["last"] + ProjectTab.allCases.map { "\($0)" }, titles: ["Last used"] + ProjectTab.allCases.map(\.rawValue))
     static let generalQuitKeepsTerminals = bool("general.quitKeepsTerminals", true, "Keep terminals running after quitting",
-        "Their programs go on and are there again on the next start. Quit and Stop All Terminals always ends them.")
+        "Their programs go on and are there again on the next start. Quit and Stop All Terminals always ends them; the next start then opens new shells in the same folders and panes.")
     static let generalConfirmCloseRunning = bool("general.confirmCloseRunning", false, "Ask before ending a busy terminal",
         "Asks first when a program other than the shell is still running in it.")
     static let generalCheckForUpdates = bool("general.checkForUpdates", true, "Check for updates",

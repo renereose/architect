@@ -151,6 +151,13 @@ final class Terminals: ObservableObject {
     @Published private(set) var loaded = false
     /// Terminals Claude was seen running in since launch. One where it no longer runs has ended its session.
     private var claudeSeen: Set<String> = []
+    /// What comes back after the daemon stopped, as last written to disk.
+    private var saved = SavedTerminals.load()
+    /// The daemon was not there since its last list, so terminals missing from its next one ended with it, not by
+    /// themselves.
+    var stopped = false
+    /// Names of terminals started again, for the daemon once it lists them.
+    private var unnamed: [String: String] = [:]
     /// Where Claude sessions are remembered (see Resume). Set by the window.
     weak var store: Store?
 
@@ -160,6 +167,7 @@ final class Terminals: ObservableObject {
 
     init() {
         order = (try? JSONDecoder().decode([String].self, from: Data(contentsOf: Self.orderFile))) ?? []
+        panes = saved.panes
     }
 
     /// Starts the daemon if needed, then polls the session list (titles change as programs start).
@@ -189,8 +197,16 @@ final class Terminals: ObservableObject {
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.work.keys.filter { self?.inView($0) == true }.forEach { self?.seen($0) } }
         }
+        // Panes and folders changed since the last poll.
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: nil) { [weak self] _ in
+            MainActor.assumeIsolated { self?.keep() }
+        }
         Task {
-            _ = await Task.detached { DaemonClient.ensureRunning() }.value
+            stopped = await Task.detached {
+                let ran = DaemonClient.list() != nil
+                DaemonClient.ensureRunning()
+                return !ran
+            }.value
             while true {
                 await refresh()
                 await pollPause(2)  // ponytail: polling, not pushed by the daemon
@@ -199,9 +215,11 @@ final class Terminals: ObservableObject {
     }
 
     /// A project's sessions in the sidebar's order.
-    func sessions(of project: UUID) -> [SessionInfo] {
+    func sessions(of project: UUID) -> [SessionInfo] { ranked(sessions.filter { $0.project == project.uuidString }) }
+
+    private func ranked<T: Identifiable>(_ list: [T]) -> [T] where T.ID == String {
         let rank = Dictionary(order.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
-        return sessions.filter { $0.project == project.uuidString }.enumerated()
+        return list.enumerated()
             .sorted { (rank[$0.element.id] ?? .max, $0.offset) < (rank[$1.element.id] ?? .max, $1.offset) }.map(\.element)
     }
 
@@ -329,27 +347,33 @@ final class Terminals: ObservableObject {
 
     /// Claude sessions of the project whose terminal is gone while Claude ran in it.
     func resumable(_ project: Project) -> [ClaudeSession] {
-        loaded ? project.resumable(live: Set(sessions.map(\.id))) : []
+        loaded ? project.resumable(live: Set(sessions.map(\.id)).union(live.keys)) : []
     }
+
+    /// The Claude session that waits in the pane `id` to be resumed: its terminal ended with the daemon.
+    func waiting(_ id: String, in project: Project) -> ClaudeSession? { resumable(project).first { $0.terminal == id } }
+
+    /// The daemon has the terminal, or was just asked to start it.
+    private func exists(_ id: String) -> Bool { live[id] != nil || sessions.contains { $0.id == id } }
 
     /// Whether the session's terminal still runs it.
-    func isOpen(_ c: ClaudeSession) -> Bool {
-        c.running && sessions.contains { $0.id == c.terminal }
-    }
+    func isOpen(_ c: ClaudeSession) -> Bool { c.running && exists(c.terminal) }
 
-    /// Shows the session's terminal if it still runs, else starts `claude --resume` for it in a new terminal, in
-    /// the focused pane's place. Returns the terminal, nil if the daemon could not be reached.
+    /// Shows the session's terminal if it still runs, else starts `claude --resume` for it in a new terminal: in the
+    /// pane that waits for it, or in the focused pane's place. Returns the terminal, nil if the daemon could not be
+    /// reached.
     @discardableResult
     func resume(_ c: ClaudeSession, in project: Project) -> String? {
         if isOpen(c) { show(c.terminal, in: project.id); return c.terminal }
         guard let line = Resume.line(c) else { return nil }
-        let id = UUID().uuidString
+        let id = c.running ? c.terminal : UUID().uuidString  // the gone terminal's id keeps its pane, name and place
         let cwd = FileManager.default.fileExists(atPath: c.cwd) ? c.cwd : project.activePath
         _ = view(for: id, project: project.id, root: project.path, cwd: cwd, attachNow: true)
         guard let conn = live[id]?.conn else { live[id] = nil; return nil }
         conn.send(Array(line.utf8)[...])
         remember(c.id, in: id, project: project, cwd: c.cwd, command: c.command, name: c.name, task: c.task)
-        put(id, .here, in: project.id)
+        rename(again: id)
+        show(id, in: project.id)
         Task { try? await Task.sleep(for: .milliseconds(400)); await refresh() }
         return id
     }
@@ -357,6 +381,7 @@ final class Terminals: ObservableObject {
     /// Drops a gone session from the resumable ones. It stays known to its task.
     func dismiss(_ c: ClaudeSession) {
         setRunning(false, terminals: [c.terminal], only: c.id)
+        if !exists(c.terminal) { forget(c.terminal) }  // the pane that waited for it
     }
 
     private func setRunning(_ running: Bool, terminals ids: Set<String>, only session: String? = nil) {
@@ -393,6 +418,53 @@ final class Terminals: ObservableObject {
         if projects != store.projects { store.projects = projects }
     }
 
+    // MARK: Coming back
+
+    /// Writes down the terminals and panes, if they changed: those the daemon lists, those just started again, and
+    /// those whose Claude waits to be resumed.
+    private func keep() {
+        guard loaded else { return }
+        let listed = Set(sessions.map(\.id))
+        let rest = saved.terminals.filter { t in
+            !listed.contains(t.id) && (live[t.id] != nil || store?.projects.contains { waiting(t.id, in: $0) != nil } == true)
+        }
+        let all = sessions.map { SavedTerminals.Terminal(id: $0.id, project: $0.project, folder: folder($0), name: customName($0)) } + rest
+        let now = SavedTerminals(terminals: ranked(all), panes: panes)
+        guard now != saved else { return }
+        saved = now
+        now.save()
+    }
+
+    /// Takes the saved terminals that come back out of `gone`. With `shells` (the daemon had stopped) each starts again
+    /// in its folder, under its id, so its pane, name and place hold; what ran in it does not. One that Claude ran in
+    /// is not started: it keeps its pane, which offers Resume.
+    private func bringBack(from gone: inout Set<String>, shells: Bool) {
+        for t in saved.terminals where gone.contains(t.id) {
+            guard let p = store?.projects.first(where: { $0.id.uuidString == t.project }) else { continue }
+            if waiting(t.id, in: p) == nil {
+                guard shells else { continue }
+                var isFolder: ObjCBool = false
+                let there = FileManager.default.fileExists(atPath: t.folder, isDirectory: &isFolder) && isFolder.boolValue
+                _ = view(for: t.id, project: p.id, root: p.path, cwd: there ? t.folder : p.activePath, attachNow: true)
+                if live[t.id]?.conn == nil { live[t.id] = nil }
+                rename(again: t.id)
+                epoch[t.id, default: 0] += 1  // a pane still shows the view of the terminal that ended
+            }
+            gone.remove(t.id)
+        }
+        guard shells else { return }
+        let ids = saved.terminals.map(\.id).filter { !gone.contains($0) }
+        order = ids + order.filter { !ids.contains($0) }
+        saveOrder()
+        Task { try? await Task.sleep(for: .milliseconds(400)); await refresh() }
+    }
+
+    /// A terminal started again has the name it had. The daemon is told once it lists the terminal.
+    private func rename(again id: String) {
+        guard let name = saved.terminals.first(where: { $0.id == id })?.name else { return }
+        renamed[id] = name
+        unnamed[id] = name
+    }
 
     /// Types dropped files into a terminal as a paste, and focuses it.
     func paste(files paths: [String], into id: String) {
@@ -535,6 +607,7 @@ final class Terminals: ObservableObject {
     /// Ends a terminal. A Claude session in it was ended on purpose, so it is not offered for resuming.
     func kill(_ id: String) {
         setRunning(false, terminals: [id])
+        guard exists(id) else { return forget(id) }  // a pane whose Claude waited to be resumed
         Task {
             await Task.detached { DaemonClient.kill(id) }.value
             await refresh()
@@ -681,20 +754,25 @@ final class Terminals: ObservableObject {
     }
 
     func refresh(eof: String? = nil) async {
-        guard let new = await Task.detached(operation: { DaemonClient.list() }).value else { return }
+        guard let new = await Task.detached(operation: { DaemonClient.list() }).value else { stopped = true; return }
         update(new, eof: eof)
     }
 
     /// Takes a session list from the daemon.
     func update(_ new: [SessionInfo], eof: String? = nil) {
-        let newIDs = Set(new.map(\.id))
-        var gone = Set(sessions.map(\.id)).subtracting(newIDs)
+        let newIDs = Set(new.map(\.id)), first = !loaded, ended = stopped
+        stopped = false
+        var gone = Set(sessions.map(\.id) + (first ? saved.terminals.map(\.id) : [])).subtracting(newIDs)
         if let eof, !newIDs.contains(eof) { gone.insert(eof) }
         if new != sessions { sessions = new }
         track(new)
-        if !loaded { loaded = true }
-        for id in gone { forget(id) }
-        let kept = order.filter(newIDs.contains)
+        if first { loaded = true }
+        for id in gone { drop(id) }
+        if first || ended { bringBack(from: &gone, shells: ended) }
+        for id in gone { closePane(id) }
+        for s in new { if let name = unnamed.removeValue(forKey: s.id) { rename(s.id, to: name) } }
+        keep()
+        let known = Set(saved.terminals.map(\.id)), kept = order.filter(known.contains)
         if kept != order { order = kept; saveOrder() }
         for s in new where renamed[s.id] == s.name ?? "" { renamed[s.id] = nil }  // the daemon has it
         // Claude Code has no hook that is sure to run when it ends (a crash, a kill), so the shell in front again
@@ -711,12 +789,22 @@ final class Terminals: ObservableObject {
     }
 
     private func forget(_ id: String) {
+        drop(id)
+        closePane(id)
+    }
+
+    /// Lets go of a gone terminal's view and what was known of it.
+    private func drop(_ id: String) {
         if let l = live.removeValue(forKey: id) { l.conn?.close() }
         titles[id] = nil
         folders[id] = nil
         renamed[id] = nil
         work[id] = nil
         spinning[id] = nil
+        claudeSeen.remove(id)
+    }
+
+    private func closePane(_ id: String) {
         for (key, layout) in panes where layout.contains(id) { panes[key] = layout.without(id) ?? .none }
         for (key, z) in zoomed where z == id { zoomed[key] = nil }
         if focused == id { focused = nil }
