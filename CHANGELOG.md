@@ -7,6 +7,7 @@ All notable changes are listed here, in the form of [Keep a Changelog](https://k
 ### Added
 
 - "What's new" after an update: the first start of a new version shows what changed since the version you had, from this changelog. Help › What's New in Architect… shows every version. See [docs/FEATURES.md](docs/FEATURES.md#updates).
+- Arrange terminal panes as in iTerm2: drag a pane by its header, or a terminal straight from the sidebar, onto any side of another pane, and it splits that pane there. A 2×2 grid, or a pane split sideways inside a stack, now works. The sidebar's right-click menu opens a terminal beside the focused pane on any side, not only the right.
 
 ### Fixed
 

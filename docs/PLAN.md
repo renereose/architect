@@ -124,6 +124,8 @@ diagram and browser.
    - Code tab: ⌘N opens an untitled tab that asks for its name on save; new file, new folder, rename and move to Trash. Nothing is ever replaced, and an open file keeps
      its unsaved edits when renamed.
    - A new terminal takes the focused pane's place. Panes split to the right (⌘D) and downwards (⇧⌘D).
+     Panes are a tree of splits, as in iTerm2: a pane's header, or a terminal's row in the sidebar, dragged onto
+     any side of a pane splits that pane there (a 2×2 grid, or a pane split sideways inside a stack).
    - Energy: terminals are drawn by the GPU, polling stops while no window can be seen and slows while another
      app is in front, and the hook server sleeps until an agent calls. See `docs/DEVELOPMENT.md`.
 18. **Commands and settings (done).**

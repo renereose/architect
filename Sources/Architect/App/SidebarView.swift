@@ -75,6 +75,7 @@ struct SidebarView: View {
             .overlay(RoundedRectangle(cornerRadius: Radius.m).strokeBorder(Theme.accent, lineWidth: 1.5).opacity(over == key ? 1 : 0).allowsHitTesting(false))
             .onDrag {
                 dragged = key
+                terminals.dragging = key.hasPrefix("t:") ? String(key.dropFirst(2)) : nil  // a terminal's row drops on a pane's side too
                 return NSItemProvider(object: key as NSString)
             }
             .onDrop(of: [.plainText], delegate: Reorder(key: key, dragged: $dragged, over: $over, move: move))
@@ -185,10 +186,14 @@ struct SidebarView: View {
         return reorderable(row, "t:" + s.id) { from in terminals.moveTerminal(from, to: s.id, in: project.id) }
         .help(name + "\n" + folder.abbreviatingHome + (mark.map { "\n" + $0.help } ?? ""))
         .contextMenu {
-            Button("Open to the Side") {
-                selection = project.id
-                tab = .sessions
-                terminals.show(s.id, in: project.id, split: true)
+            Menu("Open Beside the Focused Pane") {
+                ForEach([("On the Right", Terminals.Place.right), ("On the Left", .left), ("Above", .above), ("Below", .below)], id: \.0) { title, place in
+                    Button(title) {
+                        selection = project.id
+                        tab = .sessions
+                        terminals.show(s.id, in: project.id, split: place)
+                    }
+                }
             }
             Button("Rename…") { renamingTerminal = s.id }
             Button("Kill Terminal", role: .destructive) { terminals.end(s.id) }

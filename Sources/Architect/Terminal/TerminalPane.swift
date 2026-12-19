@@ -35,7 +35,8 @@ struct TerminalHost: NSViewRepresentable {
 }
 
 /// A rounded panel with a header (glyph, name, folder, controls) around one terminal. The header is the handle to
-/// drag the pane onto a side of another; files and images dropped on it are pasted as paths. With more than one
+/// drag the pane onto a side of another, as a terminal's row in the sidebar is; files and images dropped on it are
+/// pasted as paths. With more than one
 /// pane, the focused one has an accent border and the others are dimmed.
 struct TerminalPane: View {
     @EnvironmentObject private var terminals: Terminals
@@ -152,7 +153,8 @@ struct TerminalPane: View {
     }
 }
 
-/// Drops on a pane: files and images are pasted as paths, a pane dragged by its header moves to the nearest side.
+/// Drops on a pane: files and images are pasted as paths; a pane dragged by its header, or a terminal of the project
+/// dragged from the sidebar, goes to the nearest side.
 private struct PaneDrop: DropDelegate {
     let terminals: Terminals
     let project: UUID
@@ -164,7 +166,8 @@ private struct PaneDrop: DropDelegate {
 
     private func files(_ info: DropInfo) -> Bool { info.hasItemsConforming(to: DropFiles.types) }
     private func pane(_ info: DropInfo) -> Bool {
-        terminals.dragging.map { $0 != id } == true && info.hasItemsConforming(to: [.plainText])
+        guard let from = terminals.dragging, from != id, info.hasItemsConforming(to: [.plainText]) else { return false }
+        return terminals.sessions.contains { $0.id == from && $0.project == project.uuidString }
     }
 
     func validateDrop(info: DropInfo) -> Bool { files(info) || pane(info) }
@@ -193,10 +196,11 @@ private struct PaneDrop: DropDelegate {
             return true
         }
         guard pane(info), let from = terminals.dragging, let provider = info.itemProviders(for: [.plainText]).first else { return false }
-        // The dragged text must be that pane's id: a drag that was given up leaves `dragging` behind.
+        // The dragged text must be that pane's id, or the sidebar row's key for it: a drag that was given up leaves
+        // `dragging` behind.
         let terminals = terminals, to = id, project = project, edge = PaneEdge.nearest(info.location, in: size)
         _ = provider.loadObject(ofClass: NSString.self) { text, _ in
-            guard text as? String == from else { return }
+            guard let text = text as? String, text == from || text == "t:" + from else { return }
             DispatchQueue.main.async { terminals.move(from, to: to, edge, in: project) }
         }
         return true

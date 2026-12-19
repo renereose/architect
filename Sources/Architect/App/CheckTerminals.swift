@@ -129,24 +129,36 @@ extension Check {
         return nil
     }
 
-    /// Move to each edge, sizes, neighbours by position, zoom and back, equalize, as `panes()` does for splits.
+    /// Move to each edge, a 2×2 grid, a split inside a stack, sizes, neighbours by position, zoom and back, equalize,
+    /// as `panes()` does for splits.
     @MainActor private static func paneModel() -> String? {
-        let a = "a", b = "b", c = "c"
-        let start = [PaneColumn(ids: [a, c]), PaneColumn(ids: [b])]
-        func ids(_ columns: [PaneColumn]) -> [[String]] { columns.map(\.ids) }
-        guard ids(start.moving(b, to: a, .top)) == [[b, a, c]], ids(start.moving(b, to: c, .bottom)) == [[a, c, b]],
-              ids(start.moving(c, to: b, .left)) == [[a], [c], [b]], ids(start.moving(a, to: b, .right)) == [[c], [b], [a]],
-              start.moving(a, to: a, .left) == start, start.moving("x", to: a, .left) == start else { return "move to an edge" }
+        let a = "a", b = "b", c = "c", d = "d"
+        let start = PaneNode.leaf(a).inserting(b, at: a, .right).inserting(c, at: a, .bottom)
+        guard start.shape == "r(s(a,c),b)" else { return "build: \(start.shape)" }
+        guard start.moving(b, to: a, .top).shape == "s(b,a,c)", start.moving(b, to: c, .bottom).shape == "s(a,c,b)",
+              start.moving(c, to: b, .left).shape == "r(a,c,b)", start.moving(a, to: b, .right).shape == "r(c,b,a)",
+              start.moving(a, to: a, .left) == start, start.moving("x", to: a, .left) == start,
+              start.inserting(d, at: "x", .left) == start else { return "move to an edge" }
         let left = start.moving(c, to: b, .left).frames(in: CGSize(width: 1000, height: 500), gap: 0)
         guard left[a]?.width == 500, left[c] == CGRect(x: 500, y: 0, width: 250, height: 500), left[b]?.minX == 750 else { return "a moved pane takes half: \(left)" }
         let top = start.moving(b, to: a, .top).frames(in: CGSize(width: 100, height: 1000), gap: 0)
         guard top[b]?.height == 250, top[a]?.minY == 250, top[c]?.height == 500 else { return "a pane moved on top takes half" }
         let gapped = start.frames(in: CGSize(width: 206, height: 106), gap: 6)
         guard gapped[a] == CGRect(x: 0, y: 0, width: 100, height: 50), gapped[c]?.minY == 56, gapped[b] == CGRect(x: 106, y: 0, width: 100, height: 106) else { return "gaps" }
+        // A pane in a stack split sideways splits only that pane, as the drop's highlight shows.
+        let inStack = start.inserting(d, at: c, .right)
+        let sideways = inStack.frames(in: CGSize(width: 1000, height: 1000), gap: 0)
+        guard inStack.shape == "r(s(a,r(c,d)),b)", sideways[a]?.width == 500, sideways[c] == CGRect(x: 0, y: 500, width: 250, height: 500),
+              sideways[d] == CGRect(x: 250, y: 500, width: 250, height: 500) else { return "a split inside a stack: \(inStack.shape) \(sideways)" }
+        let grid = start.inserting(d, at: b, .bottom), cells = grid.frames(in: CGSize(width: 1000, height: 1000), gap: 0)
+        guard grid.shape == "r(s(a,c),s(b,d))", [a, b, c, d].allSatisfy({ cells[$0]?.size == CGSize(width: 500, height: 500) }),
+              grid.gaps(in: CGSize(width: 1000, height: 1000), gap: 0).count == 3 else { return "2×2: \(grid.shape)" }
+        guard grid.without(a)?.shape == "r(c,s(b,d))", grid.without(a)?.without(c)?.shape == "s(b,d)",
+              PaneNode.leaf(a).without(a) == nil else { return "closing tidies: \(grid.without(a)?.shape ?? "nil")" }
         guard start.neighbour(of: c, .right) == b, start.neighbour(of: b, .left) == a, start.neighbour(of: a, .bottom) == c,
               start.neighbour(of: c, .top) == a, start.neighbour(of: a, .top) == nil, start.neighbour(of: b, .right) == nil else { return "neighbours" }
         guard start.next(after: c, by: 1) == b, start.next(after: b, by: 1) == a, start.next(after: a, by: -1) == b,
-              [PaneColumn(ids: [a])].next(after: a, by: 1) == nil else { return "next and previous" }
+              PaneNode.leaf(a).next(after: a, by: 1) == nil else { return "next and previous" }
         guard PaneEdge.nearest(CGPoint(x: 5, y: 50), in: CGSize(width: 100, height: 100)) == .left,
               PaneEdge.nearest(CGPoint(x: 95, y: 40), in: CGSize(width: 100, height: 100)) == .right,
               PaneEdge.nearest(CGPoint(x: 50, y: 3), in: CGSize(width: 100, height: 100)) == .top,
@@ -154,8 +166,9 @@ extension Check {
 
         let t = Terminals(), p = UUID()
         func new(_ place: Terminals.Place) -> String { t.newTerminal(in: p, place); return t.focused ?? "" }
+        func shape() -> String { t.layout(p)?.shape ?? "" }
         let x = new(.here), y = new(.right), z = new(.below)
-        guard ids(t.columns(p)) == [[x], [y, z]] else { return "splits: \(ids(t.columns(p)))" }
+        guard shape() == "r(\(x),s(\(y),\(z)))" else { return "splits: \(shape())" }
         t.toggleZoom(p)
         guard t.zoomedPane(p) == z else { return "zoom" }
         t.toggleZoom(p)
@@ -169,24 +182,27 @@ extension Check {
         guard t.focusedPane(p) == z else { return "focus down" }
         t.focusPane(step: 1, in: p)
         guard t.focusedPane(p) == x else { return "focus next goes round" }
-        t.share(p, column: 0, 0.25)
-        t.share(p, column: 1, row: 0, 0.8)
-        let shared = t.columns(p).frames(in: CGSize(width: 1000, height: 1000), gap: 0)
+        let root = t.layout(p)!
+        t.share(p, split: root.id, at: 0, 0.25)
+        t.share(p, split: root.children[1].id, at: 0, 0.8)
+        let shared = t.layout(p)!.frames(in: CGSize(width: 1000, height: 1000), gap: 0)
         guard shared[x]?.width == 250, abs((shared[y]?.height ?? 0) - 800) < 0.001 else { return "dividers: \(shared)" }
         t.equalize(p)
-        let even = t.columns(p).frames(in: CGSize(width: 1000, height: 1000), gap: 0)
+        let even = t.layout(p)!.frames(in: CGSize(width: 1000, height: 1000), gap: 0)
         guard even[x]?.width == 500, even[y]?.height == 500, even[z]?.height == 500 else { return "equalize: \(even)" }
         t.move(x, to: z, .bottom, in: p)
-        guard ids(t.columns(p)) == [[y, z, x]], t.focusedPane(p) == x else { return "drag a pane: \(ids(t.columns(p)))" }
+        guard shape() == "s(\(y),\(z),\(x))", t.focusedPane(p) == x else { return "drag a pane: \(shape())" }
         t.movePane(.top, in: p)
-        guard ids(t.columns(p)) == [[y, x, z]] else { return "move pane up: \(ids(t.columns(p)))" }
+        guard shape() == "s(\(y),\(x),\(z))" else { return "move pane up: \(shape())" }
+        t.move("not-a-terminal", to: x, .left, in: p)
+        guard shape() == "s(\(y),\(x),\(z))" else { return "a drop of a terminal not in the project: \(shape())" }
 
         let prefs = Preferences.shared, q = UUID()
         prefs[.terminalNewPlacement] = "below"
         t.newTerminal(in: q); t.newTerminal(in: q)
         prefs.set(.terminalNewPlacement, nil)
         t.newTerminal(in: q)
-        return ids(t.columns(q)).map(\.count) == [2] ? nil : "the placement setting: \(ids(t.columns(q)))"
+        return t.paneIDs(q).count == 2 ? nil : "the placement setting: \(t.layout(q)?.shape ?? "")"
     }
 
     /// A name the owner gave wins; Claude's topic; a shell is named after its folder; other programs by their name.
@@ -265,4 +281,9 @@ extension Check {
         store.projects.removeAll { ids.contains($0.id) }
         return saved == ["o3", "o1", "o2"] ? nil : "projects: \(saved)"
     }
+}
+
+extension PaneNode {
+    /// The tree in short, for the self-test: a pane is its id, a row "r(…)" and a stack "s(…)".
+    var shape: String { pane ?? (row ? "r(" : "s(") + children.map(\.shape).joined(separator: ",") + ")" }
 }
