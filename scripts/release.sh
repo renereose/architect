@@ -5,6 +5,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 version=${1:-}
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "usage: scripts/release.sh <major.minor.patch>" >&2; exit 1; }
+# "What's new" shows this section to everyone who updates: move the Unreleased lines under it first.
+grep -q "^## \[$version\] - " CHANGELOG.md || { echo "CHANGELOG.md has no '## [$version] - <date>' section" >&2; exit 1; }
 
 swift build -c release
 bin=$(swift build -c release --show-bin-path)
@@ -14,6 +16,7 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/licenses"
 cp "$bin/Architect" "$app/Contents/MacOS/"
 cp -R Sources/Architect/Resources/monaco "$app/Contents/Resources/"
 cp assets/AppIcon.icns "$app/Contents/Resources/"
+cp CHANGELOG.md "$app/Contents/Resources/"
 for f in .build/checkouts/*/LICENSE*; do cp "$f" "$app/Contents/Resources/licenses/$(basename "$(dirname "$f")").txt"; done
 
 # App Transport Security: the Browser tab has to open http:// pages, above all the project's own dev servers.

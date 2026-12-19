@@ -52,7 +52,8 @@ Sources are in `Sources/Architect`, one folder per feature. `main.swift` and `Re
 - You tested a running copy with `ARCHITECT_HOME` set to a scratch folder, not with your own data.
 - A change to `Terminal/Daemon.swift` says so: the protocol is its doc comment, keep that true, and
   old daemons keep running until users choose Quit and Stop All Terminals.
-- A change people can see comes with a screenshot, a line under Unreleased in `CHANGELOG.md`, and the
+- A change people can see comes with a screenshot, a line under Unreleased in `CHANGELOG.md` (the app shows
+  these lines to people who update, under "What's new"), and the
   docs it affects (`docs/FEATURES.md`, `docs/SETTINGS.md`, `docs/TASKS.md`).
 - A new setting is declared in `Core/Settings.swift`, so it shows in Settings and in `settings.json`.
 - No new dependencies without agreeing first. SwiftTerm is the only one.

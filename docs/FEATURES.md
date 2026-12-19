@@ -111,3 +111,5 @@ Git repositories with a `plugin.json` can add themes, commands, file icons, edit
 ## 🔔 Updates
 
 Architect asks GitHub for the latest release once a day (switch it off with `general.checkForUpdates`; "Check for Updates…" in the command palette asks at once). When a newer one is out, a notice shows its notes with Download, Skip This Version and Later. Download saves the zip to Downloads and reveals it; you replace the app by hand, after "Quit and Stop All Terminals". Nothing about you or your projects is sent. A build started with `swift run` has no version and does not check by itself.
+
+After an update, the first start shows **What's new**: the sections of [CHANGELOG.md](../CHANGELOG.md) for every version since the one that last ran on this data, newest first. A first start shows the welcome wizard instead. Help › What's New in Architect… shows every version up to the running one. The last version seen is kept in `last-version` beside the data.

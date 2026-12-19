@@ -18,6 +18,7 @@ struct ContentView: View {
     @State private var showingUnreadable = false
     @Bindable private var preferences = Preferences.shared
     @State private var updates = Updates.shared
+    @Bindable private var whatsNew = WhatsNew.shared
     @AppStorage("sidebar") private var sidebar = true
     private var commands: CommandRegistry { .shared }
     @AppStorage("sidebarWidth") private var sidebarWidth = 250.0
@@ -51,6 +52,7 @@ struct ContentView: View {
             terminals.start(); store.startCapture(); updates.start()
             PluginManager.shared.start(store: store, terminals: terminals)
             if store.isNew { preferences.welcome = true }
+            whatsNew.start(isNew: store.isNew)
             if let t = ProjectTab.startup(preferences[.generalStartupTab]) { tab = t }
             showingUnreadable = store.unreadable != nil  // set here: an alert already on at the first draw never shows
             try? await Task.sleep(for: .seconds(2))
@@ -60,6 +62,7 @@ struct ContentView: View {
             store.save()  // however it was closed, it does not come back by itself
             if !store.projects.contains(where: { $0.id == selection.wrappedValue }), let first = store.projects.first { selection.wrappedValue = first.id }
         } content: { WelcomeView() }
+        .sheet(isPresented: $whatsNew.showing) { WhatsNewView(whatsNew: whatsNew) }
         .alert("Your projects could not be read", isPresented: $showingUnreadable, presenting: store.unreadable) { file in
             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([file]) }
             Button("OK", role: .cancel) {}

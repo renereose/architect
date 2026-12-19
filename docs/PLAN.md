@@ -159,6 +159,11 @@ diagram and browser.
      dev, Resume, the MCP registration, Agent runs and Send to dev with follow it (`Agents/ClaudeCommand.swift`).
    - The daemon spots Claude's dialogs (folder trust, permission) in its output and reads from its title whether it
      works, so the status marks also work where the hooks say nothing; another running program gets a mark too.
+23. **What's new.**
+   - `CHANGELOG.md` is the record per version. `release.sh` refuses a version without its section and copies the
+     file into the app.
+   - The first start of a newer version shows the sections since the version last run on this data
+     (`Core/WhatsNew.swift`, `App/WhatsNewView.swift`); Help › What's New in Architect… shows them all.
 
 ## Later
 

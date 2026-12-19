@@ -104,13 +104,15 @@ Set `ARCHITECT_HOME` to a scratch folder. It moves the data and both sockets, so
 
 - **After changing `Daemon.swift`**, stop the old daemon (`pkill -f "Architect --daemon"`). This ends every open terminal. The app starts a new one.
 - **The packaged app and `swift run` can't run at the same time** on the same data: the second one exits. Each registers its own path as the MCP server when it starts. Version 0.1.0 does not check, so quit it first.
-- **Packaged resources**: SwiftPM's `Bundle.module` only looks beside the app bundle or in the build folder of the Mac that built it. `CodeEditor.swift` therefore looks in `Contents/Resources` first. Any new resource needs the same, plus a copy line in `scripts/release.sh`.
+- **Packaged resources**: SwiftPM's `Bundle.module` only looks beside the app bundle or in the build folder of the Mac that built it. `CodeEditor.swift` therefore looks in `Contents/Resources` first. Any new resource needs the same, plus a copy line in `scripts/release.sh`. `CHANGELOG.md` is copied the same way, and `swift run` reads it from the checkout.
 - **Plain `http://` pages** open in the packaged app only because of the App Transport Security keys that `release.sh` writes into `Info.plist`.
 
 ## Releasing
 
-1. `scripts/release.sh <version>`. It stops if the self-test fails.
-2. Open `dist/Architect.app` with a scratch `ARCHITECT_HOME`, and check the Code and Browser tabs. The self-test does not cover packaged resources.
+Every change people can see gets a line under Unreleased in `CHANGELOG.md` when it is merged. Then:
+
+1. In `CHANGELOG.md`, move the lines under Unreleased to a new `## [<version>] - <date>` section and add its compare link at the bottom. That section is what "What's new" shows people who update, so write it for them. `scripts/release.sh <version>` stops if the section is missing, or if the self-test fails, and copies the changelog into the app.
+2. Open `dist/Architect.app` with a scratch `ARCHITECT_HOME`, and check the Code and Browser tabs and Help › What's New in Architect…. The self-test does not cover packaged resources.
 3. Commit, then `git tag v<version>` and `git push origin main v<version>`.
 4. `gh release create v<version> dist/*.zip --verify-tag --notes "…"`.
 

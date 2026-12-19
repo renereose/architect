@@ -57,6 +57,7 @@ enum Check {
         report("task views: groups and order, two levels and keys through them, filters, completed window, saved views and an old file, keys as commands", taskViews())
         report("settings schema: defaults, only changes written, unknown keys kept, bad values reported, project overrides, hand edits", settingsSchema(homePath))
         report("updates: versions, release parsing, skip, once a day", updates())
+        report("what's new: changelog sections, links, versions shown after an update", whatsNew())
         report("editor settings: options mapping, autosave rules, trim and final newline, size limit, hidden folders, named keys, code commands", codeSettings(homePath))
         report("settings window: row controls, changes and project overrides, search, shortcut conflicts into the registry and menus, theme files, wizard steps", settingsWindow(homePath))
         report("terminals: old and new protocol, shell/args/env, folder, busy, names, links, pane moves, zoom, focus, order",
