@@ -57,6 +57,7 @@ enum Check {
         report("task views: groups and order, two levels and keys through them, filters, completed window, saved views and an old file, keys as commands", taskViews())
         report("settings schema: defaults, only changes written, unknown keys kept, bad values reported, project overrides, hand edits", settingsSchema(homePath))
         report("updates: versions, release parsing, skip, once a day", updates())
+        report("what's new: changelog sections, links, versions shown after an update", whatsNew())
         report("editor settings: options mapping, autosave rules, trim and final newline, size limit, hidden folders, named keys, code commands", codeSettings(homePath))
         report("settings window: row controls, changes and project overrides, search, shortcut conflicts into the registry and menus, theme files, wizard steps", settingsWindow(homePath))
         report("terminals: old and new protocol, shell/args/env, folder, busy, names, links, pane moves, zoom, focus, order",
@@ -395,19 +396,21 @@ enum Check {
     @MainActor private static func panes() -> String? {
         let t = Terminals(), p = UUID()
         func new(_ place: Terminals.Place = .here, from: String? = nil) -> String { t.newTerminal(in: p, place, from: from); return t.focused ?? "" }
-        func shown() -> [[String]] { t.columns(p).map(\.ids) }
+        func shown() -> String { t.layout(p)?.shape ?? "" }
         let a = new(), b = new(.right), c = new(.below, from: a)
-        guard shown() == [[a, c], [b]], t.focusedPane(p) == c else { return "splits: \(shown())" }
-        let kept = t.columns(p).map(\.id), d = new()
-        guard shown() == [[a, d], [b]], t.columns(p).map(\.id) == kept else { return "a new terminal did not take the focused pane's place" }
+        guard shown() == "r(s(\(a),\(c)),\(b))", t.focusedPane(p) == c else { return "splits: \(shown())" }
+        let kept = t.layout(p)?.id, d = new()
+        guard shown() == "r(s(\(a),\(d)),\(b))", t.layout(p)?.id == kept else { return "a new terminal did not take the focused pane's place" }
         t.show(c, in: p)
-        guard shown() == [[a, c], [b]] else { return "showing a hidden terminal: \(shown())" }
-        t.show(d, in: p, split: true); t.show(b, in: p)
-        guard shown() == [[a, c], [d], [b]], t.focusedPane(p) == b else { return "open to the side: \(shown())" }
+        guard shown() == "r(s(\(a),\(c)),\(b))" else { return "showing a hidden terminal: \(shown())" }
+        t.show(d, in: p, split: .right); t.show(b, in: p)
+        guard shown() == "r(s(\(a),r(\(c),\(d))),\(b))", t.focusedPane(p) == b else { return "open to the side: \(shown())" }
+        t.show(a, in: p, split: .above)
+        guard shown() == "r(s(\(a),r(\(c),\(d))),\(b))", t.focusedPane(p) == a else { return "a shown terminal stays where it is: \(shown())" }
         t.hide(d, in: p); t.hide(a, in: p)
-        guard shown() == [[c], [b]] else { return "closing: \(shown())" }
+        guard shown() == "r(\(c),\(b))" else { return "closing: \(shown())" }
         t.hide(c, in: p); t.hide(b, in: p)
-        return shown().isEmpty && new() != "" && shown().count == 1 ? nil : "empty and first pane"
+        return shown().isEmpty && new() != "" && t.paneIDs(p).count == 1 ? nil : "empty and first pane"
     }
 
     private static func mcp(_ home: String) -> String? {

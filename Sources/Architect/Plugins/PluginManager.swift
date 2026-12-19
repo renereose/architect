@@ -267,7 +267,7 @@ final class PluginManager {
         terminals.view(for: id, project: project.id, root: project.path, cwd: project.activePath, attachNow: true).send(txt: line + "\n")
         UserDefaults.standard.set(project.id.uuidString, forKey: "selectedProject")
         UserDefaults.standard.set(ProjectTab.sessions.rawValue, forKey: "tab")
-        terminals.show(id, in: project.id, split: split)
+        terminals.show(id, in: project.id, split: split ? .right : .here)
     }
 
     // MARK: What the owner decides

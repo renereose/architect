@@ -95,7 +95,7 @@ struct ArchitectApp: App {
                 item("file.goTo"); item("palette.open")
             }
             CommandGroup(replacing: .saveItem) { item("window.close"); item("file.save") }
-            CommandGroup(replacing: .help) { item("app.welcome") }
+            CommandGroup(replacing: .help) { item("app.welcome"); item("app.whatsNew") }
             CommandGroup(after: .appTermination) { item("app.quitAll") }
             CommandGroup(before: .sidebar) {
                 item("view.toggleSidebar")
@@ -152,6 +152,7 @@ struct ArchitectApp: App {
             if let file = openFile, code.dirty.contains(file) || code.untitled.contains(file) { Task { if await code.save(file) { Toast.shared.show("Saved") } } }
         }
         add("app.welcome", "Welcome to Architect…") { Preferences.shared.welcome = true }
+        add("app.whatsNew", "What's New in Architect…") { WhatsNew.shared.open() }
         add("app.settings", "Open Settings") { openSettings() }
         add("app.quitAll", "Quit and Stop All Terminals") { quitAll() }
         add("view.toggleSidebar", sidebar ? "Hide Sidebar" : "Show Sidebar") { sidebar.toggle() }

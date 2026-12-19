@@ -50,6 +50,7 @@ final class LiveTerminal: TerminalViewDelegate {
         view.bellStyle = new.bellStyle
         view.copyOnSelect = new.copyOnSelect ? .clipboard : .off
         view.optionAsMetaKey = new.optionAsMeta
+        view.optionAsMetaKeyForFunctionalKeys = true  // Option-Left and Option-Backspace stay words when Option types characters
         // Drawn by the GPU: with the default renderer a Claude session that animates costs a third of a processor
         // core. Stays on the processor where there is no usable GPU.
         if old?.gpu != new.gpu { try? view.setUseMetal(new.gpu) }
@@ -107,9 +108,20 @@ private final class MenuAction: NSObject {
 final class Terminals: ObservableObject {
     @Published private(set) var sessions: [SessionInfo] = []
     /// Project UUID string -> the sessions shown as panes. No entry yet means "default to the first session".
-    @Published private(set) var panes: [String: [PaneColumn]] = [:]
-    /// Where a session goes in a project's panes: in the focused pane's place, to its right, or under it.
-    enum Place: String { case here, right, below }
+    @Published private(set) var panes: [String: PaneNode] = [:]
+    /// Where a session goes in a project's panes: in the focused pane's place, or on a side of it.
+    enum Place: String {
+        case here, right, below, left, above
+        var edge: PaneEdge? {
+            switch self {
+            case .here: nil
+            case .right: .right
+            case .below: .bottom
+            case .left: .left
+            case .above: .top
+            }
+        }
+    }
     @Published private(set) var focused: String?
     /// Project UUID string -> the pane that fills the tab, while one does.
     @Published private(set) var zoomed: [String: String] = [:]
@@ -117,7 +129,7 @@ final class Terminals: ObservableObject {
     @Published private(set) var epoch: [String: Int] = [:]
     /// The terminal whose name the rename alert asks for (SessionsView shows it).
     @Published var renaming: String?
-    /// The pane being dragged by its header, so a pane can tell a pane from dropped text.
+    /// The terminal being dragged by its pane's header or its sidebar row, so a pane can tell it from dropped text.
     var dragging: String?
     /// What the program in a session calls itself (Claude Code: the session's topic). Opened terminals only:
     /// it is ahead of the daemon's `topic`, which comes with the next poll.
@@ -392,12 +404,15 @@ final class Terminals: ObservableObject {
 
     // MARK: Panes
 
-    func columns(_ project: UUID) -> [PaneColumn] {
-        if let columns = panes[project.uuidString] { return columns }
-        return sessions(of: project).first.map { [PaneColumn(id: "first", ids: [$0.id])] } ?? []
+    /// The project's panes; nil when none is shown. Before the first change, the first session.
+    func layout(_ project: UUID) -> PaneNode? {
+        if let layout = panes[project.uuidString] { return layout.ids.isEmpty ? nil : layout }
+        return sessions(of: project).first.map { PaneNode(id: "first", pane: $0.id) }
     }
 
-    func paneIDs(_ project: UUID) -> [String] { columns(project).flatMap(\.ids) }
+    private func setLayout(_ layout: PaneNode?, _ project: UUID) { panes[project.uuidString] = layout ?? PaneNode.none }
+
+    func paneIDs(_ project: UUID) -> [String] { layout(project)?.ids ?? [] }
 
     /// The pane that has focus in a project: the focused session if it is shown there, else the first pane.
     func focusedPane(_ project: UUID) -> String? {
@@ -412,95 +427,77 @@ final class Terminals: ObservableObject {
 
     /// Focusing another pane ends a zoom: the zoomed pane would hide it.
     func focus(_ id: String) {
-        for (key, z) in zoomed where z != id && panes[key]?.contains(where: { $0.ids.contains(id) }) == true { zoomed[key] = nil }
+        for (key, z) in zoomed where z != id && panes[key]?.contains(id) == true { zoomed[key] = nil }
         if focused != id { focused = id }
     }
 
-    /// Shows a session in the focused pane, or in a new pane on the right when `split`.
-    func show(_ id: String, in project: UUID, split: Bool = false) {
-        guard paneIDs(project).contains(id) else { return put(id, split ? .right : .here, in: project) }
-        panes[project.uuidString] = columns(project)
+    /// Shows a session in the focused pane, or in a new pane on the `split` side of it.
+    func show(_ id: String, in project: UUID, split: Place = .here) {
+        guard paneIDs(project).contains(id) else { return put(id, split, in: project) }
+        panes[project.uuidString] = layout(project)
         focus(id)
     }
 
     /// Puts a session into the project's panes, relative to the focused one, and focuses it. A split takes half of
     /// the focused pane's room; in its place, the new one takes all of it.
     private func put(_ id: String, _ place: Place, in project: UUID) {
-        var columns = columns(project)
-        let target = focusedPane(project)
-        switch (place, target.flatMap { columns.position(of: $0) }) {
-        case (.here, let (c, r)?):
-            columns[c].heights[id] = columns[c].heights.removeValue(forKey: columns[c].ids[r])
-            columns[c].ids[r] = id
-        case (.right, let (c, _)?):
-            columns[c].width /= 2
-            columns.insert(PaneColumn(ids: [id], width: columns[c].width), at: c + 1)
-        case (.below, let (c, r)?):
-            let half = columns[c].height(columns[c].ids[r]) / 2
-            columns[c].heights[columns[c].ids[r]] = half
-            columns[c].heights[id] = half
-            columns[c].ids.insert(id, at: r + 1)
-        case (_, nil): columns.append(PaneColumn(ids: [id]))
-        }
-        panes[project.uuidString] = columns
+        guard let tree = layout(project), let target = focusedPane(project) else { return settle(.leaf(id), id, project) }
+        if let edge = place.edge { settle(tree.inserting(id, at: target, edge), id, project) }
+        else { settle(tree.replacing(target, with: id), id, project) }
+    }
+
+    private func settle(_ layout: PaneNode, _ id: String, _ project: UUID) {
+        panes[project.uuidString] = layout
         zoomed[project.uuidString] = nil
         focused = id
     }
 
     func hide(_ id: String, in project: UUID) {
-        let columns = columns(project).without(id)
-        panes[project.uuidString] = columns
+        let tree = layout(project)?.without(id)
+        setLayout(tree, project)
         if zoomed[project.uuidString] == id { zoomed[project.uuidString] = nil }
-        if focused == id { focused = columns.last?.ids.last }
+        if focused == id { focused = tree?.ids.last }
     }
 
-    /// A pane dragged onto the `edge` of another one.
+    /// A terminal dragged onto the `edge` of a pane: a pane by its header, or a terminal of the project from the
+    /// sidebar, shown there if it was not yet.
     func move(_ id: String, to target: String, _ edge: PaneEdge, in project: UUID) {
-        panes[project.uuidString] = columns(project).moving(id, to: target, edge)
+        guard id != target, let tree = layout(project), tree.contains(target) else { return }
+        if tree.contains(id) {
+            panes[project.uuidString] = tree.moving(id, to: target, edge)
+        } else {
+            guard sessions(of: project).contains(where: { $0.id == id }) else { return }
+            panes[project.uuidString] = tree.inserting(id, at: target, edge)
+        }
         zoomed[project.uuidString] = nil
         focus(id)
     }
 
-    /// Moves the border after column `column` (or, with `row`, after that pane of the column): `first` is the share
-    /// the pane before it gets of the room the two have together.
-    func share(_ project: UUID, column c: Int, row r: Int? = nil, _ first: Double) {
-        var columns = columns(project)
-        guard columns.indices.contains(c) else { return }
-        if let r {
-            let ids = columns[c].ids
-            guard ids.indices.contains(r + 1) else { return }
-            let sum = columns[c].height(ids[r]) + columns[c].height(ids[r + 1])
-            columns[c].heights[ids[r]] = sum * first
-            columns[c].heights[ids[r + 1]] = sum * (1 - first)
-        } else {
-            guard columns.indices.contains(c + 1) else { return }
-            let sum = columns[c].width + columns[c + 1].width
-            columns[c].width = sum * first
-            columns[c + 1].width = sum * (1 - first)
-        }
-        panes[project.uuidString] = columns
+    /// Moves the gap after child `index` of the split `split`: `first` is the share the child before it gets of the
+    /// room the two have together.
+    func share(_ project: UUID, split: String, at index: Int, _ first: Double) {
+        panes[project.uuidString] = layout(project)?.resizing(split, at: index, first)
     }
 
-    func equalize(_ project: UUID) { panes[project.uuidString] = columns(project).equalized }
+    func equalize(_ project: UUID) { panes[project.uuidString] = layout(project)?.equalized }
 
     /// The focused pane fills the tab, or no longer does.
     func toggleZoom(_ project: UUID) {
         guard zoomed[project.uuidString] == nil else { zoomed[project.uuidString] = nil; return }
         guard paneIDs(project).count > 1, let pane = focusedPane(project) else { return }
-        panes[project.uuidString] = columns(project)
+        panes[project.uuidString] = layout(project)
         zoomed[project.uuidString] = pane
     }
 
     /// Focuses the pane beside the focused one on `edge`, or `step` places on in reading order.
     func focusPane(_ edge: PaneEdge? = nil, step: Int = 1, in project: UUID) {
-        guard let from = focusedPane(project) else { return }
-        let columns = columns(project)
-        if let to = edge.map({ columns.neighbour(of: from, $0) }) ?? columns.next(after: from, by: step) { show(to, in: project) }
+        guard let from = focusedPane(project), let tree = layout(project) else { return }
+        if let to = edge.map({ tree.neighbour(of: from, $0) }) ?? tree.next(after: from, by: step) { show(to, in: project) }
     }
 
     /// Moves the focused pane past its neighbour on `edge`.
     func movePane(_ edge: PaneEdge, in project: UUID) {
-        guard let from = focusedPane(project), let to = columns(project).neighbour(of: from, edge) else { return }
+        guard let from = focusedPane(project), let to = layout(project)?.neighbour(of: from, edge) else { return }
         move(from, to: to, edge, in: project)
     }
 
@@ -720,7 +717,7 @@ final class Terminals: ObservableObject {
         renamed[id] = nil
         work[id] = nil
         spinning[id] = nil
-        for (key, columns) in panes where columns.contains(where: { $0.ids.contains(id) }) { panes[key] = columns.without(id) }
+        for (key, layout) in panes where layout.contains(id) { panes[key] = layout.without(id) ?? .none }
         for (key, z) in zoomed where z == id { zoomed[key] = nil }
         if focused == id { focused = nil }
     }
