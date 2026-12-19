@@ -6,8 +6,9 @@ struct OverviewColumns: Layout {
     var minWidth: CGFloat = 340
     var spacing: CGFloat
 
+    /// Cut to 1...4 before it becomes an Int: a stack measures with an infinite width too, and Int(.infinity) traps.
     static func columns(for width: CGFloat, minWidth: CGFloat, spacing: CGFloat) -> Int {
-        max(1, min(4, Int((width + spacing) / (minWidth + spacing))))
+        Int(max(1, min(4, (width + spacing) / (minWidth + spacing))))
     }
 
     private func place(_ subviews: Subviews, width: CGFloat) -> (frames: [CGRect], height: CGFloat) {

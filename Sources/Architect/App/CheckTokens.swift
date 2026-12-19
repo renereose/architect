@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 
 extension Check {
     /// The design tokens follow the text size and density settings, the tab bar follows Tab names, Reduce motion stops
@@ -34,6 +34,12 @@ extension Check {
         guard TabBar.ordered(ids, order: ["d", "x", "b"]) == ["d", "b", "a", "c"],
               TabBar.move("c", by: -1, shown: ["a", "c", "d"], all: ids) == ["c", "b", "a", "d"],
               TabBar.move("a", by: -1, shown: ids, all: ids) == ids else { return "tab order" }
+        // Overview columns: SwiftUI also measures with no width and an infinite one, which crashed 0.5.0 at launch.
+        let columns = [0, 695, 696, 1052, 5000, CGFloat.infinity].map { OverviewColumns.columns(for: $0, minWidth: 340, spacing: 16) }
+        guard columns == [1, 1, 2, 3, 4, 4] else { return "overview columns: \(columns)" }
+        let endless = NSHostingController(rootView: OverviewColumns(spacing: 16) { Text("a"); Text("b") })
+            .sizeThatFits(in: CGSize(width: CGFloat.infinity, height: .infinity))
+        guard endless.height > 0, endless.height.isFinite else { return "overview measured with an infinite width: \(endless)" }
         prefs.set(.appearanceReduceMotion, true)
         defer { prefs.set(.appearanceReduceMotion, nil) }
         guard Motion.fast == nil, Motion.slow == nil else { return "Reduce motion still animates" }
