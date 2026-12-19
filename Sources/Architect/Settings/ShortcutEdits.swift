@@ -6,10 +6,10 @@ enum ShortcutEdits {
     /// A command's shortcut with these overrides.
     static func effective(_ c: Command, _ overrides: [String: String]) -> Shortcut? {
         guard let text = overrides[c.id] else { return c.shortcut }
-        return Shortcut(text)
+        return c.allowsBareKey ? Shortcut.allowingBareKey(text) : Shortcut(text)
     }
 
-    /// The other command that has this shortcut now.
+    /// The other command that has this shortcut now. Only a task command can have a bare key (see `effective`).
     static func conflict(_ s: Shortcut, for id: String, in commands: [Command], overrides: [String: String]) -> Command? {
         commands.first { $0.id != id && effective($0, overrides) == s }
     }
@@ -41,8 +41,13 @@ enum ShortcutEdits {
         return Shortcut((words + [key]).joined(separator: "+"))
     }
 
-    static func shortcut(_ event: NSEvent) -> Shortcut? {
-        shortcut(key: event.characters(byApplyingModifiers: []), modifiers: event.modifierFlags.intersection(.deviceIndependentFlagsMask))
+    /// With `allowingBare`, also a bare key or Shift and a key, which only task commands may have.
+    static func shortcut(key: String?, modifiers: NSEvent.ModifierFlags, allowingBare: Bool) -> Shortcut? {
+        allowingBare ? TaskKeys.shortcut(key: key, modifiers: modifiers) : shortcut(key: key, modifiers: modifiers)
+    }
+
+    static func shortcut(_ event: NSEvent, allowingBare: Bool = false) -> Shortcut? {
+        shortcut(key: event.characters(byApplyingModifiers: []), modifiers: event.modifierFlags.intersection(.deviceIndependentFlagsMask), allowingBare: allowingBare)
     }
 
     /// Held modifiers as the menus show them, for the recorder while no key is down yet.

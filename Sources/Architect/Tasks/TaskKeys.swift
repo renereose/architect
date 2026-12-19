@@ -71,14 +71,17 @@ enum TaskKeys {
     }
 
     /// The shortcut of a key press, bare keys included. `key` is the key as typed without modifiers, so ⇧⌘. is ".".
+    /// Nil for a key with neither a sign nor a name here, such as Page Down or F13.
     static func shortcut(key: String?, modifiers m: NSEvent.ModifierFlags) -> Shortcut? {
         guard let key, key.count == 1, let ch = key.lowercased().first else { return nil }
+        let name = Shortcut.name(of: ch)
+        if name == nil, let kind = ch.unicodeScalars.first?.properties.generalCategory, kind == .privateUse || kind == .control { return nil }
         var words: [String] = []
         if m.contains(.control) { words.append("ctrl") }
         if m.contains(.option) { words.append("alt") }
         if m.contains(.shift) { words.append("shift") }
         if m.contains(.command) { words.append("cmd") }
-        return Shortcut.allowingBareKey((words + [Shortcut.name(of: ch) ?? String(ch)]).joined(separator: "+"))
+        return Shortcut.allowingBareKey((words + [name ?? String(ch)]).joined(separator: "+"))
     }
 }
 

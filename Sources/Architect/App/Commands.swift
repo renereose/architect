@@ -75,6 +75,8 @@ struct Command: Identifiable {
     var run: () -> Void
     /// Who registered it, so a whole set (projects, themes, one plugin) can be replaced together.
     var source: String?
+    /// Task commands may be bound to a bare key, which the board's own key handling runs. Others need a modifier.
+    var allowsBareKey: Bool { source == TaskKeys.source }
 }
 
 /// Every command of the app. Observable, so the menu bar and the palette follow when commands or overrides change.
@@ -130,7 +132,7 @@ final class CommandRegistry {
 
     func shortcut(for command: Command) -> Shortcut? {
         guard let text = overrides[command.id] else { return command.shortcut }
-        return Shortcut(text)  // "" or bad text: no shortcut
+        return command.allowsBareKey ? Shortcut.allowingBareKey(text) : Shortcut(text)  // "" or bad text: no shortcut
     }
 
     func run(_ command: Command) {
