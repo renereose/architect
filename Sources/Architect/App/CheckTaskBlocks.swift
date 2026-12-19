@@ -29,6 +29,11 @@ extension Check {
         if TaskText.blocks("1. one\n   1. sub a\n   2. sub b\n2. two") != [.list(ordered: true, start: 1, ["one", "   1. sub a", "   2. sub b", "two"])] {
             return "nested numbers were lost"
         }
+        if TaskText.blocks("- a\n\t- b\n\t\t- c\n\twrapped") != [.list(ordered: false, start: 1, ["a", "    b", "        c\nwrapped"])] { return "items indented with tabs" }
+        if TaskText.blocks("- run\n\t```\n\tmake\n\t```\n```\n\tall:\n```") != [.list(ordered: false, start: 1, ["run"]), .code("make"), .code("\tall:")] { return "tabs around code" }
+        if TaskText.blocks("- a\r\n- b\r\n\r\nend") != [.list(ordered: false, start: 1, ["a", "b"]), .paragraph("end")] { return "Windows line ends" }
+        if TaskText.blocks("> a\n>\n> b") != [.quote("a\n\nb")] { return "an empty line in a quote" }
+        if TaskText.blocks("-  a\n1.  b") != [.list(ordered: false, start: 1, ["a"]), .list(ordered: true, start: 1, ["b"])] { return "two spaces after a marker" }
         return nil
     }
 }
