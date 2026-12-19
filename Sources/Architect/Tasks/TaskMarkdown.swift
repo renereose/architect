@@ -101,7 +101,7 @@ struct TaskMarkdownView: View {
                     let number = start + leads[..<i].filter { $0 <= base }.count
                     let typed = nested ? TaskText.listItem(s.trimmingCharacters(in: .whitespaces)).flatMap { $0.ordered ? $0 : nil } : nil
                     HStack(alignment: .firstTextBaseline, spacing: Space.s) {
-                        Text(typed.map { "\($0.number)." } ?? (ordered && !nested ? "\(number)." : "•")).font(.ui(.large)).foregroundStyle(Theme.secondary)
+                        Text(typed.map { "\($0.number)." } ?? (ordered && !nested ? "\(number)." : "•")).font(.ui(.large)).monospacedDigit().foregroundStyle(Theme.secondary)
                         inline(typed?.text ?? s.trimmingCharacters(in: .whitespaces))
                     }
                     .padding(.leading, Space.xl * CGFloat(depth))
@@ -123,6 +123,7 @@ struct TaskMarkdownView: View {
 
     private func inline(_ s: String, _ color: Color = Theme.terminalText) -> some View {
         Text(TaskText.markdown(s)).font(.ui(.large)).foregroundStyle(color)
+            .fixedSize(horizontal: false, vertical: true)  // else a long list item can be cut off with "…"
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
