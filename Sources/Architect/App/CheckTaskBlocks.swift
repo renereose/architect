@@ -3,14 +3,21 @@ extension Check {
     static func taskBlocks() -> String? {
         let text = "Intro line\nsecond line\n## Heading\n- a\n- b\n1. one\n2. two\n> quoted\n```\ncode\n\n- not a list\n```\n*bold* end"
         let want: [TaskBlock] = [
-            .paragraph("Intro line\nsecond line"), .heading(2, "Heading"), .list(ordered: false, ["a", "b"]),
-            .list(ordered: true, ["one", "two"]), .quote("quoted"), .code("code\n\n- not a list"), .paragraph("*bold* end"),
+            .paragraph("Intro line\nsecond line"), .heading(2, "Heading"), .list(ordered: false, start: 1, ["a", "b"]),
+            .list(ordered: true, start: 1, ["one", "two"]), .quote("quoted"), .code("code\n\n- not a list"), .paragraph("*bold* end"),
         ]
         let got = TaskText.blocks(text)
         if got != want { return "blocks of the fixed text were \(got)" }
         if TaskText.blocks("```\nopen\n- x") != [.code("open\n- x")] { return "an unclosed fence did not run to the end" }
         if !TaskText.blocks("").isEmpty { return "empty text gave blocks" }
         if TaskText.blocks("-no space\n2026. Then") != [.paragraph("-no space\n2026. Then")] { return "prose was taken for a list" }
+        if TaskText.blocks("1. one\n\n2. two\n\n3. three").compactMap({ b -> Int? in if case .list(_, let n, _) = b { return n }; return nil }) != [1, 2, 3] {
+            return "typed list numbers were lost across blank lines"
+        }
+        if TaskText.blocks("3. three\n4. four") != [.list(ordered: true, start: 3, ["three", "four"])] { return "a list not starting at 1 was renumbered" }
+        if TaskText.blocks("Run\n```swift build```\nthen check\n- x") != [.paragraph("Run\n```swift build```\nthen check"), .list(ordered: false, start: 1, ["x"])] {
+            return "inline code on a backtick line was taken for a fence"
+        }
         return nil
     }
 }

@@ -4,7 +4,7 @@ import SwiftUI
 enum TaskBlock: Equatable {
     case paragraph(String)
     case heading(Int, String)
-    case list(ordered: Bool, [String])
+    case list(ordered: Bool, start: Int, [String])
     case quote(String)
     case code(String)
 }
@@ -15,18 +15,18 @@ extension TaskText {
     static func blocks(_ text: String) -> [TaskBlock] {
         var out: [TaskBlock] = []
         var para: [String] = [], quote: [String] = [], items: [String] = [], code: [String] = []
-        var ordered = false, inCode = false
+        var ordered = false, start = 1, inCode = false
         func flush() {
             if !para.isEmpty { out.append(.paragraph(para.joined(separator: "\n"))); para = [] }
             if !quote.isEmpty { out.append(.quote(quote.joined(separator: "\n"))); quote = [] }
-            if !items.isEmpty { out.append(.list(ordered: ordered, items)); items = [] }
+            if !items.isEmpty { out.append(.list(ordered: ordered, start: start, items)); items = [] }
         }
         for sub in text.split(separator: "\n", omittingEmptySubsequences: false) {
             let line = String(sub)
             if inCode {
                 if line.hasPrefix("```") { out.append(.code(code.joined(separator: "\n"))); code = []; inCode = false }
                 else { code.append(line) }
-            } else if line.hasPrefix("```") {
+            } else if line.hasPrefix("```"), !line.dropFirst(3).contains("`") {
                 flush(); inCode = true
             } else if line.trimmingCharacters(in: .whitespaces).isEmpty {
                 flush()
@@ -38,6 +38,7 @@ extension TaskText {
                 quote.append(String(line.dropFirst(2)))
             } else if let item = listItem(line) {
                 if !items.isEmpty && ordered != item.ordered { flush() } else if !para.isEmpty || !quote.isEmpty { flush() }
+                if items.isEmpty { start = item.number }
                 ordered = item.ordered; items.append(item.text)
             } else {
                 if !quote.isEmpty || !items.isEmpty { flush() }
@@ -49,11 +50,11 @@ extension TaskText {
         return out
     }
 
-    private static func listItem(_ line: String) -> (ordered: Bool, text: String)? {
-        if line.hasPrefix("- ") || line.hasPrefix("* ") { return (false, String(line.dropFirst(2))) }
+    private static func listItem(_ line: String) -> (ordered: Bool, number: Int, text: String)? {
+        if line.hasPrefix("- ") || line.hasPrefix("* ") { return (false, 1, String(line.dropFirst(2))) }
         let digits = line.prefix(while: \.isNumber)
         if !digits.isEmpty, digits.count <= 3, line.dropFirst(digits.count).hasPrefix(". ") {
-            return (true, String(line.dropFirst(digits.count + 2)))
+            return (true, Int(digits) ?? 1, String(line.dropFirst(digits.count + 2)))
         }
         return nil
     }
@@ -76,11 +77,11 @@ struct TaskMarkdownView: View {
             inline(s)
         case .heading(let level, let s):
             Text(TaskText.markdown(s)).font(.ui(level <= 1 ? .title : level == 2 ? .large : .body, .bold))
-        case .list(let ordered, let items):
+        case .list(let ordered, let start, let items):
             VStack(alignment: .leading, spacing: Space.xxs) {
                 ForEach(Array(items.enumerated()), id: \.offset) { i, s in
                     HStack(alignment: .firstTextBaseline, spacing: Space.s) {
-                        Text(ordered ? "\(i + 1)." : "•").font(.ui(.large)).foregroundStyle(Theme.secondary)
+                        Text(ordered ? "\(start + i)." : "•").font(.ui(.large)).foregroundStyle(Theme.secondary)
                         inline(s)
                     }
                 }
