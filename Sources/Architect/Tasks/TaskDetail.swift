@@ -121,9 +121,11 @@ struct TaskDetail: View {
                         .frame(minHeight: 180)
                         .accessibilityLabel("Description")
                 } else {
-                    Text(TaskText.markdown(detail.isEmpty ? "No description." : detail)).font(.ui(.large))
-                        .foregroundStyle(detail.isEmpty ? Theme.secondary : Theme.terminalText)
-                        .frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled).padding(Space.m)
+                    Group {
+                        if detail.isEmpty { Text("No description.").font(.ui(.large)).foregroundStyle(Theme.secondary) }
+                        else { TaskMarkdownView(text: detail) }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(Space.m)
                         .onTapGesture(count: 2) { editing = true }
                 }
             }
