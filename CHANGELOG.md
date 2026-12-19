@@ -4,6 +4,10 @@ All notable changes are listed here, in the form of [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Added
+
+- Task descriptions show headings, lists, quotes and code blocks as such, instead of as plain text with their markdown signs.
+
 ## [0.5.1] - 2026-12-19
 
 ### Fixed
