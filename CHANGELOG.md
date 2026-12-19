@@ -4,6 +4,10 @@ All notable changes are listed here, in the form of [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Fixed
+
+- Architect no longer crashes at start when a project opens on the Overview, as reported on macOS 26.
+
 ## [0.5.0] - 2026-12-19
 
 ### Added

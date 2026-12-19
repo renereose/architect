@@ -67,7 +67,7 @@ enum Check {
         report("plugin panels: tab and card lists, panels, scheme refusals, every bridge call with and without its permission, update grants, index, a web view without network",
                MainActor.assumeIsolated { pluginPanels(homePath) })
         report("settings read in one place: the startup tab, and which notices are wanted", wiredSettings())
-        report("appearance: text size scales the type, density the spacing and heights, tab names and overflow in the tab bar, reduce motion stops animation", MainActor.assumeIsolated { tokens() })
+        report("appearance: text size scales the type, density the spacing and heights, tab names and overflow in the tab bar, Overview columns at any width, reduce motion stops animation", MainActor.assumeIsolated { tokens() })
         report("quit: daemon exits, its terminals end, socket removed", daemon.map(quit) ?? "daemon did not start")
         daemon?.terminate()
         daemon?.waitUntilExit()
