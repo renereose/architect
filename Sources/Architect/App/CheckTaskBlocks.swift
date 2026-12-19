@@ -18,6 +18,11 @@ extension Check {
         if TaskText.blocks("Run\n```swift build```\nthen check\n- x") != [.paragraph("Run\n```swift build```\nthen check"), .list(ordered: false, start: 1, ["x"])] {
             return "inline code on a backtick line was taken for a fence"
         }
+        if TaskText.blocks("1. one\n   - a\n2. two") != [.list(ordered: true, start: 1, ["one", "   a", "two"])] { return "a nested item cut the list" }
+        if TaskText.blocks("  - a\n  - b") != [.list(ordered: false, start: 1, ["  a", "  b"])] { return "indented items were not a list" }
+        if TaskText.blocks("- run\n  ```\n  - not a list\n  swift build\n  ```") != [.list(ordered: false, start: 1, ["run"]), .code("- not a list\nswift build")] {
+            return "an indented fence was not a code block"
+        }
         return nil
     }
 }
