@@ -2,7 +2,9 @@
 
 ## Released
 
-0.3.1 is the current release. [CHANGELOG.md](../CHANGELOG.md) lists what each version added, and what is built but not yet released.
+0.4.0 is the current release. [CHANGELOG.md](../CHANGELOG.md) lists what each version added, and what is built but not yet released.
+
+New in 0.4.0: "What's new" after an update, and terminal panes arranged as in iTerm2.
 
 New in 0.3.0: the command palette and rebindable shortcuts, [settings](SETTINGS.md) with per-project overrides and a rebuilt Settings window, [tasks](TASKS.md) with ids, triage, relations, cycles and milestones, board views, code search, git marks and a Changes panel with commit, terminal settings, find, links and status marks, a Chromium option for the Browser tab, update notices, Claude session resume and a Claude command per project, and [plugins](PLUGINS.md).
 

@@ -4,6 +4,8 @@ All notable changes are listed here, in the form of [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-19
+
 ### Added
 
 - "What's new" after an update: the first start of a new version shows what changed since the version you had, from this changelog. Help › What's New in Architect… shows every version. See [docs/FEATURES.md](docs/FEATURES.md#updates).
@@ -81,7 +83,8 @@ First release.
 - Git branches and worktrees, a Monaco code editor, and disk usage.
 - Agent runs, skills and agents, runtime (Docker and ports), architecture map, browser, and overview.
 
-[Unreleased]: https://github.com/renereose/architect/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/renereose/architect/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/renereose/architect/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/renereose/architect/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/renereose/architect/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/renereose/architect/compare/v0.1.0...v0.2.0
