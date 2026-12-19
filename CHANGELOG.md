@@ -4,6 +4,8 @@ All notable changes are listed here, in the form of [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-19
+
 ### Added
 
 - Terminals and panes come back after Quit and Stop All Terminals, a crash or a restart of the Mac: every project's shells open again in their folders, with their names, order and pane layout. A pane Claude ran in keeps its place and offers Resume. Other programs that ran are not started again. The pane layout now also survives a plain quit.
@@ -87,7 +89,8 @@ First release.
 - Git branches and worktrees, a Monaco code editor, and disk usage.
 - Agent runs, skills and agents, runtime (Docker and ports), architecture map, browser, and overview.
 
-[Unreleased]: https://github.com/renereose/architect/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/renereose/architect/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/renereose/architect/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/renereose/architect/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/renereose/architect/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/renereose/architect/compare/v0.2.0...v0.3.0
