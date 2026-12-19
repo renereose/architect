@@ -7,6 +7,7 @@ All notable changes are listed here, in the form of [Keep a Changelog](https://k
 ### Added
 
 - Task descriptions show headings, lists, quotes and code blocks as such, instead of as plain text with their markdown signs.
+- The board's single-key shortcuts can be changed to another single key in Settings › Keyboard.
 
 ## [0.5.1] - 2026-12-19
 
