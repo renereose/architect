@@ -11,7 +11,9 @@ enum StorageScan {
     /// Every row of the Storage sheet except Docker. `projects` are the folders of Architect's projects, `folders` the
     /// ones the owner chose to search for build folders.
     static func all(home: String = DiskScan.home, projects: [String], folders: [String]) -> [DiskItem] {
-        var rows = StorageCatalog.scan(home: home) + StorageBuildFolders.scan(folders: folders, projects: projects)
+        // A project's other worktrees are in the Worktrees view with their full size, so their build folders are not listed again.
+        let trees = projects.flatMap { DiskScan.worktrees($0) }
+        var rows = StorageCatalog.scan(home: home) + StorageBuildFolders.scan(folders: folders, projects: projects + trees)
         rows += StorageVersions.scan(home: home, active: StorageVersions.active(home: home))
         if home == DiskScan.home { rows += StorageVersions.simulators() }
         return rows + StorageClaude.scan(home: home, projects: projects) + StorageWorktrees.scan(projects: projects, home: home)
@@ -22,7 +24,8 @@ enum StorageScan {
     static func searchFolders(chosen: [String], projects: [String], home: String = DiskScan.home) -> [String] {
         let parents = projects.map { URL(fileURLWithPath: $0).deletingLastPathComponent().standardized.path }
         var seen = Set<String>()
-        return (chosen + parents).filter { $0 != home && $0 != "/" && seen.insert($0).inserted }
+        let all = (chosen.map { URL(fileURLWithPath: $0).standardized.path } + parents).filter { $0 != home && $0 != "/" && seen.insert($0).inserted }
+        return all.filter { f in !all.contains { f.hasPrefix($0 + "/") } }  // a folder inside another one is searched with it
     }
 
     /// Whether the row may be removed at all: the last check before anything is trashed or run.
