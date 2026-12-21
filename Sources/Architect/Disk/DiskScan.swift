@@ -3,7 +3,7 @@ import Foundation
 struct DiskItem: Codable, Identifiable, Equatable {
     enum Kind: String, Codable { case folder, git, other, worktree, transcripts, temp, derivedData, image, volume, container, buildCache, cache }
     enum Cost: String, Codable { case downloadsAgain, rebuilds, reinstall }
-    enum Removal: Codable, Equatable { case none, trash, image(String), volume(String), container(String), buildCache }
+    enum Removal: Codable, Equatable { case none, trash, image(String), volume(String), container(String), buildCache, simRuntime(String), simUnavailable, worktree(repo: String, path: String) }
     var id: String
     var kind: Kind
     var name: String
@@ -13,6 +13,8 @@ struct DiskItem: Codable, Identifiable, Equatable {
     var removal: Removal
     var section: String? = nil
     var cost: Cost? = nil
+    /// When the repository a build folder belongs to was last changed.
+    var changed: Date? = nil
 }
 
 struct DiskReport: Codable {

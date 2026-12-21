@@ -10,7 +10,9 @@ final class DiskModel: ObservableObject {
     @Published private(set) var scanning = false
     @Published private(set) var machine: [DiskItem] = []
     private(set) var machineScanned: Date?
-    private var machineScanning = false
+    @Published private(set) var machineScanning = false
+    /// Bytes free on the home volume, read when a scan starts or ends and after a removal.
+    @Published private(set) var free: Int64 = StorageScan.freeBytes()
 
     private struct Saved: Codable { var reports: [String: DiskReport]; var unclaimed: [DiskItem]; var machine: [DiskItem]?; var machineScanned: Date? }
     private let file = supportDir.appendingPathComponent("disk.json")
@@ -54,12 +56,14 @@ final class DiskModel: ObservableObject {
         }
     }
 
-    /// Measures the known developer storage on the Mac; skipped when a scan runs or the last one is under a day old, unless forced.
-    func scanMachine(force: Bool = false) {
+    /// Measures developer storage on the whole Mac; skipped when a scan runs or the last one is under a day old, unless forced.
+    func scanMachine(projects: [Project], force: Bool = false) {
+        free = StorageScan.freeBytes()
         if machineScanning || (!force && (machineScanned.map { Date().timeIntervalSince($0) < 86_400 } ?? false)) { return }
         machineScanning = true
+        let paths = projects.map(\.path), folders = Preferences.shared[.storageScanFolders]
         Task.detached(priority: .utility) {
-            let rows = StorageCatalog.scan()
+            let rows = StorageScan.all(projects: paths, folders: folders)
             await self.finishMachine(rows)
         }
     }
@@ -68,7 +72,31 @@ final class DiskModel: ObservableObject {
         machine = rows
         machineScanned = Date()
         machineScanning = false
+        free = StorageScan.freeBytes()
         save()
+    }
+
+    /// What "Clean all" covers: caches that download again or rebuild, and build folders untouched for 90 days.
+    var cleanable: [DiskItem] {
+        machine.filter { i in
+            guard i.removal == .trash, i.cost == .downloadsAgain || i.cost == .rebuilds else { return false }
+            if i.section == StorageSection.caches { return true }
+            return i.section == StorageSection.build && (i.changed.map { Date().timeIntervalSince($0) > 90 * 86_400 } ?? false)
+        }
+    }
+
+    /// Removes the rows one after another, after the user confirmed the list. Returns the errors, one line per row that failed.
+    func removeAll(_ items: [DiskItem], roots: [String]) async -> [String] {
+        var errors: [String] = []
+        for i in items { if let e = await remove(i, roots: roots) { errors.append("\(i.name): \(e)") } }
+        return errors
+    }
+
+    /// Removes stopped containers, dangling images and the build cache, then measures again.
+    func removeUnusedDocker(projects: [Project]) async -> String? {
+        let error = await Task.detached { StorageScan.dockerUnused() }.value
+        scan(projects: projects)
+        return error
     }
 
     private func setNote(_ n: String?) { dockerNote = n }
@@ -85,8 +113,14 @@ final class DiskModel: ObservableObject {
         switch item.removal {
         case .none: return "Nothing to remove"
         case .trash:
-            guard let p = item.path, DiskScan.mayTrash(p, roots: roots) else { return "Refusing to move that path to the Trash." }
+            let ok = item.section == nil ? item.path.map { DiskScan.mayTrash($0, roots: roots) } ?? false
+                : StorageScan.mayRemove(item, roots: roots, folders: Preferences.shared[.storageScanFolders])
+            guard let p = item.path, ok else { return "Refusing to move that path to the Trash." }
             do { try FileManager.default.trashItem(at: URL(fileURLWithPath: p), resultingItemURL: nil); error = nil } catch { return error.localizedDescription }
+        case .simRuntime, .simUnavailable, .worktree:
+            guard StorageScan.mayRemove(item, roots: roots, folders: Preferences.shared[.storageScanFolders]) else { return "Refusing to remove that." }
+            let r = item.removal
+            error = await Task.detached { StorageScan.run(r) }.value
         case let r:
             error = await Task.detached { DiskScan.dockerRemove(r) }.value
         }
@@ -94,6 +128,7 @@ final class DiskModel: ObservableObject {
             for k in reports.keys { reports[k]?.items.removeAll { $0.id == item.id } }
             unclaimed.removeAll { $0.id == item.id }
             machine.removeAll { $0.id == item.id }
+            free = StorageScan.freeBytes()
             save()
         }
         return error

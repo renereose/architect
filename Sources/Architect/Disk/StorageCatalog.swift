@@ -15,7 +15,8 @@ enum StorageCatalog {
     // ponytail: default paths only; honour npm_config_cache, CARGO_HOME, GOMODCACHE when someone reports a miss
     static let entries: [StorageEntry] = [
         e("npm", "npm cache", "Node.js", [".npm/_cacache"]),
-        e("pnpm", "pnpm store", "Node.js", ["Library/pnpm/store", "Library/Caches/pnpm"]),
+        e("pnpm", "pnpm store", "Node.js", ["Library/pnpm/store"]),
+        e("pnpm-meta", "pnpm metadata cache", "Node.js", ["Library/Caches/pnpm"]),
         e("yarn", "Yarn cache", "Node.js", ["Library/Caches/Yarn", ".yarn/berry/cache"]),
         e("bun", "Bun cache", "Node.js", [".bun/install/cache"]),
         e("playwright", "Playwright browsers", "Node.js", ["Library/Caches/ms-playwright"]),
@@ -56,10 +57,10 @@ enum StorageCatalog {
                 let bytes = DiskScan.du(path)
                 guard bytes >= DiskScan.minBytes else { continue }
                 items.append(DiskItem(id: "cache:" + path, kind: .cache, name: entry.name, detail: entry.ecosystem, bytes: bytes, path: path,
-                                      removal: .none, section: "Caches", cost: entry.cost))
+                                      removal: .trash, section: StorageSection.caches, cost: entry.cost))
             }
         }
-        for parent in [home + "/.cache", home + "/Library/Caches"] {
+        for (parent, section) in [(home + "/.cache", StorageSection.other), (home + "/Library/Caches", StorageSection.apps)] {
             for name in ((try? fm.contentsOfDirectory(atPath: parent)) ?? []).sorted() {
                 let path = parent + "/" + name
                 guard (try? fm.attributesOfItem(atPath: path))?[.type] as? FileAttributeType == .typeDirectory else { continue }
@@ -67,7 +68,7 @@ enum StorageCatalog {
                 let bytes = DiskScan.du(path)
                 guard bytes >= otherMin else { continue }
                 items.append(DiskItem(id: "other-cache:" + path, kind: .cache, name: "~" + path.dropFirst(home.count), detail: "Unknown cache folder",
-                                      bytes: bytes, path: path, removal: .none, section: "Other", cost: nil))
+                                      bytes: bytes, path: path, removal: .trash, section: section, cost: nil))
             }
         }
         return items
