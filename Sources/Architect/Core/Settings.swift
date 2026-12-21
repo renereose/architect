@@ -126,7 +126,7 @@ extension Setting {
     // MARK: Storage
 
     static let storageScanFolders = list("storage.scanFolders", [], "Folders to search for build folders",
-        "Storage looks in these folders for node_modules, target and the like in repositories that are not projects here.")
+        "Storage looks here for node_modules, target and the like, besides the folders your projects are in.")
     static let storageWarnBelowGB = int("storage.warnBelowGB", 10, "Warn when free space is below",
         "In gigabytes. 0 turns the warning off.", in: 0...500)
 

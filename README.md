@@ -9,7 +9,7 @@
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-blue?logo=apple)
 ![Apple silicon](https://img.shields.io/badge/Apple%20silicon-arm64-lightgrey)
 ![Swift 5.9](https://img.shields.io/badge/Swift-5.9-orange?logo=swift)
-[![Release v0.5.1](https://img.shields.io/badge/release-v0.5.1-green)](https://github.com/renereose/architect/releases/latest)
+[![Release v0.6.0](https://img.shields.io/badge/release-v0.6.0-green)](https://github.com/renereose/architect/releases/latest)
 [![MIT license](https://img.shields.io/badge/license-MIT-brightgreen)](LICENSE)
 
 <img src="docs/images/tasks.png" alt="The Tasks board in Architect" width="900">
@@ -18,7 +18,7 @@
 
 Architect is a native SwiftUI Mac app. Each project in the sidebar keeps its own terminals, task board, decisions log, code editor, browser, agent runs, runtime status and architecture diagram. Agents running in Claude Code file their plans and follow-ups on the board themselves, through an MCP server and hooks that Architect sets up per project folder. Every action is a command (⇧⌘P) with a shortcut you can change, every setting is in one file, and plugins can add themes, commands and panels.
 
-> **Release status.** The current release is **v0.5.1**; [CHANGELOG.md](CHANGELOG.md) says what each version added. It is an early version: see the [limitations](#limitations) before relying on it.
+> **Release status.** The current release is **v0.6.0**; [CHANGELOG.md](CHANGELOG.md) says what each version added. It is an early version: see the [limitations](#limitations) before relying on it.
 
 ## Features
 
@@ -27,7 +27,7 @@ Architect is a native SwiftUI Mac app. Each project in the sidebar keeps its own
 | 📋 **Tasks**<br>A board like an issue tracker: ids (ARC-12), triage of what agents file, priority, labels, sub-tasks, cycles, saved views, single-key actions. | 🖥️ **Sessions**<br>Terminals owned by a background daemon, so they survive quitting the app. A mark shows what each Claude is doing: working, needs you, done. A Claude session whose terminal went away can be resumed. | 💻 **Code**<br>Monaco editor with a file tree, quick open (⌘P), search across files, git marks, and a Changes panel with side-by-side diffs to stage, revert and commit. |
 | 🧭 **Overview**<br>What needs you: proposed decisions, tasks to review, live Claude sessions, commits. | ✅ **Decisions**<br>Agents propose, you accept or reject. Rejected ones stay listed. | 🧩 **Skills & agents**<br>A graph of the project's `.claude` commands, agents and skills. |
 | 🗺️ **Architecture**<br>A service graph from `.architect/architecture.json`, with runtime status on top. | 🌐 **Browser**<br>WebKit tabs per project, or an installed Chromium browser. A console, and send an error to an agent as a task. | 🤖 **Agent runs**<br>Main session, subagents, models and tokens, read from Claude Code transcripts. |
-| ⚙️ **Runtime**<br>Docker containers and the processes in your terminals, mapped to ports. | 💾 **Disk**<br>What each project costs: `node_modules`, build output, worktrees, Docker. | 🌿 **Branches and worktrees**<br>Switch branch, list and create worktrees from the header. |
+| ⚙️ **Runtime**<br>Docker containers and the processes in your terminals, mapped to ports. | 💾 **Disk and Storage**<br>What each project costs, and developer storage on the whole Mac: caches, build folders, worktrees, versions, Docker, with safe cleaning. | 🌿 **Branches and worktrees**<br>Switch branch, list and create worktrees from the header. |
 
 Also:
 
