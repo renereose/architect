@@ -49,6 +49,8 @@ extension Check {
         guard StorageScan.shouldWarn(free: 5 * gb, limitGB: 10, lastWarned: nil), StorageScan.shouldWarn(free: 5 * gb, limitGB: 10, lastWarned: day),
               !StorageScan.shouldWarn(free: 5 * gb, limitGB: 10, lastWarned: Date()), !StorageScan.shouldWarn(free: 50 * gb, limitGB: 10, lastWarned: nil),
               !StorageScan.shouldWarn(free: 5 * gb, limitGB: 0, lastWarned: nil) else { return "low-space warning decided wrongly" }
+        guard StorageScan.searchFolders(chosen: ["/x/code"], projects: ["/x/code/a", "/x/work/b", "/x/c"], home: "/x") == ["/x/code", "/x/work"]
+        else { return "search folders: the projects' parents, without the home folder and without repeats" }
         return nil
     }
 }

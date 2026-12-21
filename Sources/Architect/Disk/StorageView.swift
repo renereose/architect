@@ -91,31 +91,28 @@ struct StorageView: View {
     // MARK: build folders
 
     private var buildControls: some View {
-        VStack(alignment: .leading, spacing: Space.s) {
-            if folders.isEmpty {
-                HStack(spacing: Space.l) {
-                    Button("Choose folders to search…") { choose() }
-                    Text("Architect looks for node_modules, target and other build folders in the folders you choose.")
-                        .font(.ui(.caption)).foregroundStyle(Theme.secondary)
-                }
-            } else {
-                HStack(spacing: Space.s) {
-                    ForEach(folders, id: \.self) { f in
-                        HStack(spacing: Space.xs) {
-                            Text((f as NSString).abbreviatingWithTildeInPath).font(.mono(.caption)).lineLimit(1).truncationMode(.middle)
+        // The folders the projects sit in are searched by themselves; the chosen ones can be taken out again.
+        let searched = StorageScan.searchFolders(chosen: folders, projects: store.projects.map(\.path))
+        return VStack(alignment: .leading, spacing: Space.s) {
+            HStack(spacing: Space.s) {
+                ForEach(searched, id: \.self) { f in
+                    HStack(spacing: Space.xs) {
+                        Text((f as NSString).abbreviatingWithTildeInPath).font(.mono(.caption)).lineLimit(1).truncationMode(.middle)
+                        if folders.contains(f) {
                             Button { setFolders(folders.filter { $0 != f }) } label: { Image(systemName: "xmark").font(.ui(.glyph)) }
                                 .buttonStyle(.plain).help("Stop searching this folder").accessibilityLabel("Remove \(f)")
                         }
-                        .foregroundStyle(Theme.primary).padding(.horizontal, Space.m).frame(height: Height.small)
-                        .background(Theme.selected, in: RoundedRectangle(cornerRadius: Radius.s))
                     }
-                    Button("Add…") { choose() }
-                    Spacer()
-                    Picker("Not changed in", selection: $idleDays) {
-                        Text("any time").tag(0); Text("30 days").tag(30); Text("90 days").tag(90); Text("a year").tag(365)
-                    }
-                    .fixedSize()
+                    .foregroundStyle(Theme.primary).padding(.horizontal, Space.m).frame(height: Height.small)
+                    .background(Theme.selected, in: RoundedRectangle(cornerRadius: Radius.s))
+                    .help(folders.contains(f) ? f : "Searched because a project is in it")
                 }
+                Button("Add folder…") { choose() }
+                Spacer()
+                Picker("Not changed in", selection: $idleDays) {
+                    Text("any time").tag(0); Text("30 days").tag(30); Text("90 days").tag(90); Text("a year").tag(365)
+                }
+                .fixedSize()
             }
         }
         .padding(.horizontal, Space.xxl).padding(.bottom, Space.s)

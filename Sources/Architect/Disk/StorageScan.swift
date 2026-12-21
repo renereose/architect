@@ -17,6 +17,14 @@ enum StorageScan {
         return rows + StorageClaude.scan(home: home, projects: projects)
     }
 
+    /// Where build folders are looked for: the chosen folders, and the folders the projects sit in, since other
+    /// repositories usually live next to them. Never the home folder itself.
+    static func searchFolders(chosen: [String], projects: [String], home: String = DiskScan.home) -> [String] {
+        let parents = projects.map { URL(fileURLWithPath: $0).deletingLastPathComponent().standardized.path }
+        var seen = Set<String>()
+        return (chosen + parents).filter { $0 != home && $0 != "/" && seen.insert($0).inserted }
+    }
+
     /// Whether the row may be removed at all: the last check before anything is trashed or run.
     static func mayRemove(_ item: DiskItem, roots: [String], folders: [String], home: String = DiskScan.home) -> Bool {
         func std(_ s: String) -> String { URL(fileURLWithPath: s).standardized.path }

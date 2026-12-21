@@ -61,7 +61,7 @@ final class DiskModel: ObservableObject {
         free = StorageScan.freeBytes()
         if machineScanning || (!force && (machineScanned.map { Date().timeIntervalSince($0) < 86_400 } ?? false)) { return }
         machineScanning = true
-        let paths = projects.map(\.path), folders = Preferences.shared[.storageScanFolders]
+        let paths = projects.map(\.path), folders = StorageScan.searchFolders(chosen: Preferences.shared[.storageScanFolders], projects: paths)
         Task.detached(priority: .utility) {
             let rows = StorageScan.all(projects: paths, folders: folders)
             await self.finishMachine(rows)
@@ -126,11 +126,11 @@ final class DiskModel: ObservableObject {
         case .none: return "Nothing to remove"
         case .trash:
             let ok = item.section == nil ? item.path.map { DiskScan.mayTrash($0, roots: roots) } ?? false
-                : StorageScan.mayRemove(item, roots: roots, folders: Preferences.shared[.storageScanFolders])
+                : StorageScan.mayRemove(item, roots: roots, folders: StorageScan.searchFolders(chosen: Preferences.shared[.storageScanFolders], projects: roots))
             guard let p = item.path, ok else { return "Refusing to move that path to the Trash." }
             do { try FileManager.default.trashItem(at: URL(fileURLWithPath: p), resultingItemURL: nil); error = nil } catch { return error.localizedDescription }
         case .simRuntime, .simUnavailable, .worktree:
-            guard StorageScan.mayRemove(item, roots: roots, folders: Preferences.shared[.storageScanFolders]) else { return "Refusing to remove that." }
+            guard StorageScan.mayRemove(item, roots: roots, folders: StorageScan.searchFolders(chosen: Preferences.shared[.storageScanFolders], projects: roots)) else { return "Refusing to remove that." }
             let r = item.removal
             error = await Task.detached { StorageScan.run(r) }.value
         case let r:

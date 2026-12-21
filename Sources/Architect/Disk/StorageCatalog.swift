@@ -26,6 +26,8 @@ enum StorageCatalog {
         e("corepack", "Corepack", "Node.js", [".cache/node"]),
         e("prisma", "Prisma engines", "Node.js", [".cache/prisma"]),
         e("cargo-registry", "Cargo registry", "Rust", [".cargo/registry"]),
+        e("sccache", "sccache", "Rust", ["Library/Caches/Mozilla.sccache"], .rebuilds),
+        e("rustup-downloads", "rustup downloads", "Rust", [".rustup/downloads", ".rustup/tmp"]),
         e("cargo-git", "Cargo git checkouts", "Rust", [".cargo/git"]),
         e("godot-shader", "Godot shader cache", "Godot", ["Library/Application Support/Godot/shader_cache"]),
         e("godot-cache", "Godot cache", "Godot", ["Library/Caches/Godot"]),
