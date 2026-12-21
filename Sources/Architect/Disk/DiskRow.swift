@@ -14,16 +14,35 @@ struct DiskRow: View {
         switch item.removal {
         case .trash: return "Move to Trash…"
         case .buildCache: return "Prune build cache…"
+        case .simRuntime, .simUnavailable: return "Delete…"
+        case .worktree: return "Remove worktree…"
         default: return "Delete…"
         }
     }
     private var warning: String {
         switch item.removal {
-        case .trash: return "Moves it to the Trash."
+        case .trash:
+            if item.cost == .reinstall { return "Moves it to the Trash. You will have to install it again." }
+            if item.section == StorageSection.other || item.section == StorageSection.apps { return "Architect does not know this folder. It moves to the Trash." }
+            return "Moves it to the Trash."
+        case .simRuntime, .simUnavailable: return "Deletes the simulator runtime. It can be downloaded again in Xcode."
+        case .worktree: return "Runs git worktree remove. A worktree with changes is refused."
         case .volume: return "Deletes the volume and the data in it. This cannot be undone."
         case .buildCache: return "Deletes all unused build cache."
         default: return "Deletes it from Docker."
         }
+    }
+
+    private var detail: String {
+        var d = item.detail
+        switch item.cost {
+        case .downloadsAgain: d += " · Downloads again"
+        case .rebuilds: d += " · Rebuilds"
+        case .reinstall: d += " · Has to be installed again"
+        case nil: break
+        }
+        if let c = item.changed { d += " · changed \(c.formatted(.relative(presentation: .named)))" }
+        return d
     }
 
     var body: some View {
@@ -31,7 +50,7 @@ struct DiskRow: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(item.name).font(item.path == nil ? .ui(.large) : .mono(.large))
                     .foregroundStyle(Theme.primary).lineLimit(1).truncationMode(.middle)
-                Text(item.detail).font(.ui(.caption)).foregroundStyle(Theme.secondary).lineLimit(1)
+                Text(detail).font(.ui(.caption)).foregroundStyle(Theme.secondary).lineLimit(1)
             }
             Spacer(minLength: 8)
             Rectangle().fill(Theme.line).frame(width: 140, height: 4).overlay(alignment: .leading) {
