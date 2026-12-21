@@ -6,6 +6,12 @@ struct DiskRow: View {
     let item: DiskItem
     let largest: Int64
     let roots: [String]
+    /// Horizontal padding; cards pass 0.
+    var inset = Space.xxl
+    /// Whether the size bar is drawn.
+    var bar = true
+    /// A small coloured pill before the size.
+    var badge: (text: String, color: Color)?
     @State private var confirming = false
     @State private var error: String?
 
@@ -53,15 +59,22 @@ struct DiskRow: View {
                 Text(detail).font(.ui(.caption)).foregroundStyle(Theme.secondary).lineLimit(1)
             }
             Spacer(minLength: 8)
-            Rectangle().fill(Theme.line).frame(width: 140, height: 4).overlay(alignment: .leading) {
-                Rectangle().fill(Theme.accent).frame(width: 140 * CGFloat(item.bytes) / CGFloat(max(largest, 1)), height: 4)
+            if let badge {
+                Text(badge.text).font(.ui(.tiny, .medium)).foregroundStyle(badge.color).lineLimit(1)
+                    .padding(.horizontal, Space.s).padding(.vertical, 2)
+                    .background(badge.color.opacity(0.15), in: RoundedRectangle(cornerRadius: Radius.s))
+            }
+            if bar {
+                Rectangle().fill(Theme.line).frame(width: 140, height: 4).overlay(alignment: .leading) {
+                    Rectangle().fill(Theme.accent).frame(width: 140 * CGFloat(item.bytes) / CGFloat(max(largest, 1)), height: 4)
+                }
             }
             Text(size).font(.mono(.body)).foregroundStyle(Theme.secondary).frame(width: 72, alignment: .trailing)
             Menu { actions } label: { Image(systemName: "ellipsis").foregroundStyle(Theme.secondary) }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width: 24)
                 .help("Actions").accessibilityLabel("Actions for \(item.name)")
         }
-        .padding(.horizontal, Space.xxl).padding(.vertical, Space.s)
+        .padding(.horizontal, inset).padding(.vertical, Space.s)
         .contentShape(Rectangle())
         .contextMenu { actions }
         .confirmationDialog("\(verb.replacingOccurrences(of: "…", with: "")) \(item.name) (\(size))?", isPresented: $confirming) {

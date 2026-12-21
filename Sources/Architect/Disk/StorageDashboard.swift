@@ -4,7 +4,7 @@ import SwiftUI
 struct StorageDashboard: View {
     @EnvironmentObject private var disk: DiskModel
     @EnvironmentObject private var store: Store
-    /// Called with a section name when its legend entry is clicked.
+    /// Called with a view's name when its legend entry is clicked.
     let select: (String) -> Void
 
     static let docker = "Docker"
@@ -41,7 +41,6 @@ struct StorageDashboard: View {
             legend(parts)
             ecosystems
         }
-        .padding(.horizontal, Space.xxl).padding(.vertical, Space.xl)
     }
 
     private func figure(_ value: String, _ caption: String) -> some View {
@@ -83,7 +82,7 @@ struct StorageDashboard: View {
                     }
                     .font(.ui(.caption)).padding(.vertical, 2).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).help("Go to \(p.name)")
+                .buttonStyle(.plain).help("Open \(p.name)")
             }
         }
     }
