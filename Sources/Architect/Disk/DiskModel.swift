@@ -8,18 +8,23 @@ final class DiskModel: ObservableObject {
     @Published private(set) var unclaimed: [DiskItem] = []
     @Published private(set) var dockerNote: String?
     @Published private(set) var scanning = false
+    @Published private(set) var machine: [DiskItem] = []
+    private(set) var machineScanned: Date?
+    private var machineScanning = false
 
-    private struct Saved: Codable { var reports: [String: DiskReport]; var unclaimed: [DiskItem] }
+    private struct Saved: Codable { var reports: [String: DiskReport]; var unclaimed: [DiskItem]; var machine: [DiskItem]?; var machineScanned: Date? }
     private let file = supportDir.appendingPathComponent("disk.json")
 
     init() {
         guard let s = (try? Data(contentsOf: file)).flatMap({ try? JSONDecoder().decode(Saved.self, from: $0) }) else { return }
         reports = Dictionary(uniqueKeysWithValues: s.reports.compactMap { k, v in UUID(uuidString: k).map { ($0, v) } })
         unclaimed = s.unclaimed
+        machine = s.machine ?? []
+        machineScanned = s.machineScanned
     }
 
     private func save() {
-        let s = Saved(reports: Dictionary(uniqueKeysWithValues: reports.map { ($0.key.uuidString, $0.value) }), unclaimed: unclaimed)
+        let s = Saved(reports: Dictionary(uniqueKeysWithValues: reports.map { ($0.key.uuidString, $0.value) }), unclaimed: unclaimed, machine: machine, machineScanned: machineScanned)
         try? JSONEncoder().encode(s).write(to: file, options: .atomic)
     }
 
@@ -49,6 +54,23 @@ final class DiskModel: ObservableObject {
         }
     }
 
+    /// Measures the known developer storage on the Mac; skipped when a scan runs or the last one is under a day old, unless forced.
+    func scanMachine(force: Bool = false) {
+        if machineScanning || (!force && (machineScanned.map { Date().timeIntervalSince($0) < 86_400 } ?? false)) { return }
+        machineScanning = true
+        Task.detached(priority: .utility) {
+            let rows = StorageCatalog.scan()
+            await self.finishMachine(rows)
+        }
+    }
+
+    private func finishMachine(_ rows: [DiskItem]) {
+        machine = rows
+        machineScanned = Date()
+        machineScanning = false
+        save()
+    }
+
     private func setNote(_ n: String?) { dockerNote = n }
     private func publish(_ id: UUID, _ r: DiskReport) { reports[id] = r; save() }
     private func finish(_ rows: [DiskItem]?) {
@@ -71,6 +93,7 @@ final class DiskModel: ObservableObject {
         if error == nil {
             for k in reports.keys { reports[k]?.items.removeAll { $0.id == item.id } }
             unclaimed.removeAll { $0.id == item.id }
+            machine.removeAll { $0.id == item.id }
             save()
         }
         return error

@@ -56,6 +56,7 @@ enum Check {
                MainActor.assumeIsolated { cycles(homePath) })
         report("task views: groups and order, two levels and keys through them, filters, completed window, saved views and an old file, keys as commands", taskViews())
         report("task blocks: lists, headings, quotes and fenced code split from a description", taskBlocks())
+        report("storage catalog: known caches and unknown big cache folders found in a fake home", storageCatalog())
         report("settings schema: defaults, only changes written, unknown keys kept, bad values reported, project overrides, hand edits", settingsSchema(homePath))
         report("updates: versions, release parsing, skip, once a day", updates())
         report("what's new: changelog sections, links, versions shown after an update", whatsNew())

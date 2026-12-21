@@ -1,7 +1,8 @@
 import Foundation
 
 struct DiskItem: Codable, Identifiable, Equatable {
-    enum Kind: String, Codable { case folder, git, other, worktree, transcripts, temp, derivedData, image, volume, container, buildCache }
+    enum Kind: String, Codable { case folder, git, other, worktree, transcripts, temp, derivedData, image, volume, container, buildCache, cache }
+    enum Cost: String, Codable { case downloadsAgain, rebuilds, reinstall }
     enum Removal: Codable, Equatable { case none, trash, image(String), volume(String), container(String), buildCache }
     var id: String
     var kind: Kind
@@ -10,6 +11,8 @@ struct DiskItem: Codable, Identifiable, Equatable {
     var bytes: Int64
     var path: String?
     var removal: Removal
+    var section: String? = nil
+    var cost: Cost? = nil
 }
 
 struct DiskReport: Codable {
