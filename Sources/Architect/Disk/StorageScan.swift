@@ -11,22 +11,68 @@ enum StorageScan {
     /// Every row of the Storage sheet except Docker. `projects` are the folders of Architect's projects, `folders` the
     /// ones the owner chose to search for build folders.
     static func all(home: String = DiskScan.home, projects: [String], folders: [String]) -> [DiskItem] {
-        StorageCatalog.scan(home: home)
+        var rows = StorageCatalog.scan(home: home) + StorageBuildFolders.scan(folders: folders, projects: projects)
+        rows += StorageVersions.scan(home: home, active: StorageVersions.active(home: home))
+        if home == DiskScan.home { rows += StorageVersions.simulators() }
+        return rows + StorageClaude.scan(home: home, projects: projects)
     }
 
     /// Whether the row may be removed at all: the last check before anything is trashed or run.
     static func mayRemove(_ item: DiskItem, roots: [String], folders: [String], home: String = DiskScan.home) -> Bool {
-        false
+        func std(_ s: String) -> String { URL(fileURLWithPath: s).standardized.path }
+        func parent(_ s: String) -> String { URL(fileURLWithPath: s).deletingLastPathComponent().path }
+        let h = std(home)
+        if case .simRuntime = item.removal, item.section == StorageSection.versions { return true }
+        guard let raw = item.path, raw.hasPrefix("/"), !raw.split(separator: "/").contains(where: { $0 == ".." || $0 == "." }) else { return false }
+        let p = std(raw)
+        if [h, h + "/Library", h + "/.cache", h + "/Library/Caches"].contains(p) { return false }
+        if (try? FileManager.default.attributesOfItem(atPath: p))?[.type] as? FileAttributeType == .typeSymbolicLink { return false }
+        switch item.section {
+        case StorageSection.caches:
+            return StorageCatalog.entries.contains { $0.paths.contains { h + "/" + $0 == p } }
+        case StorageSection.other: return parent(p) == h + "/.cache"
+        case StorageSection.apps: return parent(p) == h + "/Library/Caches"
+        case StorageSection.build:
+            let r = roots.map(std)
+            return StorageBuildFolders.hasMarker(forFolderAt: p) && folders.map(std).contains { p.hasPrefix($0 + "/") }
+                && !r.contains { p == $0 || p.hasPrefix($0 + "/") }
+        case StorageSection.versions:
+            return item.removal == .trash && StorageVersions.roots.contains { h + "/" + $0.path == parent(p) }
+        case StorageSection.claude:
+            switch item.removal {
+            case .trash: return parent(p) == h + "/.claude/projects"
+            case .worktree(let repo, _): return roots.map(std).contains(std(repo)) && parent(p) == std(repo) + "/.claude/worktrees"
+            default: return false
+            }
+        default: return false
+        }
     }
 
     /// Runs the removal of a row that is neither the Trash nor Docker (simulators, worktrees). An error message, or nil.
     static func run(_ removal: DiskItem.Removal) -> String? {
-        "Not supported yet"
+        switch removal {
+        case .simRuntime(let id): return xcrun(["simctl", "runtime", "delete", id])
+        case .simUnavailable: return xcrun(["simctl", "delete", "unavailable"])
+        case .worktree(let repo, let path):
+            let r = Git.run(["worktree", "remove", path], in: repo)
+            return r.ok ? nil : r.out
+        default: return "Nothing to remove"
+        }
+    }
+
+    private static func xcrun(_ args: [String]) -> String? {
+        let r = DiskScan.run("/usr/bin/xcrun", args)
+        return r.ok ? nil : (r.err.isEmpty ? "xcrun failed" : r.err)
     }
 
     /// Stopped containers, dangling images and the build cache, never volumes. An error message, or nil.
     static func dockerUnused() -> String? {
-        "Not supported yet"
+        guard let bin = DiskScan.dockerBinary() else { return "Docker not found" }
+        for args in [["container", "prune", "-f"], ["image", "prune", "-f"], ["builder", "prune", "-f"]] {
+            let r = DiskScan.run(bin, args)
+            if !r.ok { return r.err.isEmpty ? "Docker failed" : r.err }
+        }
+        return nil
     }
 
     /// Bytes the home volume has free for the user's files.

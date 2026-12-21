@@ -35,7 +35,7 @@ struct DockerData {
 /// Blocking disk measuring and Docker parsing. Call off the main actor.
 enum DiskScan {
     static let culprits: Set<String> = ["node_modules", ".build", "build", "dist", "target", ".next", ".nuxt", ".turbo", ".cache", ".venv",
-        "venv", "__pycache__", ".gradle", "Pods", "DerivedData", "coverage", "logs", "tmp", ".pytest_cache", ".mypy_cache", "vendor"]
+        "venv", "__pycache__", ".gradle", "Pods", "DerivedData", "coverage", "logs", "tmp", ".pytest_cache", ".mypy_cache", "vendor", ".godot", ".import"]
     static let minBytes: Int64 = 1_000_000
     static let home = NSHomeDirectory()
 
@@ -108,7 +108,7 @@ enum DiskScan {
                 // folder that git does not ignore may be source.
                 let kept = !isGit && repo && !Git.run(["check-ignore", "-q", rel], in: root).ok
                 items.append(DiskItem(id: "folder:" + url.path, kind: isGit ? .git : .folder, name: rel,
-                                      detail: isGit ? "Git history" : kept ? "Folder · not ignored by git" : "Folder", bytes: du(url.path),
+                                      detail: isGit ? "Git history" : kept ? "Folder · not ignored by git" : StorageBuildFolders.label(forFolderAt: url.path) ?? "Folder", bytes: du(url.path),
                                       path: url.path, removal: isGit || kept ? .none : .trash))
             }
         }
