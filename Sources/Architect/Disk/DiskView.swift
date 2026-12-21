@@ -1,10 +1,14 @@
 import SwiftUI
 
-/// The Disk tab: what this project costs in disk space, largest first. Machine-wide Docker data is in DockerDataView.
+/// The Disk tab: what this project costs in disk space, largest first. Machine-wide Docker data is in StorageView.
 struct DiskView: View {
     @EnvironmentObject private var disk: DiskModel
     @EnvironmentObject private var store: Store
     let project: Project
+    @State private var confirmingClean = false
+    @State private var errors: [String] = []
+
+    private var buildRows: [DiskItem] { (disk.reports[project.id]?.items ?? []).filter { $0.kind == .folder && $0.removal == .trash } }
 
     private func sorted(_ items: [DiskItem]) -> [DiskItem] { items.sorted { $0.bytes > $1.bytes } }
 
@@ -40,8 +44,18 @@ struct DiskView: View {
             Spacer()
             if let note = disk.dockerNote { Text(note).font(.ui(.body)).foregroundStyle(Theme.accent) }
             if disk.scanning { ProgressView().controlSize(.small) }
+            Button("Clean build data…") { confirmingClean = true }.disabled(buildRows.isEmpty)
             Button("Rescan") { disk.scan(projects: store.projects) }.disabled(disk.scanning)
         }
         .padding(.horizontal, Space.xxl).padding(.vertical, Space.xl)
+        .confirmationDialog("Move \(buildRows.count) folders (\(ByteCountFormatter.string(fromByteCount: buildRows.reduce(0) { $0 + $1.bytes }, countStyle: .file))) to the Trash?", isPresented: $confirmingClean) {
+            Button("Move to Trash", role: .destructive) {
+                let rows = buildRows, roots = store.projects.map(\.path)
+                Task { errors = await disk.removeAll(rows, roots: roots) }
+            }
+        } message: { Text("Build folders and packages of this project. They are made again by the next build or install.") }
+        .alert("Could not remove everything", isPresented: Binding(get: { !errors.isEmpty }, set: { if !$0 { errors = [] } })) {
+            Button("OK") {}
+        } message: { Text(errors.joined(separator: "\n")) }
     }
 }

@@ -5,7 +5,7 @@ struct SidebarView: View {
     @EnvironmentObject private var terminals: Terminals
     @EnvironmentObject private var disk: DiskModel
     @EnvironmentObject private var browser: BrowserModel
-    @State private var showingDocker = false
+    @State private var showingStorage = false
     @Binding var selection: Project.ID?
     @Binding var tab: ProjectTab
     let addProject: () -> Void
@@ -23,6 +23,33 @@ struct SidebarView: View {
     @State private var dragged: String?
     @State private var over: String?
 
+    /// The footer: free space, what can be cleaned, a capacity bar; opens the Storage sheet.
+    private var storageRow: some View {
+        let total = max(StorageScan.totalBytes(), 1), low = Double(disk.free) / Double(total) < 0.1
+        let clean = disk.cleanable.reduce(Int64(0)) { $0 + $1.bytes }
+        func text(_ b: Int64) -> String { ByteCountFormatter.string(fromByteCount: b, countStyle: .file) }
+        return Button { showingStorage = true } label: {
+            VStack(spacing: Space.xs) {
+                HStack(spacing: Space.m) {
+                    Image(systemName: "internaldrive").font(.ui(.caption))
+                    Text("Storage").layoutPriority(1)
+                    Spacer(minLength: Space.s)
+                    Text("\(text(disk.free)) free" + (clean > 0 ? " · \(text(clean)) to clean" : "")).lineLimit(1).truncationMode(.tail)
+                }
+                .font(.ui(.caption)).foregroundStyle(Theme.secondary).lineLimit(1)
+                Rectangle().fill(Theme.line).frame(height: 3).overlay(alignment: .leading) {
+                    GeometryReader { g in
+                        Rectangle().fill(low ? Theme.accent : Theme.secondary).frame(width: g.size.width * CGFloat(max(total - disk.free, 0)) / CGFloat(total))
+                    }
+                }
+            }
+            .padding(.horizontal, Space.m).padding(.vertical, Space.s)
+        }
+        .buttonStyle(RowStyle()).help("Developer storage on this Mac")
+        .padding(.leading, Space.m).padding(.trailing, Space.xxs).padding(.vertical, Space.m)
+        .sheet(isPresented: $showingStorage) { StorageView().environmentObject(disk).environmentObject(store) }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: Space.xxs) {
@@ -38,22 +65,7 @@ struct SidebarView: View {
                 }
                 .padding(.leading, Space.m).padding(.trailing, Space.xxs).padding(.vertical, Space.xs)
             }
-            if !disk.unclaimed.isEmpty {
-                Button { showingDocker = true } label: {
-                    HStack(spacing: Space.m) {
-                        Image(systemName: "shippingbox").font(.ui(.caption))
-                        Text("Unclaimed Docker data")
-                        Spacer()
-                        Text(ByteCountFormatter.string(fromByteCount: disk.unclaimedTotal, countStyle: .file))
-                    }
-                    .font(.ui(.caption)).foregroundStyle(Theme.secondary).lineLimit(1)
-                    .padding(.horizontal, Space.m).frame(height: Height.control)
-                    
-                }
-                .buttonStyle(RowStyle()).help("Show all Docker data on this machine")
-                .padding(.leading, Space.m).padding(.trailing, Space.xxs).padding(.vertical, Space.m)
-                .sheet(isPresented: $showingDocker) { DockerDataView().environmentObject(disk).environmentObject(store) }
-            }
+            storageRow
         }
         .confirmationDialog("Remove \(removing?.name ?? "")?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { project in
             Button("Remove", role: .destructive) { remove(project) }
