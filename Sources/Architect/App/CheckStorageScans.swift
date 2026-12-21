@@ -45,6 +45,10 @@ extension Check {
         for good in [npm, other, node] where !may(good) { return "mayRemove refused \(good.path ?? "")" }
         try? fm.removeItem(atPath: work + "/node/package.json")
         if may(node) { return "mayRemove allowed a build folder without its marker file" }
+        let gb: Int64 = 1_000_000_000, day = Date().addingTimeInterval(-90_000)
+        guard StorageScan.shouldWarn(free: 5 * gb, limitGB: 10, lastWarned: nil), StorageScan.shouldWarn(free: 5 * gb, limitGB: 10, lastWarned: day),
+              !StorageScan.shouldWarn(free: 5 * gb, limitGB: 10, lastWarned: Date()), !StorageScan.shouldWarn(free: 50 * gb, limitGB: 10, lastWarned: nil),
+              !StorageScan.shouldWarn(free: 5 * gb, limitGB: 0, lastWarned: nil) else { return "low-space warning decided wrongly" }
         return nil
     }
 }

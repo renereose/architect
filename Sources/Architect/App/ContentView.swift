@@ -58,6 +58,10 @@ struct ContentView: View {
             try? await Task.sleep(for: .seconds(2))
             disk.scan(projects: store.projects)
             disk.scanMachine(projects: store.projects)
+            while !Task.isCancelled {  // ponytail: a 10-minute loop, not a volume watcher
+                disk.checkSpace()
+                try? await Task.sleep(for: .seconds(600))
+            }
         }
         .sheet(isPresented: $preferences.welcome) {
             store.save()  // however it was closed, it does not come back by itself

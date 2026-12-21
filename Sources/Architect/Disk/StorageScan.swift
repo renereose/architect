@@ -75,6 +75,12 @@ enum StorageScan {
         return nil
     }
 
+    /// Whether to warn about a nearly full disk now: under the limit, and not warned since it was last over it or within a day.
+    static func shouldWarn(free: Int64, limitGB: Int, lastWarned: Date?, now: Date = Date()) -> Bool {
+        guard limitGB > 0, free > 0, free < Int64(limitGB) * 1_000_000_000 else { return false }
+        return lastWarned.map { now.timeIntervalSince($0) > 86_400 } ?? true
+    }
+
     /// Bytes the home volume has free for the user's files.
     static func freeBytes() -> Int64 {
         let v = try? URL(fileURLWithPath: DiskScan.home).resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeTotalCapacityKey])

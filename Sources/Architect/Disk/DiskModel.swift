@@ -76,6 +76,18 @@ final class DiskModel: ObservableObject {
         save()
     }
 
+    /// Reads free space and posts one notice when it is under the limit in Settings; again only after a day, or after it was over the limit.
+    func checkSpace() {
+        free = StorageScan.freeBytes()
+        let limit = Preferences.shared[.storageWarnBelowGB], key = "storageWarned"
+        let last = UserDefaults.standard.object(forKey: key) as? Date
+        if free >= Int64(limit) * 1_000_000_000 { UserDefaults.standard.removeObject(forKey: key); return }
+        guard StorageScan.shouldWarn(free: free, limitGB: limit, lastWarned: last) else { return }
+        UserDefaults.standard.set(Date(), forKey: key)
+        let size = ByteCountFormatter.string(fromByteCount: free, countStyle: .file)
+        Notices.shared.post(title: "Disk almost full", "Only \(size) free. Storage in the sidebar shows what can be cleaned.", id: "storage-low")
+    }
+
     /// What "Clean all" covers: caches that download again or rebuild, and build folders untouched for 90 days.
     var cleanable: [DiskItem] {
         machine.filter { i in
