@@ -41,7 +41,7 @@ enum StorageScan {
         case StorageSection.claude:
             switch item.removal {
             case .trash: return parent(p) == h + "/.claude/projects"
-            case .worktree(let repo, _): return roots.map(std).contains(std(repo)) && parent(p) == std(repo) + "/.claude/worktrees"
+            case .worktree(let repo, let path): return path == raw && roots.map(std).contains(std(repo)) && parent(p) == std(repo) + "/.claude/worktrees"
             default: return false
             }
         default: return false
