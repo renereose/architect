@@ -2,8 +2,8 @@ import Foundation
 
 /// The sections of the Storage sheet, as stored in `DiskItem.section`.
 enum StorageSection {
-    static let caches = "Caches", build = "Build folders", versions = "Versions", claude = "Claude", other = "Other", apps = "App caches"
-    static let order = [caches, build, versions, claude, other, apps]
+    static let caches = "Caches", build = "Build folders", versions = "Versions", claude = "Claude", worktrees = "Worktrees", other = "Other", apps = "App caches"
+    static let order = [caches, build, worktrees, versions, claude, other, apps]
 }
 
 /// Developer storage on the whole Mac. Blocking: call off the main actor.
@@ -14,7 +14,7 @@ enum StorageScan {
         var rows = StorageCatalog.scan(home: home) + StorageBuildFolders.scan(folders: folders, projects: projects)
         rows += StorageVersions.scan(home: home, active: StorageVersions.active(home: home))
         if home == DiskScan.home { rows += StorageVersions.simulators() }
-        return rows + StorageClaude.scan(home: home, projects: projects)
+        return rows + StorageClaude.scan(home: home, projects: projects) + StorageWorktrees.scan(projects: projects, home: home)
     }
 
     /// Where build folders are looked for: the chosen folders, and the folders the projects sit in, since other
@@ -46,12 +46,11 @@ enum StorageScan {
                 && !r.contains { p == $0 || p.hasPrefix($0 + "/") }
         case StorageSection.versions:
             return item.removal == .trash && StorageVersions.roots.contains { h + "/" + $0.path == parent(p) }
-        case StorageSection.claude:
-            switch item.removal {
-            case .trash: return parent(p) == h + "/.claude/projects"
-            case .worktree(let repo, let path): return path == raw && roots.map(std).contains(std(repo)) && parent(p) == std(repo) + "/.claude/worktrees"
-            default: return false
-            }
+        case StorageSection.claude: return item.removal == .trash && parent(p) == h + "/.claude/projects"
+        case StorageSection.worktrees:
+            // Only a path git itself lists as another worktree of one of the projects.
+            guard case .worktree(let repo, let path) = item.removal, path == raw, roots.map(std).contains(std(repo)) else { return false }
+            return DiskScan.worktrees(repo).contains { $0.realPath == p.realPath }
         default: return false
         }
     }

@@ -15,6 +15,10 @@ struct DiskItem: Codable, Identifiable, Equatable {
     var cost: Cost? = nil
     /// When the repository a build folder belongs to was last changed.
     var changed: Date? = nil
+    /// The project folder a worktree belongs to.
+    var owner: String? = nil
+    /// For a worktree: whether the main branch already has all of its commits and nothing is uncommitted.
+    var merged: Bool? = nil
 }
 
 struct DiskReport: Codable {

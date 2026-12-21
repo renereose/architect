@@ -35,18 +35,6 @@ enum StorageClaude {
                                   detail: gone ? "Transcripts · folder no longer exists" : "Transcripts", bytes: bytes, path: path, removal: .trash,
                                   section: StorageSection.claude))
         }
-        for project in projects {
-            let dir = project + "/.claude/worktrees"
-            for name in ((try? fm.contentsOfDirectory(atPath: dir)) ?? []).sorted() {
-                let path = dir + "/" + name
-                guard (try? fm.attributesOfItem(atPath: path))?[.type] as? FileAttributeType == .typeDirectory else { continue }
-                let branch = Git.run(["rev-parse", "--abbrev-ref", "HEAD"], in: path)
-                let when = Git.run(["log", "-1", "--format=%ct"], in: path)
-                items.append(DiskItem(id: "worktree:" + path, kind: .worktree, name: path.abbreviatingHome, detail: "Agent worktree · " + (branch.ok ? branch.out : "unknown"),
-                                      bytes: DiskScan.du(path), path: path, removal: .worktree(repo: project, path: path), section: StorageSection.claude,
-                                      changed: when.ok ? TimeInterval(when.out).map { Date(timeIntervalSince1970: $0) } : nil))
-            }
-        }
         return items
     }
 }

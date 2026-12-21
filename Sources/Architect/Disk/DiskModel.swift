@@ -88,6 +88,17 @@ final class DiskModel: ObservableObject {
         Notices.shared.post(title: "Disk almost full", "Only \(size) free. Storage in the sidebar shows what can be cleaned.", id: "storage-low")
     }
 
+    /// Looks at the projects' worktrees again: which exist, and which are already in main.
+    func recheckWorktrees(projects: [Project]) async {
+        let paths = projects.map(\.path)
+        let rows = await Task.detached { StorageWorktrees.scan(projects: paths) }.value
+        machine = machine.filter { $0.section != StorageSection.worktrees } + rows
+        save()
+    }
+
+    /// Worktrees that can go without losing anything: all commits are in main and nothing is uncommitted.
+    var mergedWorktrees: [DiskItem] { machine.filter { $0.section == StorageSection.worktrees && $0.merged == true } }
+
     /// What "Clean all" covers: caches that download again or rebuild, and build folders untouched for 90 days.
     var cleanable: [DiskItem] {
         machine.filter { i in
