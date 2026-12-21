@@ -14,6 +14,7 @@ extension Setting {
         .editorAutosave, .editorAutosaveDelay, .editorTrimTrailingWhitespace, .editorInsertFinalNewline, .editorMaxFileSizeMB, .editorHiddenFolders,
         .notificationsClaudeFinished, .notificationsClaudeNeedsInput, .notificationsSound,
         .browserHomePage, .browserOpenConsole, .browserEngine,
+        .storageScanFolders, .storageWarnBelowGB,
         .keys,
     ]
 
@@ -121,6 +122,13 @@ extension Setting {
     static let notificationsClaudeNeedsInput = bool("notifications.claudeNeedsInput", true, "When Claude needs you",
         "A notice when Claude Code waits for an answer or a permission.").askedOnFirstRun(31)
     static let notificationsSound = bool("notifications.sound", true, "Sound", "Notices play the system sound.")
+
+    // MARK: Storage
+
+    static let storageScanFolders = list("storage.scanFolders", [], "Folders to search for build folders",
+        "Storage looks here for node_modules, target and the like, besides the folders your projects are in.")
+    static let storageWarnBelowGB = int("storage.warnBelowGB", 10, "Warn when free space is below",
+        "In gigabytes. 0 turns the warning off.", in: 0...500)
 
     // MARK: Browser
 

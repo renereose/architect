@@ -18,7 +18,7 @@ extension Check {
             if case .failure(let e) = s.check(s.defaultValue.json) { return "the default of \(s.key) \(e.reason)" }
             guard s.kind != .choice || s.options.count == s.optionTitles.count else { return "\(s.key) names a choice twice or not at all" }
         }
-        guard p.sections == ["general", "appearance", "terminal", "editor", "notifications", "browser", "keys"],
+        guard p.sections == ["general", "appearance", "terminal", "editor", "notifications", "browser", "storage", "keys"],
               p.declarations(in: "keys").map(\.key) == ["keys"] else { return "sections: \(p.sections)" }
         guard Setting.words("onFocusChange") == "On focus change", Setting.generalStartupTab.options[1] == "overview", Setting.generalStartupTab.optionTitles[1] == "Overview" else { return "option titles" }
 

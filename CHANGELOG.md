@@ -4,10 +4,20 @@ All notable changes are listed here, in the form of [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-21
+
 ### Added
 
+- Storage: the sidebar's bottom row shows the free space on the disk and opens a sheet with developer storage on the whole Mac. It has views for your projects, their git worktrees, package caches (Node.js, Rust, Godot, Python, Go, Gradle and Maven, Xcode, CocoaPods, Homebrew), build folders next to your projects, installed versions, Claude transcripts of folders that are gone, Docker, and large cache folders it does not know. Every row says what cleaning costs, folders go to the Trash, and "Clean all" covers only what downloads again or rebuilds. See [docs/FEATURES.md](docs/FEATURES.md).
+- Worktrees in Storage say whether main already has their commits, and "Remove merged" removes those that have nothing uncommitted. Their branches are kept.
+- A notice when the disk falls under 10 GB free, at most once a day (`storage.warnBelowGB`).
+- The Disk tab recognises Godot and Rust build data, and has "Clean build data…" for what git ignores.
 - Task descriptions show headings, lists, quotes and code blocks as such, instead of as plain text with their markdown signs.
 - The board's single-key shortcuts can be changed to another single key in Settings › Keyboard.
+
+### Changed
+
+- The "Unclaimed Docker data" row and its sheet are now the Docker view of Storage, with "Remove unused" for stopped containers, dangling images and the build cache. Volumes are never removed in bulk.
 
 ## [0.5.1] - 2026-12-19
 
@@ -100,7 +110,8 @@ First release.
 - Git branches and worktrees, a Monaco code editor, and disk usage.
 - Agent runs, skills and agents, runtime (Docker and ports), architecture map, browser, and overview.
 
-[Unreleased]: https://github.com/renereose/architect/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/renereose/architect/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/renereose/architect/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/renereose/architect/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/renereose/architect/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/renereose/architect/compare/v0.3.1...v0.4.0

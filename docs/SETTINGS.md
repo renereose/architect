@@ -123,6 +123,13 @@ A shortcut is text such as `cmd+shift+p`: modifiers `cmd`, `shift`, `alt` (or `o
 | `notifications.claudeNeedsInput` | true or false | `true` | A notice when Claude Code waits for an answer or a permission. Asked in the welcome wizard. |
 | `notifications.sound` | true or false | `true` | Notices play the system sound. |
 
+### Storage
+
+| Key | Type and values | Default | What it does |
+| --- | --- | --- | --- |
+| `storage.scanFolders` | list of text | `[]` | Storage looks here for node_modules, target and the like, besides the folders your projects are in. |
+| `storage.warnBelowGB` | whole number 0 to 500 | `10` | In gigabytes. 0 turns the warning off. |
+
 ### Browser
 
 | Key | Type and values | Default | What it does |

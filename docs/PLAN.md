@@ -171,6 +171,45 @@ diagram and browser.
      list (`Terminal/SavedTerminals.swift`). When the daemon was gone, shells start again under their old ids; a terminal
      Claude ran in is not started, and its pane offers Resume (`Terminals.bringBack`).
 
+26. **Storage (done; simulators, worktree removal and Docker in bulk not yet tried by hand).** Numbered 26 because 25, ticket
+    runs, is planned on its own branch. The Disk tab says what one project costs. Most developer storage belongs to no project: package
+    caches, toolchains, simulators, browsers downloaded by test tools, and build folders in repositories that were never
+    added. The sidebar footer's "Unclaimed Docker data" row becomes **Storage**: free space on the disk and what can be
+    cleaned, always shown. It opens the Storage sheet, which replaces the Docker data sheet.
+   - **Views of the sheet**, in a rail on the left, each with its total: Overview, Projects, Worktrees, Caches, Build
+     folders, Versions, Claude, Docker (as today), Other, App caches. The code is in `Disk/Storage*.swift`.
+   - **Caches** come from one built-in table, a row per known location: name, ecosystem, paths, what cleaning costs, and
+     how to clean. Node.js (npm, pnpm, Yarn, Bun, the Playwright, Puppeteer, Cypress and Electron downloads), Rust (the Cargo
+     registry and git checkouts), Godot (shader cache, export templates), Python (pip, uv, Poetry), Go, Gradle and Maven,
+     Xcode (DerivedData, archives, device support, simulator caches), CocoaPods, Homebrew. Adding a tool is one entry.
+   - **Other** and **App caches** are every folder over 100 MB in `~/.cache` and in `~/Library/Caches` that the table does
+     not know. On the first
+     Mac measured, the largest single item (19 GB) was one of these. It can be revealed and moved to the Trash, and is never
+     part of "Clean all".
+   - **Build folders** are `node_modules`, `target`, `.godot`, `.build`, `.venv` and the like, found in the folders your
+     projects sit in and in folders you choose (`storage.scanFolders`), without the projects' own worktrees. A folder counts only next to its marker file
+     (`package.json`, `Cargo.toml`, `project.godot`), and shows when the repository was last changed, so old ones can be
+     picked together.
+   - **Versions** are things you installed and may still need, one row each: Node versions (nvm, fnm, Volta), Rust
+     toolchains, Python versions (pyenv), simulator runtimes, Godot export templates per version. Never cleaned in bulk.
+   - **Worktrees** lists every project's git worktrees and says whether main already has their commits. "Remove merged"
+     removes those with nothing uncommitted, without force, and keeps their branches.
+   - **Claude** is transcripts of folders that no longer exist. Temp files are not scanned yet.
+   - **Cleaning.** Every row says what cleaning costs: "downloads again", "rebuilds", or "has to be installed again". Folders
+     go to the Trash, so they can be put back. A tool's own command runs only where the Trash cannot do it (Docker,
+     simulators, worktrees). "Clean all" covers only rows that download again or rebuild, lists them with sizes first, and asks once.
+     Only paths from the table, from a build folder scan or from the two cache folders can be removed at all.
+   - **Measuring** runs when the sheet opens and at most once a day in the background, never on every launch; the last
+     result is kept, so the footer has a number at once.
+   - **The Disk tab** gets the same marker rule (so Godot and Rust projects show their build data) and a "Clean build
+     data" button for what git ignores.
+   - **Low on space.** A notification when the disk falls under 10 GB free (`storage.warnBelowGB`), at most once a day.
+     A click on it does not open the sheet yet.
+   - **Waves:** (1) the sheet with caches and cleaning, (2) build folders and the Disk tab, (3) versions, Claude
+     leftovers, Docker in bulk and the warning.
+   - **Not now:** a map of the whole disk (DaisyDisk and GrandPerspective do that), cleaning on a schedule, entries added
+     by plugins, anything outside developer storage.
+
 ## Later
 
 Git worktree per task, cross-project "needs you" inbox, cost per task,

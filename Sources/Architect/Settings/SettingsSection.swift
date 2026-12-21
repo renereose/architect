@@ -1,6 +1,6 @@
 import Foundation
 
-/// A section of the Settings window: a row in its sidebar. The ten below always show, in this order; a section that
+/// A section of the Settings window: a row in its sidebar. The eleven below always show, in this order; a section that
 /// only a run-time declaration or a custom pane names is added before Advanced, so a plugin's settings appear by themselves.
 struct SettingsSection: Identifiable, Equatable {
     let id: String
@@ -18,6 +18,7 @@ struct SettingsSection: Identifiable, Equatable {
         .init(id: "agents", title: "Agents", icon: "sparkles", blurb: "Claude Code and the other coding agents Architect works with."),
         .init(id: "notifications", title: "Notifications", icon: "bell", blurb: "When Architect tells you that an agent finished or needs you."),
         .init(id: "browser", title: "Browser", icon: "globe", blurb: "The browser tab: home page and console."),
+        .init(id: "storage", title: "Storage", icon: "internaldrive", blurb: "Where Storage looks for build folders, and when it warns about a full disk."),
         .init(id: "plugins", title: "Plugins", icon: "puzzlepiece.extension", blurb: "Plugins you install, and their settings, will be listed here."),
         .init(id: "advanced", title: "Advanced", icon: "wrench.and.screwdriver", blurb: "The data folder, settings.json and starting over."),
     ]

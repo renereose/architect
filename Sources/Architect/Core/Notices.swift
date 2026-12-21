@@ -32,6 +32,17 @@ final class Notices: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
+    /// A notice that belongs to no project, such as a nearly full disk. One per `id`.
+    func post(title: String, _ text: String, id: String) {
+        guard let center else { return }
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = text
+        center.requestAuthorization(options: [.alert, .sound]) { allowed, _ in
+            if allowed { center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil)) }
+        }
+    }
+
     func post(_ text: String, for project: Project, sound: Bool = true) {
         guard let center else { NSApp.requestUserAttention(.informationalRequest); return }  // the Dock icon bounces instead
         let content = UNMutableNotificationContent()

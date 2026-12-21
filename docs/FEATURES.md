@@ -82,6 +82,7 @@ Not shown, because they are empty with demo data.
 - **Agent runs:** main session, subagents, model per agent, tokens, and the briefs and results passed between them, read from Claude Code's transcripts.
 - **Runtime:** `docker ps`, `docker compose ps` and the processes in your terminals, with listening ports mapped to projects.
 - **Disk:** each project's folder by the usual culprits (`node_modules`, `.build`, `target`, `dist`, caches, logs), git worktrees and Docker data. Delete actions always ask first; folders go to the Trash, and only when git ignores them.
+- **Storage** (the sidebar's bottom row, which shows the free space): developer storage on the whole Mac, in views. Overview, your projects, their git worktrees with whether main already has their commits, package caches (npm, pnpm, Yarn, Bun, Cargo, pip, Gradle, Xcode, Homebrew and more), build folders next to your projects (`node_modules`, `target`, `.godot`, `.venv`), installed versions (Node, Rust toolchains, Python, Godot export templates), Claude transcripts of folders that are gone, Docker, and large cache folders it does not know. Every row says what cleaning costs: it downloads again, rebuilds, or has to be installed again. Folders go to the Trash; "Clean all" covers only what downloads again or rebuilds, and asks first with the list. "Remove merged" removes worktrees whose commits are all in main and that have nothing uncommitted, and keeps their branches. A notice warns when the disk falls under 10 GB free.
 
 ## 🌿 Branches and worktrees
 

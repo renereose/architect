@@ -1,8 +1,9 @@
 import Foundation
 
 struct DiskItem: Codable, Identifiable, Equatable {
-    enum Kind: String, Codable { case folder, git, other, worktree, transcripts, temp, derivedData, image, volume, container, buildCache }
-    enum Removal: Codable, Equatable { case none, trash, image(String), volume(String), container(String), buildCache }
+    enum Kind: String, Codable { case folder, git, other, worktree, transcripts, temp, derivedData, image, volume, container, buildCache, cache }
+    enum Cost: String, Codable { case downloadsAgain, rebuilds, reinstall }
+    enum Removal: Codable, Equatable { case none, trash, image(String), volume(String), container(String), buildCache, simRuntime(String), simUnavailable, worktree(repo: String, path: String) }
     var id: String
     var kind: Kind
     var name: String
@@ -10,6 +11,14 @@ struct DiskItem: Codable, Identifiable, Equatable {
     var bytes: Int64
     var path: String?
     var removal: Removal
+    var section: String? = nil
+    var cost: Cost? = nil
+    /// When the repository a build folder belongs to was last changed.
+    var changed: Date? = nil
+    /// The project folder a worktree belongs to.
+    var owner: String? = nil
+    /// For a worktree: whether the main branch already has all of its commits and nothing is uncommitted.
+    var merged: Bool? = nil
 }
 
 struct DiskReport: Codable {
@@ -30,7 +39,7 @@ struct DockerData {
 /// Blocking disk measuring and Docker parsing. Call off the main actor.
 enum DiskScan {
     static let culprits: Set<String> = ["node_modules", ".build", "build", "dist", "target", ".next", ".nuxt", ".turbo", ".cache", ".venv",
-        "venv", "__pycache__", ".gradle", "Pods", "DerivedData", "coverage", "logs", "tmp", ".pytest_cache", ".mypy_cache", "vendor"]
+        "venv", "__pycache__", ".gradle", "Pods", "DerivedData", "coverage", "logs", "tmp", ".pytest_cache", ".mypy_cache", "vendor", ".godot", ".import"]
     static let minBytes: Int64 = 1_000_000
     static let home = NSHomeDirectory()
 
@@ -103,7 +112,7 @@ enum DiskScan {
                 // folder that git does not ignore may be source.
                 let kept = !isGit && repo && !Git.run(["check-ignore", "-q", rel], in: root).ok
                 items.append(DiskItem(id: "folder:" + url.path, kind: isGit ? .git : .folder, name: rel,
-                                      detail: isGit ? "Git history" : kept ? "Folder · not ignored by git" : "Folder", bytes: du(url.path),
+                                      detail: isGit ? "Git history" : kept ? "Folder · not ignored by git" : StorageBuildFolders.label(forFolderAt: url.path) ?? "Folder", bytes: du(url.path),
                                       path: url.path, removal: isGit || kept ? .none : .trash))
             }
         }
