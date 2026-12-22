@@ -290,6 +290,8 @@ fn main() {
             // git
 
             // storage
+            storage::storage_space, storage::storage_group, storage::storage_project, storage::storage_folder,
+            storage::storage_remove, storage::storage_docker_prune,
 
             // scans
 
