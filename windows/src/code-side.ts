@@ -6,6 +6,8 @@ import type { Project } from "./model";
 import { button, confirm, count, element, fail, run } from "./ui";
 
 interface Entry { name: string; dir: boolean }
+/** Changed files by path, as git has it: M, A, U or D. */
+export type Marks = Map<string, string>;
 
 const parentOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf("/")));
 const join = (dir: string, name: string) => (dir ? `${dir}/${name}` : name);
@@ -34,9 +36,10 @@ export class Tree {
   private all = new Map<string, Folders>();
   private project!: Project;
   private drawn = "";
+  marks: Marks = new Map();
 
   private tabs: {
-    open(path: string): void;
+    open(path: string, keep: boolean): void;
     active(): string | undefined;
     renamed(from: string, to: string): void;
     deleted(path: string): void;
@@ -114,11 +117,15 @@ export class Tree {
     });
   }
 
+  redraw() {
+    if (this.project) this.draw();
+  }
+
   private draw() {
     const folders = this.folders;
     const entries = this.entries();
     const note = folders.error ?? (!folders.listings.has("") ? "Loading…" : entries.length ? "" : "This folder is empty.");
-    const now = JSON.stringify([this.project.id, note, folders.selected, entries, [...folders.expanded]]);
+    const now = JSON.stringify([this.project.id, note, folders.selected, entries, [...folders.expanded], [...this.marks]]);
     if (now === this.drawn) return;
     this.drawn = now;
     const focused = this.rows.contains(document.activeElement);
@@ -128,7 +135,15 @@ export class Tree {
       ...(note ? [element("p", note, folders.error ? "code-note code-error" : "code-note")] : []),
       ...entries.map(([path, e, depth]) => {
         const open = folders.expanded.has(path);
-        const row = button(`${e.dir ? (open ? "▾" : "▸") : " "} ${e.name}`, () => this.pick(path, e.dir), "code-row");
+        const row = button(`${e.dir ? (open ? "▾" : "▸") : " "} ${e.name}`, () => {}, "code-row");
+        // The second click of a double click keeps the tab.
+        row.onclick = (event) => this.pick(path, e.dir, event.detail > 1);
+        const mark = e.dir ? undefined : this.marks.get(path);
+        if (mark) {
+          row.classList.add(`code-mark-${mark}`);
+          row.append(element("small", mark));
+          row.setAttribute("aria-label", `${e.name}, ${{ M: "modified", A: "added", U: "untracked", D: "deleted" }[mark]}`);
+        } else if (e.dir && [...this.marks.keys()].some((f) => f.startsWith(`${path}/`))) row.classList.add("code-mark-M");
         row.style.paddingLeft = `${8 + depth * 14}px`;
         row.dataset.path = path;
         row.title = path;
@@ -155,9 +170,9 @@ export class Tree {
     this.row(path)?.focus();
   }
 
-  private pick(path: string, dir: boolean) {
+  private pick(path: string, dir: boolean, keep = false) {
     this.folders.selected = path;
-    if (!dir) return this.draw(), this.tabs.open(path);
+    if (!dir) return this.draw(), this.tabs.open(path, keep);
     if (!this.folders.expanded.delete(path)) this.folders.expanded.add(path);
     this.draw();
     this.row(path)?.focus();
@@ -186,6 +201,7 @@ export class Tree {
   fileItems(path: string): [string, () => unknown][] {
     const copy = (text: string) => navigator.clipboard.writeText(text).catch(fail);
     return [
+      ["Open in default app", () => run("code_open", { project: this.project.id, path })],
       ["Reveal in File Explorer", () => run("reveal", { path: absolute(this.project, path) })],
       ["Copy path", () => copy(absolute(this.project, path))],
       ["Copy relative path", () => copy(path)],
@@ -212,7 +228,7 @@ export class Tree {
       await invoke("code_create", { project: p.id, path, folder });
       if (this.project.id !== p.id) return;
       this.reveal(path);
-      if (!folder) this.tabs.open(path);
+      if (!folder) this.tabs.open(path, true);
     });
   }
 
@@ -248,20 +264,21 @@ export class Tree {
 // MARK: search
 
 interface Hit { path: string; line: number; column: number; length: number; text: string; marks: [number, number][] }
-interface Found { query: string; case: boolean; word: boolean; hits: Hit[]; capped: boolean; running: boolean; error?: string }
+interface Found { query: string; case: boolean; word: boolean; regex: boolean; hits: Hit[]; capped: boolean; running: boolean; error?: string }
 
 export class Search {
   host = element("div", "", "code-panel");
   private input = element("input");
   private case = element("input");
   private word = element("input");
+  private regex = element("input");
   private summary = element("p", "", "code-note");
   private results = element("div", "", "code-list");
   private all = new Map<string, Found>();
   private project?: Project;
   private timer?: number;
   private latest = 0;
-  private open: (path: string, line: number, column: number, length: number) => void;
+  private open: (path: string, line: number, column: number, length: number, keep: boolean) => void;
 
   constructor(open: Search["open"]) {
     this.open = open;
@@ -275,7 +292,7 @@ export class Search {
       else if (e.key === "ArrowDown") (e.preventDefault(), this.results.querySelector("button")?.focus());
     };
     const options = element("div", "", "code-options");
-    for (const [box, text] of [[this.case, "Match case"], [this.word, "Whole word"]] as const) {
+    for (const [box, text] of [[this.case, "Match case"], [this.word, "Whole word"], [this.regex, "Regex"]] as const) {
       box.type = "checkbox";
       box.onchange = () => this.start(0);
       const label = element("label");
@@ -294,7 +311,7 @@ export class Search {
 
   private get found() {
     let f = this.all.get(this.project!.id);
-    if (!f) this.all.set(this.project!.id, (f = { query: "", case: false, word: false, hits: [], capped: false, running: false }));
+    if (!f) this.all.set(this.project!.id, (f = { query: "", case: false, word: false, regex: false, hits: [], capped: false, running: false }));
     return f;
   }
 
@@ -306,6 +323,7 @@ export class Search {
     this.input.value = f.query;
     this.case.checked = f.case;
     this.word.checked = f.word;
+    this.regex.checked = f.regex;
     if (f.running) this.start(0);
     else this.draw();
   }
@@ -318,7 +336,7 @@ export class Search {
   private start(wait: number) {
     clearTimeout(this.timer);
     const p = this.project!, f = this.found;
-    Object.assign(f, { query: this.input.value, case: this.case.checked, word: this.word.checked, error: undefined, running: !!this.input.value });
+    Object.assign(f, { query: this.input.value, case: this.case.checked, word: this.word.checked, regex: this.regex.checked, error: undefined, running: !!this.input.value });
     if (!f.query) Object.assign(f, { hits: [], capped: false });
     this.draw();
     const mine = ++this.latest;
@@ -326,7 +344,7 @@ export class Search {
     this.timer = setTimeout(async () => {
       try {
         const got = await invoke<{ hits: Hit[]; capped: boolean }>("code_search", {
-          project: p.id, query: f.query, case: f.case, word: f.word, hidden: hiddenFolders(), max: maxBytes(),
+          project: p.id, query: f.query, case: f.case, word: f.word, regex: f.regex, hidden: hiddenFolders(), max: maxBytes(),
         });
         if (mine !== this.latest) return;
         Object.assign(f, got, { running: false });
@@ -354,7 +372,8 @@ export class Search {
       ...[...files].flatMap(([path, hits]) => [
         element("h4", `${path} (${hits.length})`),
         ...hits.map((hit) => {
-          const row = button("", () => this.open(hit.path, hit.line, hit.column, hit.length), "code-row code-hit");
+          const row = button("", () => {}, "code-row code-hit");
+          row.onclick = (e) => this.open(hit.path, hit.line, hit.column, hit.length, e.detail > 1);
           let at = 0;
           row.append(element("small", String(hit.line)));
           for (const [from, to] of hit.marks) {

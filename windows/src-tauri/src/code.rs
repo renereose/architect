@@ -2,6 +2,7 @@
 
 use crate::system;
 use ignore::WalkBuilder;
+use regex::{Regex, RegexBuilder};
 use serde_json::{Value, json};
 use std::fs;
 use std::io::Write;
@@ -170,45 +171,28 @@ fn files(root: &Path, hidden: &[String]) -> Value {
     json!({ "files": found, "capped": capped })
 }
 
-struct Query {
-    text: Vec<char>,
-    case: bool,
-    word: bool,
+/// What to look for. `regex` off takes the text letter for letter.
+fn pattern(query: &str, regex: bool, case: bool) -> Result<Regex, String> {
+    let text = if regex { query.to_string() } else { regex::escape(query) };
+    RegexBuilder::new(&text).case_insensitive(!case).size_limit(1 << 20).build().map_err(|e| e.to_string())
 }
 
-impl Query {
-    fn fold(&self, s: &str) -> Vec<char> {
-        // One character for one, so that positions stay those of the line.
-        s.chars().map(|c| if self.case { c } else { c.to_lowercase().next().unwrap_or(c) }).collect()
-    }
-
-    /// Where it matches, in characters.
-    fn matches(&self, line: &str) -> Vec<usize> {
-        let (line, n) = (self.fold(line), self.text.len());
-        let part = |c: Option<&char>| c.is_some_and(|c| c.is_alphanumeric() || *c == '_');
-        let mut found = vec![];
-        let mut i = 0;
-        while n > 0 && i + n <= line.len() {
-            if line[i..i + n] == self.text[..] && !(self.word && (part(i.checked_sub(1).map(|b| &line[b])) || part(line.get(i + n)))) {
-                found.push(i);
-                i += n;
-            } else {
-                i += 1;
-            }
-        }
-        found
-    }
+/// Where it matches, in bytes. `word` wants no letter or digit right before or after.
+fn matches(re: &Regex, line: &str, word: bool) -> Vec<(usize, usize)> {
+    let part = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric() || c == '_');
+    re.find_iter(line)
+        .filter(|m| !m.is_empty() && !(word && (part(line[..m.start()].chars().next_back()) || part(line[m.end()..].chars().next()))))
+        .map(|m| (m.start(), m.end()))
+        .collect()
 }
 
-/// UTF-16 length of the first `chars` characters: what the editor and the page count in.
-fn units(s: &str, chars: usize) -> usize {
-    s.chars().take(chars).map(char::len_utf16).sum()
+/// UTF-16 length: what the editor and the page count in.
+fn units(s: &str) -> usize {
+    s.encode_utf16().count()
 }
 
-/// Lines that hold the text, at most one hit a line. `stop` is asked between files.
-fn search(root: &Path, hidden: &[String], query: &str, case: bool, word: bool, max: u64, stop: impl Fn() -> bool) -> Value {
-    let mut q = Query { text: vec![], case, word };
-    q.text = q.fold(query);
+/// Lines that match, at most one hit a line. `stop` is asked between files.
+fn search(root: &Path, hidden: &[String], re: &Regex, word: bool, max: u64, stop: impl Fn() -> bool) -> Value {
     let (mut hits, mut capped) = (vec![], false);
     'files: for (path, full) in walk(root, hidden) {
         if stop() {
@@ -220,29 +204,74 @@ fn search(root: &Path, hidden: &[String], query: &str, case: bool, word: bool, m
         let Some(text) = fs::read(&full).ok().and_then(decode) else { continue };
         for (i, line) in text.split('\n').enumerate() {
             let line = line.trim_end_matches('\r');
-            let found = q.matches(line);
-            let Some(&first) = found.first() else { continue };
+            let found = matches(re, line, word);
+            let Some(&(first, end)) = found.first() else { continue };
             if hits.len() == HIT_CAP {
                 capped = true;
                 break 'files;
             }
             // What the list shows: without the indentation, and near the first match on a very long line.
-            let lead = line.chars().take_while(|c| *c == ' ' || *c == '\t').count().min(first);
-            let from = if first - lead > 200 { first - 60 } else { lead };
-            let shown: String = line.chars().skip(from).take(300).collect();
+            let before = line[..first].chars().count();
+            let lead = line.chars().take_while(|c| *c == ' ' || *c == '\t').count().min(before);
+            let skip = if before - lead > 200 { before - 60 } else { lead };
+            let from = line.char_indices().nth(skip).map_or(line.len(), |(at, _)| at);
+            let shown: String = line[from..].chars().take(300).collect();
+            let to = from + shown.len();
             let marks: Vec<[usize; 2]> = found
                 .iter()
-                .filter(|&&at| at >= from && at < from + 300)
-                .map(|&at| [units(&shown, at - from), units(&shown, at - from + q.text.len())])
+                .filter(|(a, _)| *a >= from && *a < to)
+                .map(|&(a, b)| [units(&line[from..a]), units(&line[from..b.min(to)])])
                 .collect();
-            let column = units(line, first);
             hits.push(json!({
                 "path": path, "line": i + 1, "text": shown, "marks": marks,
-                "column": column, "length": units(line, first + q.text.len()) - column,
+                "column": units(&line[..first]), "length": units(&line[first..end]),
             }));
         }
     }
     json!({ "hits": hits, "capped": capped })
+}
+
+/// Kinds that run when opened. They are shown in File Explorer instead: a repository could hold anything.
+const RUNS: &str = "exe bat cmd com ps1 psm1 psd1 ps1xml msi msp mst lnk vbs vbe js jse wsf wsh ws hta scr pif cpl msc jar reg inf \
+    scf url appref-ms application gadget msix appx msixbundle appxbundle chm hlp settingcontent-ms library-ms search-ms diagcab \
+    iso img vhd vhdx xll xlam docm dotm xlsm xltm pptm py pyw pyz pyzw rb pl sh command tool app workflow terminal pkg dmg";
+
+fn runs(path: &Path) -> bool {
+    // Windows drops dots and spaces at the end of a name.
+    let name = path.file_name().map(|n| n.to_string_lossy().trim_end_matches(['.', ' ']).to_lowercase()).unwrap_or_default();
+    let by_kind = name.rsplit_once('.').is_some_and(|(_, kind)| RUNS.split_whitespace().any(|k| k == kind));
+    #[cfg(unix)]
+    let by_mode = {
+        use std::os::unix::fs::PermissionsExt;
+        fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+    };
+    #[cfg(not(unix))]
+    let by_mode = false;
+    by_kind || by_mode
+}
+
+/// Opens a file in the app that its kind belongs to.
+fn open_default(full: std::path::PathBuf) -> Result<(), String> {
+    // A link is judged by what it leads to as well.
+    if runs(&full) || full.canonicalize().map_or(true, |real| runs(&real)) {
+        return system::reveal(full);
+    }
+    #[cfg(windows)]
+    let mut c = {
+        use std::os::windows::process::CommandExt;
+        let mut c = system::quiet("explorer.exe");
+        c.raw_arg(format!("\"{}\"", full.display().to_string().replace('/', "\\"))); // a path can't hold a quote
+        c
+    };
+    #[cfg(not(windows))]
+    let mut c = { let mut c = system::quiet("open"); c.arg(&full); c };
+    c.spawn().map(drop).map_err(|e| e.to_string())
+}
+
+/// Puts the file back as HEAD has it, in the index too.
+fn revert(root: &Path, path: &str) -> Result<(), String> {
+    below(root, path)?;
+    system::output("git", &["-c", "core.fsmonitor=false", "--literal-pathspecs", "checkout", "HEAD", "--", path], root).map(drop)
 }
 
 // MARK: commands
@@ -292,12 +321,24 @@ pub fn code_files(store: State<crate::Shared>, project: String, hidden: Vec<Stri
 /// A newer search makes the older one stop.
 #[tauri::command(async)]
 pub fn code_search(
-    store: State<crate::Shared>, project: String, query: String, case: bool, word: bool, hidden: Vec<String>, max: u64,
+    store: State<crate::Shared>, project: String, query: String, case: bool, word: bool, regex: bool, hidden: Vec<String>, max: u64,
 ) -> Result<Value, String> {
     static LATEST: AtomicU64 = AtomicU64::new(0);
     let mine = LATEST.fetch_add(1, Ordering::SeqCst) + 1;
     let root = crate::folder_of(&store, &project)?;
-    Ok(search(&root, &hidden, &query, case, word, max, || LATEST.load(Ordering::SeqCst) != mine))
+    let re = pattern(&query, regex, case)?;
+    Ok(search(&root, &hidden, &re, word, max, || LATEST.load(Ordering::SeqCst) != mine))
+}
+
+#[tauri::command(async)]
+pub fn code_open(store: State<crate::Shared>, project: String, path: String) -> Result<(), String> {
+    open_default(below(&crate::folder_of(&store, &project)?, &path)?)
+}
+
+/// The window has asked the owner before.
+#[tauri::command(async)]
+pub fn code_revert(store: State<crate::Shared>, project: String, path: String) -> Result<(), String> {
+    revert(&crate::folder_of(&store, &project)?, &path)
 }
 
 #[cfg(test)]
@@ -363,10 +404,16 @@ mod tests {
         fs::create_dir_all(root.join("out")).unwrap();
         fs::write(root.join("out/x"), "Word").unwrap();
         fs::write(root.join("a.txt"), "no\r\n  é Word words\r\n").unwrap();
-        let hit = |case, word| search(&root, &[], "word", case, word, 100, || false)["hits"].clone();
+        let find = |q, regex, case, word| search(&root, &[], &pattern(q, regex, case).unwrap(), word, 100, || false)["hits"].clone();
+        let hit = |case, word| find("word", false, case, word);
         assert_eq!(hit(false, false), json!([{ "path": "a.txt", "line": 2, "text": "é Word words", "marks": [[2, 6], [7, 11]], "column": 4, "length": 4 }]));
         assert_eq!(hit(false, true)[0]["marks"], json!([[2, 6]]));
         assert_eq!(hit(true, false)[0]["column"], 9);
+        assert_eq!(find("W.rds", true, false, false)[0]["marks"], json!([[7, 12]]));
+        assert_eq!(find("W.rds", false, false, false), json!([]));
+        assert!(pattern("(", true, false).is_err() && pattern("a{1000}{1000}{1000}", true, false).is_err() && pattern("(", false, false).is_ok());
+        for bad in ["x.exe", "X.BAT", "a.cmd.", "b.ps1 ", "c.lnk", "d.js"] { assert!(runs(Path::new(bad)), "{bad}"); }
+        assert!(!runs(Path::new("notes.md")) && !runs(Path::new("exe")));
         assert_eq!(files(&root, &[])["files"], json!([".gitignore", "a.txt"]));
         let _ = fs::remove_dir_all(root);
     }

@@ -54,6 +54,7 @@ dependencies = [
  "chrono",
  "ignore",
  "portable-pty",
+ "regex",
  "serde_json",
  "tauri",
  "tauri-build",

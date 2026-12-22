@@ -71,3 +71,20 @@
 .code-popup { position: fixed; z-index: 30; display: grid; min-width: 180px; padding: 4px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgb(0 0 0 / 0.25); }
 .code-popup button { border-color: transparent; background: none; text-align: left; font-size: 13px; }
 .code-popup hr { width: 100%; border: 0; border-top: 1px solid var(--line); }
+
+.code .code-row small { margin-left: 8px; color: inherit; }
+.code .code-mark-M { color: var(--accent); }
+.code .code-mark-A, .code .code-mark-U { color: var(--code-property); }
+.code .code-mark-D { color: var(--error); }
+.code .code-preview { font-style: italic; }
+.code .code-crumbs { display: flex; flex-wrap: wrap; padding: 1px 6px; flex: none; }
+.code .code-crumbs button { border-color: transparent; background: none; padding: 0 4px; font-size: 12px; color: var(--secondary); }
+.code .code-crumbs button + button::before { content: "›"; margin-right: 8px; }
+.code .code-gitbar { display: flex; gap: 6px; padding: 3px 8px; border-bottom: 1px solid var(--line); flex: none; }
+.code .code-gitbar button { padding: 1px 8px; font-size: 12px; }
+.code .code-git { width: 4px; }
+.code .code-git .code-git-added { background: var(--code-property); }
+.code .code-git .code-git-changed { background: var(--accent); }
+.code .code-git .code-git-removed { box-shadow: inset 0 2px var(--error); }
+.code .cm-merge-b .cm-changedLine { background: color-mix(in srgb, var(--code-property) 12%, transparent); }
+.code .cm-deletedChunk { background: color-mix(in srgb, var(--error) 12%, transparent); }
