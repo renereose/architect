@@ -23,10 +23,21 @@ declare global {
       run(command: string): void;
       /** Something the Mac's browser logged becomes a task. */
       addTask(project: string, title: string, detail: string): void;
-      /** The connection was lost and is there again. */
-      again(): void;
+      /** A project of the Mac goes on here. */
+      continueHere(project: Moving): void;
+      /** The connection was lost and is there again; `here`: the owner is at the Mac, so a project may show. */
+      again(here: boolean): void;
     };
   }
+}
+
+export interface Moving {
+  /** The Mac's id for it, which `continued` tells back once it is here. */
+  id: string;
+  name: string;
+  remote: string;
+  branch: string;
+  board: Record<string, unknown> & { tasks: unknown[] };
 }
 
 const mac = typeof window === "undefined" ? undefined : window.webkit?.messageHandlers;
@@ -36,7 +47,8 @@ export const remote = !!mac?.architect && !!mac.call;
 /**
  * Tells the Mac app something, one key each: `projects` for its sidebar, `selected` (the page went to another project by
  * itself), `browser` (where its own browser goes over this page, or null), `go` (a page of this PC to show in it), `open`
- * (a web address), `copy` (a text), `notify`, `reload` (load this page anew).
+ * (a web address), `copy` (a text), `notify`, `continued` (a project of the Mac is here now), `reload` (load this page
+ * anew).
  */
 export function tell(message: Json) {
   if (remote) mac!.architect!.postMessage(message);
@@ -190,6 +202,16 @@ function question(title: string, text: string, answers: string[]): Promise<strin
     d.addEventListener("close", () => done(answer));
     d.showModal();
   });
+}
+
+/** Says what goes on until the returned function is called. */
+export function busy(title: string, text: string) {
+  const { d } = box(title), p = document.createElement("p");
+  p.textContent = text;
+  d.append(p);
+  d.oncancel = (e) => e.preventDefault();
+  d.showModal();
+  return () => d.close();
 }
 
 /** A folder of the PC, or with `name` a new file in one; null when cancelled. */

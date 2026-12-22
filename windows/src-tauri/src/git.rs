@@ -16,7 +16,7 @@ fn limit_mb() -> u64 {
 
 /// Runs git in `dir` and gives what it printed, or everything it said when it failed. A repository's fsmonitor is a
 /// program its config names, so it never runs from here.
-fn git(dir: &Path, args: &[&str], input: Option<&[u8]>) -> Result<Vec<u8>, String> {
+pub fn git(dir: &Path, args: &[&str], input: Option<&[u8]>) -> Result<Vec<u8>, String> {
     let name = if cfg!(windows) { "git.exe" } else { "git" };
     let mut c = connect::quiet(connect::find_program(&[name]).ok_or("git is not installed.")?);
     c.args(["-c", "core.fsmonitor=false"]).args(args).current_dir(dir);
@@ -36,7 +36,7 @@ fn git(dir: &Path, args: &[&str], input: Option<&[u8]>) -> Result<Vec<u8>, Strin
 }
 
 /// `git` for one line of text.
-fn line(dir: &Path, args: &[&str]) -> Result<String, String> {
+pub fn line(dir: &Path, args: &[&str]) -> Result<String, String> {
     git(dir, args, None).map(|o| String::from_utf8_lossy(&o).trim().to_string())
 }
 

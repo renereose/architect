@@ -8,6 +8,7 @@ mod connect;
 mod daemon;
 mod git;
 mod link;
+mod moving;
 mod plugins;
 mod remote;
 mod runtime;
@@ -454,6 +455,7 @@ fn main() {
 
             // work
             work::claude_sessions, work::update_hooks, work::notify, work::work_statuses,
+            moving::continue_known, moving::continue_project,
 
             // settings, system
             settings::settings, settings::set_setting, system::open_url, system::reveal, system::folders,

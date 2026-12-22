@@ -29,6 +29,15 @@ local network. Allow both, at least for private networks.
 
 Plugin panels, and settings that belong to the PC's screen, work only on the PC.
 
+## Continue a Mac project on the PC
+
+Right-click a project in the Mac's sidebar › Continue on <PC>… The PC clones the current branch from the project's
+remote `origin` with its own git login, or brings the copy it already has up to date, and gets the tasks, decisions,
+cycles and milestones from the Mac. It is refused while files are not committed; a branch that was not pushed is
+pushed first. The sheet lists what stays behind: other branches that were not pushed, and files git ignores, such as
+`.env`, data and models. Then the project can be removed from the Mac's list; its folder stays. This is a move, not a
+sync, and only goes from the Mac to the PC.
+
 ## Security
 
 A paired Mac can do what your Windows account can, because it has terminals. Pair only your own.

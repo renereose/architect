@@ -10,6 +10,8 @@ final class Remote {
     private(set) var computers: [RemoteComputer] = []
     /// The sheet that pairs another one.
     var pairing = false
+    /// A project of this Mac that is on another computer now, until the owner said what happens to it here.
+    var continued: (project: UUID, computer: String)?
     /// Why the helper does not run.
     private(set) var problem: String?
     @ObservationIgnored let helper = LinkHelper()

@@ -7,6 +7,7 @@ All notable changes are listed here, in the form of [Keep a Changelog](https://k
 ### Added
 
 - Pair another computer: work on the projects of your Windows PC from the Mac. In Architect on the PC, choose Settings › Remote access › Start pairing; on the Mac, choose Pair Another Computer… and type the six digits. No account, nothing to set up in the router. The PC's projects are in the sidebar, with their tasks, terminals, files and Claude sessions, and its web servers open in the Mac's Browser tab through the encrypted connection. See [docs/REMOTE.md](docs/REMOTE.md).
+- Continue a project of the Mac on the paired PC, from its right-click menu: the PC gets the code through git, and the tasks from the Mac.
 
 ## [0.6.0] - 2026-12-21
 

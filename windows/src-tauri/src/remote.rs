@@ -99,7 +99,7 @@ fn refused(cmd: &str) -> Option<&'static str> {
         return None;
     }
     let own_screen = ["plugin:", "browser_", "remote_"].iter().any(|p| cmd.starts_with(p))
-        || ["plugin_panel", "plugin_answer", "plugin_theme", "reveal", "open_url", "notify", "drive_say"].contains(&cmd);
+        || ["plugin_panel", "plugin_answer", "plugin_theme", "code_open", "reveal", "open_url", "notify", "drive_say"].contains(&cmd);
     own_screen.then_some("That works only on the PC itself.")
 }
 
@@ -436,7 +436,7 @@ mod tests {
         for good in ["projects", "open_terminal", "code_save", "plugin:app|version", "plugins", "folders"] {
             assert!(refused(good).is_none(), "{good}");
         }
-        for bad in ["plugin:dialog|open", "plugin:window|close", "plugin:event|emit", "browser_go", "remote_pair", "remote_remove", "reveal", "notify", "drive_say"] {
+        for bad in ["plugin:dialog|open", "plugin:window|close", "plugin:event|emit", "browser_go", "code_open", "remote_pair", "remote_remove", "reveal", "notify", "drive_say"] {
             assert!(refused(bad).is_some(), "{bad}");
         }
     }

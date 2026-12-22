@@ -1,4 +1,4 @@
-import { listenAgain, remote, tell } from "./remote"; // first: the others need what it sets up
+import { type Moving, busy, listenAgain, remote, tell } from "./remote"; // first: the others need what it sets up
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -70,6 +70,31 @@ let tab: Tab = "Tasks";
 let shown: Tab | null = null;
 /** Whether Claude Code reports to Architect in a project's folder, once known. */
 const connected = new Map<string, boolean>();
+
+/** "Continue on PC" on the Mac: gets the project with git, and its board from the Mac. */
+async function continueHere(m: Moving) {
+  try {
+    const here = await invoke<{ id: string; name: string; tasks: number } | null>("continue_known", { remote: m.remote });
+    let parent: string | null = "";
+    let board: Moving["board"] | null = m.board;
+    if (here?.tasks) {
+      const answer = await message(`This PC has ${here.name} already, with ${count(here.tasks, "task")}. The two boards can't be merged.`, {
+        title: "Which board should it have?", buttons: { ok: "Use the Mac's", cancel: "Keep the PC's" },
+      });
+      if (answer !== "Use the Mac's") board = null;
+      else if (!(await confirm("Replace the PC's board?", `Its ${count(here.tasks, "task")} and decisions are deleted. That can't be undone.`, "Replace"))) return;
+    } else if (!here) parent = (await open({ directory: true, title: `Where should ${m.name} go?` })) as string | null;
+    if (parent === null) return;
+    const done = busy("Getting the project", `${m.branch} of ${m.remote}. A large one takes a while.`);
+    const id = await invoke<string>("continue_project", { parent, name: m.name, remote: m.remote, branch: m.branch, board }).finally(done);
+    await reload();
+    select(id, "Tasks");
+    tell({ continued: m.id });
+    if (!(await invoke<boolean>("is_connected", { id }))) await askConnect(current()!);
+  } catch (error) {
+    await fail(error);
+  }
+}
 
 /** On a Mac nothing shows until its sidebar picks a project: showing one takes its terminals from the PC's window. */
 let away = remote;
@@ -463,7 +488,9 @@ window.architect = {
     if (c && (c.when?.() ?? true) && !document.querySelector("dialog[open]")) runCommand(c);
   },
   addTask: (id, title, detail) => change("add_task", { project: id, fields: { title, detail } }),
-  async again() {
+  continueHere,
+  async again(here) {
+    if (!here) away = true; // or it would take a terminal from whoever is at the PC
     listenAgain();
     // Updated in the meantime: this page is the old one.
     if ((await invoke("plugin:app|version")) !== version && !hasUnsaved().length) return tell({ reload: true });

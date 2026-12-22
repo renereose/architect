@@ -1,4 +1,5 @@
 /** The left side of the Code tab: the file tree and the search across files. And Quick Open. */
+import { remote } from "./remote";
 import { invoke } from "@tauri-apps/api/core";
 import { hiddenFolders, maxBytes } from "./code-editor";
 import { askText, popup } from "./code-ui";
@@ -201,7 +202,7 @@ export class Tree {
   fileItems(path: string): [string, () => unknown][] {
     const copy = (text: string) => navigator.clipboard.writeText(text).catch(fail);
     return [
-      ["Open in default app", () => run("code_open", { project: this.project.id, path })],
+      ...(remote ? [] : [["Open in default app", () => run("code_open", { project: this.project.id, path })] as [string, () => unknown]]),
       ["Reveal in File Explorer", () => run("reveal", { path: absolute(this.project, path) })],
       ["Copy path", () => copy(absolute(this.project, path))],
       ["Copy relative path", () => copy(path)],

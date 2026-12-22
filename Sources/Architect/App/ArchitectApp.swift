@@ -32,7 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// The files open on other computers are in their pages, which have to be asked.
     private func remoteAllowsQuit(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard Remote.shared.computers.contains(where: { $0.state == .online }) else { return .terminateNow }
+        guard !Remote.shared.computers.isEmpty else { return .terminateNow }
         Task {
             let files = await Remote.shared.unsaved()
             var quit = files.isEmpty

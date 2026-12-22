@@ -17,7 +17,7 @@ final class RemotePage: NSObject, WKNavigationDelegate {
     private let id: String
     private var stream: LinkStream?
     /// Whether the page got as far as asking for its frames, so it can go on with a new connection.
-    private var loaded = false
+    private(set) var loaded = false
     private var frames: WKURLSchemeTask?
     /// The files being fetched. One that WebKit gave up on must not be answered.
     private var assets: Set<ObjectIdentifier> = []
@@ -62,14 +62,21 @@ final class RemotePage: NSObject, WKNavigationDelegate {
         stream?.end()
         stream = new
         frames = nil
-        if loaded { return evaluate("again()") }
+        if loaded { return evaluate("again(\(Remote.isActive()))") }
         view.load(URLRequest(url: URL(string: "\(Self.scheme)://\(id)/index.html")!))
+        // Not every way a page can fail to start is told.
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(30))
+            if let self, self.stream === new, !self.loaded { self.reload() }
+        }
     }
 
     /// Loads the page anew, with a new connection.
     func reload() {
+        let read = loaded
         loaded = false
         stream?.end()  // its reader tells the computer, which connects again
+        if !read, stream != nil { stream = nil; computer?.lost() }  // nobody reads it yet
     }
 
     func close() {
@@ -94,7 +101,13 @@ final class RemotePage: NSObject, WKNavigationDelegate {
 
     func value(_ js: String) async -> Any? {
         guard loaded else { return nil }
-        return try? await view.evaluateJavaScript("window.architect?.\(js)")
+        // A page that hangs must not hold up whoever asks, such as quitting.
+        return await withCheckedContinuation { (done: CheckedContinuation<Any?, Never>) in
+            var open = true
+            func answer(_ value: Any?) { if open { open = false; done.resume(returning: value) } }
+            view.evaluateJavaScript("window.architect?.\(js)") { value, _ in answer(value) }
+            Task { try? await Task.sleep(for: .seconds(2)); answer(nil) }
+        }
     }
 
     /// Reads on a thread of its own, and hands on to the page in order.
@@ -126,6 +139,7 @@ final class RemotePage: NSObject, WKNavigationDelegate {
             frames = task
             task.didReceive(Self.response(url, "application/octet-stream"))
             loaded = true
+            computer?.arrived()
             read(stream, into: task)
             waiting.forEach(evaluate)
             waiting = []

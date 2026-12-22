@@ -61,7 +61,9 @@ pub struct Link {
     endpoint: Endpoint,
     live: Mutex<HashMap<String, Vec<Connection>>>,
     /// Held while the Mac connects, so that two streams do not make two connections.
-    dialing: tokio::sync::Mutex<()>,
+    dialing: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
+    /// How many computers may be trying to pair at once.
+    strangers: tokio::sync::Semaphore,
     pairing: Mutex<Option<Pairing>>,
 }
 
@@ -151,10 +153,10 @@ impl Link {
                 secret
             }
         };
-        // A page of a web server on the host can open many connections at once.
+        // Whoever knows this computer's key can connect to it, so before it is known who that is there is one stream.
         // A computer that is gone without a word is noticed after 15 seconds; every 5 there is a sign of life.
         let silence = Duration::from_secs(15).try_into().map_err(|_| "bad timeout")?;
-        let transport = QuicTransportConfig::builder().max_concurrent_bidi_streams(1024u32.into()).max_idle_timeout(Some(silence)).build();
+        let transport = QuicTransportConfig::builder().max_concurrent_bidi_streams(1u32.into()).max_concurrent_uni_streams(0u32.into()).max_idle_timeout(Some(silence)).build();
         let builder = if local { Endpoint::builder(presets::Minimal).relay_mode(RelayMode::Disabled) } else { Endpoint::builder(presets::N0) };
         let endpoint = builder.secret_key(secret).transport_config(transport).alpns(vec![ALPN.to_vec(), PAIR.to_vec()]).bind().await;
         let endpoint = endpoint.map_err(|e| format!("Architect can't use the network: {e}"))?;
@@ -164,7 +166,7 @@ impl Link {
             all.add(nearby);
         }
         Ok(Arc::new(Link {
-            file, peers: Mutex::new(peers), endpoint, live: Mutex::default(), dialing: Default::default(), pairing: Mutex::default(),
+            file, peers: Mutex::new(peers), endpoint, live: Mutex::default(), dialing: Mutex::default(), strangers: tokio::sync::Semaphore::new(8), pairing: Mutex::default(),
         }))
     }
 
@@ -231,7 +233,11 @@ impl Link {
             tokio::spawn(async move {
                 let Ok(Ok(connection)) = tokio::time::timeout(PATIENCE, async { incoming.await }).await else { return };
                 match connection.alpn() {
-                    PAIR => link.answer_pairing(connection).await,
+                    PAIR => {
+                        // Anyone may try, but not with any number of connections.
+                        let Ok(_one) = link.strangers.try_acquire() else { return };
+                        link.answer_pairing(connection).await
+                    }
                     _ => link.answer(connection, handler).await,
                 }
             });
@@ -250,6 +256,8 @@ impl Link {
             mine.retain(|c| c.close_reason().is_none());
             mine.push(connection.clone());
         }
+        // A page of a web server here can open many connections at once.
+        connection.set_max_concurrent_bi_streams(1024u32.into());
         while let Ok((send, recv)) = connection.accept_bi().await {
             let (link, handler, id) = (self.clone(), handler.clone(), id.clone());
             tokio::spawn(async move {
@@ -284,9 +292,15 @@ impl Link {
     }
 
     async fn dial(&self, peer: &Peer) -> Result<Connection, String> {
-        let _one = self.dialing.lock().await;
-        if let Some(c) = self.live.lock().unwrap().get(&peer.id).and_then(|c| c.last()).filter(|c| c.close_reason().is_none()) {
-            return Ok(c.clone());
+        let known = || self.live.lock().unwrap().get(&peer.id).and_then(|c| c.last()).filter(|c| c.close_reason().is_none()).cloned();
+        if let Some(c) = known() {
+            return Ok(c);
+        }
+        // One call at a time for each computer: one that is off must not hold up the others.
+        let one = self.dialing.lock().unwrap().entry(peer.id.clone()).or_default().clone();
+        let _one = one.lock().await;
+        if let Some(c) = known() {
+            return Ok(c);
         }
         let id: EndpointId = peer.id.parse().map_err(|_| "That computer's key is damaged. Pair them again.")?;
         let connection = self.connect(id.into(), ALPN).await.map_err(|e| format!("{} can't be reached: {e}", peer.name))?;

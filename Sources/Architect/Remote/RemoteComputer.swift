@@ -33,17 +33,18 @@ final class RemoteComputer: Identifiable {
 
     // MARK: connection
 
-    /// Connects now, unless it is or does.
-    func connect() {
+    /// Connects, unless it is or does: now, or after a pause that grows with the tries.
+    func connect(now: Bool = true) {
         if state == .online || closed { return }
         if tries > 0 { connecting?.cancel(); connecting = nil }  // waiting for its next try
         guard connecting == nil else { return }
         connecting = Task { [weak self] in
+            if !now, let tries = self?.tries { try? await Task.sleep(for: Self.pause(tries)) }
             while !Task.isCancelled, let self, !self.closed {
                 do {
                     let stream = try await LinkClient.open(["op": "open", "id": self.id, "ask": ["op": "ui"]]).stream
                     if Task.isCancelled || self.closed { return stream.end() }
-                    self.tries = 0
+                    self.tries += 1  // until the page is there, see arrived()
                     self.connecting = nil
                     self.state = .online
                     self.at = nil
@@ -55,18 +56,22 @@ final class RemoteComputer: Identifiable {
                     self.state = .offline(error.localizedDescription)
                 }
                 self.tries += 1
-                // The page of a computer that is off costs next to nothing to ask for again.
-                try? await Task.sleep(for: .seconds(min(30, 1 << min(self.tries, 5))))
+                try? await Task.sleep(for: Self.pause(self.tries))
             }
         }
     }
+
+    private static func pause(_ tries: Int) -> Duration { .seconds(tries == 0 ? 0 : min(30, 1 << min(tries, 5))) }
+
+    /// The page runs.
+    func arrived() { tries = 0 }
 
     func lost() {
         guard state == .online else { return }
         state = .connecting
         route = nil
         browser = nil
-        connect()
+        connect(now: false)
     }
 
     /// For its row in the sidebar. A moment after connecting: the direct way is found after the first one.
@@ -110,8 +115,19 @@ final class RemoteComputer: Identifiable {
         page.call("addProject()")
     }
 
+    /// Hands a project of this Mac over; the page asks for the rest.
+    func take(_ project: Project, remote: String, branch: String) {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601  // as projects.json, which both apps read
+        guard let data = try? encoder.encode(project), let board = try? JSONSerialization.jsonObject(with: data),
+              let all = try? JSONSerialization.data(withJSONObject: ["id": project.id.uuidString, "name": project.name, "remote": remote, "branch": branch, "board": board]) else { return }
+        Remote.selected = RemoteKey(id)
+        page.call("continueHere(\(String(decoding: all, as: UTF8.self)))")
+    }
+
     func run(_ command: String) { page.call("run(\(RemotePage.quoted(command)))") }
 
+    /// Also of a page that lost its connection: it still has what was typed.
     func unsaved() async -> [String] { await page.value("unsaved()") as? [String] ?? [] }
 
     /// The browser tabs that show, if they do.
@@ -119,7 +135,10 @@ final class RemoteComputer: Identifiable {
 
     // MARK: what the page says
 
+    /// The page comes from the other computer, so it is not trusted with this Mac: what it asks for is done only while
+    /// the owner looks at it.
     func heard(_ said: [String: Any]) {
+        let shown = Remote.shared.shown === self, active = shown && Remote.isActive()
         if let list = said["projects"] as? [[String: Any]] {
             let new = list.compactMap(RemoteProject.init)
             for gone in projects where !new.contains(where: { $0.id == gone.id }) { Remote.shared.browser?.closeAll(in: RemoteKey(id, gone.id).uuid) }
@@ -131,25 +150,26 @@ final class RemoteComputer: Identifiable {
             at = project
             Remote.selected = RemoteKey(id, project)
         }
-        if let b = said["browser"] { place(b as? [String: Any]) }
-        if let text = said["go"] as? String, let key = Remote.selected, key.computer == id, let model = Remote.shared.browser {
+        if let b = said["browser"] { place(shown ? b as? [String: Any] : nil) }
+        if let text = said["go"] as? String, let url = URL(string: text), ["http", "https"].contains(url.scheme?.lowercased()), let key = Remote.selected, key.computer == id, let model = Remote.shared.browser {
             let tabs = model.tabs(of: key.uuid)
             (tabs.active.url == nil ? tabs.active : model.newTab(in: key.uuid, home: false)).go(text)
         }
-        if let text = said["open"] as? String, let url = URL(string: text), ["http", "https", "mailto"].contains(url.scheme?.lowercased()) { NSWorkspace.shared.open(url) }
-        if let text = said["copy"] as? String {
+        if active, let text = said["open"] as? String, let url = URL(string: text), ["http", "https", "mailto"].contains(url.scheme?.lowercased()) { NSWorkspace.shared.open(url) }
+        if active, let text = said["copy"] as? String {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(text, forType: .string)
         }
         if let n = said["notify"] as? [String: Any], let project = n["project"] as? String {
             Notices.shared.post(n["body"] as? String ?? "", title: "\(n["title"] as? String ?? "Architect") on \(name)", project: RemoteKey(id, project).text, sound: n["sound"] as? Bool ?? true)
         }
+        if let text = said["continued"] as? String, let project = UUID(uuidString: text) { Remote.shared.continued = (project, name) }
         if said["reload"] != nil { page.reload() }
     }
 
     private func place(_ b: [String: Any]?) {
         guard let b, let project = b["project"] as? String, let top = b["top"] as? Double else { return browser = nil }
-        let servers = (b["servers"] as? [[String: Any]] ?? []).compactMap { s in
+        let servers = (b["servers"] as? [[String: Any]] ?? []).prefix(40).compactMap { s in
             (s["port"] as? Int).map { BrowserServer(name: s["name"] as? String ?? "Server", port: $0, here: ports[$0]?.here) }
         }
         browser = Browser(project: project, top: top, servers: servers)

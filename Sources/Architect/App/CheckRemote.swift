@@ -15,6 +15,7 @@ extension Check {
         guard let p = RemoteProject(["id": "1", "name": "Demo", "open": 3, "work": "needsInput"]), p.work == .needsInput, p.open == 3, RemoteProject(["id": "1"]) == nil else { return "projects from the page" }
         guard RemotePage.quoted("a\"b\\\n</script>") == #""a\"b\\\n<\/script>""# else { return "quoting: \(RemotePage.quoted("a\"b\\\n</script>"))" }
         guard BrowserServer(name: "vite", port: 5173, here: 15173).label == "vite :5173, here :15173", BrowserServer(name: "vite", port: 5173, here: 5173).label == "vite :5173" else { return "server labels" }
+        if let e = continuing(home) { return e }
         guard LinkHelper.program != nil else { print("  architect-link is not built, so nothing was connected"); return nil }
 
         let suite = "architect-check-" + UUID().uuidString
@@ -106,6 +107,26 @@ extension Check {
 
         if let shots = ProcessInfo.processInfo.environment["ARCHITECT_CHECK_SHOTS"] { looks(c, shots) }
 
+        // A project of this Mac goes on there: the page asks where, gets it with git, and offers to connect Claude Code.
+        let served = Process()
+        served.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+        served.arguments = ["daemon", "--export-all", "--listen=127.0.0.1", "--port=19418", "--base-path=\(home)", home]
+        served.standardError = FileHandle.nullDevice
+        try? served.run()
+        defer { served.terminate() }
+        _ = until(1) { false }
+        let code = pc.appendingPathComponent("code")
+        try? FileManager.default.createDirectory(at: code, withIntermediateDirectories: true)
+        let moved = Project(name: "Moved", path: "/none", tasks: [TaskItem(title: "Goes along", status: .ready)])
+        c.take(moved, remote: "git://127.0.0.1:19418/continue-origin.git", branch: "work")
+        func press(_ title: String, _ button: String, before: String = "") -> Bool {
+            until(15) { js("const d = [...document.querySelectorAll('dialog[open]')].find((d) => d.textContent.includes('\(title)')); if (!d) return false; \(before); const b = [...d.querySelectorAll('button')].find((b) => b.textContent === '\(button)'); if (!b || b.disabled) return false; b.click(); return true") as? Bool == true }
+        }
+        guard press("Where should Moved go?", "Choose this folder", before: "const i = d.querySelector('input'); if (i.value !== '\(code.path)') { i.value = '\(code.path)'; i.onchange(); return false }") else { return "continue: the page did not ask for a folder" }
+        guard press("Connect Moved to Claude Code?", "Cancel") else { return "continue: did not get the project: \(js("return document.querySelector('dialog[open]')?.textContent ?? 'no dialog'") ?? "")" }
+        guard until(5, { c.projects.map(\.name) == ["Demo", "Moved"] && Remote.shared.continued?.project == moved.id }), c.projects[1].open == 1,
+              FileManager.default.fileExists(atPath: code.appendingPathComponent("Moved/a").path), Remote.selected == RemoteKey(c.id, c.projects[1].id) else { return "continue: \(c.projects), \(String(describing: Remote.selected))" }
+
         // The app there ends and starts again; meanwhile nobody is at this Mac. The page stays, and what was typed in it.
         active = false
         app.terminate()
@@ -113,7 +134,7 @@ extension Check {
         app.waitUntilExit()
         app = start(false)
         guard until(60, { c.state == .online }) else { return "did not connect again" }
-        guard until(10, { js("return window.kept") as? Int == 1 }), until(10, { (js("return (await window.__TAURI_INTERNALS__.invoke('projects')).length") as? Int) == 1 }) else { return "the page did not go on" }
+        guard until(10, { js("return window.kept") as? Int == 1 }), until(10, { (js("return (await window.__TAURI_INTERNALS__.invoke('projects')).length") as? Int) == 2 }) else { return "the page did not go on" }
         active = true
         c.run("tab.tasks")
         guard until(10, { js("return document.querySelector('[data-tab=Tasks]')?.hidden") as? Bool == false }) else { return "the board after reconnecting" }
@@ -149,6 +170,30 @@ extension Check {
         picture(PairView(), NSSize(width: 520, height: 420), "remote-pair")
         before?.addSubview(page)
         page.frame = before?.bounds ?? page.frame
+    }
+
+    /// What "Continue on PC" finds in a repository, and its push.
+    private static func continuing(_ home: String) -> String? {
+        let dir = home + "/continue", origin = home + "/continue-origin.git", fm = FileManager.default
+        try? fm.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        guard ContinueCheck.run(in: dir).blocked?.contains("not a git") == true else { return "continue: a folder without git" }
+        func git(_ args: String...) -> Bool { Git.run(["-c", "user.name=T", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"] + args, in: dir).ok }
+        func write(_ name: String, _ text: String) { try? text.write(toFile: dir + "/" + name, atomically: true, encoding: .utf8) }
+        guard git("init", "-q", "-b", "work"), git("init", "-q", "--bare", origin) else { return "continue: git init" }
+        write(".gitignore", ".env\nnode_modules\n"); write(".env", "SECRET=1"); write("a", "1")
+        try? fm.createDirectory(atPath: dir + "/node_modules", withIntermediateDirectories: true)
+        write("node_modules/x", "1")
+        guard git("add", "."), git("commit", "-qm", "one") else { return "continue: commit" }
+        guard ContinueCheck.run(in: dir).blocked?.contains("no remote") == true, git("remote", "add", "origin", origin) else { return "continue: without a remote" }
+        var c = ContinueCheck.run(in: dir)
+        guard c == ContinueCheck(remote: origin, branch: "work", blocked: nil, toPush: true, stay: [], ignored: [".env"]) else { return "continue: before the push: \(c)" }
+        if let e = ContinueCheck.push("work", in: dir) { return "continue: push: \(e)" }
+        guard git("switch", "-qc", "side"), git("commit", "-qm", "two", "--allow-empty"), git("switch", "-q", "work") else { return "continue: a second branch" }
+        c = ContinueCheck.run(in: dir)
+        guard c.blocked == nil, !c.toPush, c.stay == ["side"] else { return "continue: after the push: \(c)" }
+        guard ContinueCheck.plain("https://me:token@host/a.git") == "https://host/a.git", ContinueCheck.plain("git@host:a.git") == "git@host:a.git" else { return "continue: a login in the address" }
+        write("a", "2")
+        return ContinueCheck.run(in: dir).blocked == "One file has changes that are not committed." ? nil : "continue: changes that are not committed"
     }
 
     @MainActor private static func shoot(_ view: WKWebView, _ path: String) {
