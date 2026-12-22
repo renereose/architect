@@ -295,6 +295,8 @@ fn main() {
             git::git_switch, git::git_use_worktree, git::git_add_worktree, git::git_remove_worktree,
 
             // storage
+            storage::storage_space, storage::storage_group, storage::storage_project, storage::storage_folder,
+            storage::storage_remove, storage::storage_docker_prune,
 
             // scans
             scans::agent_runs, scans::claude_items, scans::architecture,

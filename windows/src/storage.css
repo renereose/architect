@@ -1,0 +1,35 @@
+.host:has(> .storage) { padding: 0; }
+.storage { display: grid; grid-template-columns: 190px minmax(0, 1fr); height: 100%; }
+.storage .rail { display: flex; flex-direction: column; gap: 2px; padding: 8px; background: var(--window); border-right: 1px solid var(--line); overflow-y: auto; }
+.storage .rail button { display: flex; justify-content: space-between; gap: 8px; border-color: transparent; background: none; text-align: left; }
+.storage .rail [aria-current] { background: var(--selected); }
+.storage .rail p { margin: auto 0 0; padding: 8px; font-size: 12px; color: var(--secondary); }
+.storage .body { min-width: 0; padding: 16px; overflow: auto; display: flex; flex-direction: column; gap: 14px; }
+.storage .body > * { flex: none; }
+.storage .top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.storage .panel { display: grid; gap: 6px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
+.storage .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; align-items: start; }
+.storage .cards > button { display: grid; gap: 4px; padding: 12px; text-align: left; align-content: start; }
+.storage .line { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 3px 0; }
+.storage .line .what { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.storage .line .what small { display: block; }
+.storage .line .what button { padding: 0 4px; border-color: transparent; background: none; text-align: left; }
+.storage .size { min-width: 72px; text-align: right; white-space: nowrap; color: var(--secondary); font-variant-numeric: tabular-nums; }
+.storage .bar { display: flex; height: 8px; overflow: hidden; background: var(--line); border-radius: 4px; }
+.storage .bar.row-bar { width: 110px; height: 4px; flex: none; }
+.storage .bar span { background: var(--accent); }
+.storage .bar .c0 { background: var(--accent); }
+.storage .bar .c1, .storage .c1::before { background: color-mix(in srgb, var(--accent) 65%, var(--primary)); }
+.storage .bar .c2, .storage .c2::before { background: color-mix(in srgb, var(--accent) 55%, var(--bg)); }
+.storage .bar .c3, .storage .c3::before { background: var(--primary); }
+.storage .bar .c4, .storage .c4::before { background: var(--secondary); }
+.storage .bar .c5, .storage .c5::before { background: var(--error); }
+.storage .c0::before { background: var(--accent); }
+.storage .legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; }
+.storage .legend > *::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 50%; }
+.storage .legend button { padding: 0 4px; border-color: transparent; background: none; }
+.storage .figures { display: flex; flex-wrap: wrap; gap: 24px; }
+.storage .figures b { display: block; font-size: 24px; }
+.storage .warn { margin: 0; color: var(--error); }
+.storage dialog .list { max-height: 50vh; overflow: auto; }
+.storage dialog label { display: flex; align-items: center; gap: 10px; }
