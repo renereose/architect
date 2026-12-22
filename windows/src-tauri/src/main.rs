@@ -294,6 +294,7 @@ fn main() {
             // scans
 
             // runtime
+            runtime::runtime, runtime::runtime_container, runtime::runtime_logs, runtime::runtime_stop, runtime::runtime_git,
         ])
         .run(tauri::generate_context!())
         .expect("could not start Architect");

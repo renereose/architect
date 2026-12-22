@@ -1,0 +1,11 @@
+.overview-columns { columns: 340px 4; column-gap: 12px; }
+.overview-card { break-inside: avoid; margin-bottom: 12px; padding: 8px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+.overview-card h3 { margin: 0 0 4px; padding: 2px 6px; }
+.overview-card h3 button { margin: -2px -6px; width: calc(100% + 12px); text-align: left; border-color: transparent; background: none; font-weight: 600; }
+.overview-row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; width: 100%; padding: 4px 8px; text-align: left; border-color: transparent; background: none; }
+.overview-text { display: grid; min-width: 0; }
+.overview-text > * { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.overview-row > small { flex: none; }
+.overview-quiet { margin: 0; padding: 4px 8px; color: var(--secondary); overflow-wrap: anywhere; }
+.overview-progress { display: grid; padding: 2px 8px 6px; }
+.overview-progress progress { width: 100%; accent-color: var(--accent); }

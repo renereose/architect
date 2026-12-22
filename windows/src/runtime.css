@@ -1,0 +1,12 @@
+.runtime .runtime-top { display: flex; }
+.runtime h3 { margin: 12px 0 8px; }
+.runtime-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; align-items: start; }
+.runtime-card { display: grid; gap: 8px; padding: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; min-width: 0; }
+.runtime-card h3 { margin: 0; }
+.runtime-head { display: flex; justify-content: space-between; gap: 8px; }
+.runtime-card code { overflow-wrap: anywhere; font-size: 13px; }
+.runtime-card .row { align-items: center; }
+.runtime-card small { overflow-wrap: anywhere; }
+.runtime-note { color: var(--secondary); white-space: pre-wrap; overflow-wrap: anywhere; }
+.runtime-logs { width: min(900px, 92vw); }
+.runtime-logs pre { height: 60vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
