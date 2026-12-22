@@ -9,11 +9,12 @@ version=${1:-}
 grep -q "^## \[$version\] - " CHANGELOG.md || { echo "CHANGELOG.md has no '## [$version] - <date>' section" >&2; exit 1; }
 
 swift build -c release
+cargo build --release --locked --manifest-path link/Cargo.toml  # the helper that connects to paired computers
 bin=$(swift build -c release --show-bin-path)
 app=dist/Architect.app
 rm -rf dist
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/licenses"
-cp "$bin/Architect" "$app/Contents/MacOS/"
+cp "$bin/Architect" link/target/release/architect-link "$app/Contents/MacOS/"
 cp -R Sources/Architect/Resources/monaco "$app/Contents/Resources/"
 cp assets/AppIcon.icns "$app/Contents/Resources/"
 cp CHANGELOG.md "$app/Contents/Resources/"
@@ -34,6 +35,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSLocalNetworkUsageDescription</key><string>To find and reach the computers you pair with Architect.</string>
   <key>NSAppTransportSecurity</key><dict>
     <key>NSAllowsArbitraryLoadsInWebContent</key><true/>
     <key>NSAllowsLocalNetworking</key><true/>
@@ -43,6 +45,7 @@ PLIST
 plutil -lint -s "$app/Contents/Info.plist"
 
 # ponytail: ad-hoc signature, so macOS warns on first open; a Developer ID and notarytool go here when there is one.
+codesign --force --sign - "$app/Contents/MacOS/architect-link"
 codesign --force --sign - "$app"
 codesign --verify --strict "$app"
 "$app/Contents/MacOS/Architect" --check

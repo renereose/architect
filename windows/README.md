@@ -30,6 +30,11 @@ project, no welcome wizard, and terminals are not reopened after a restart of th
 - Web pages never go into a frame of the main window: on Windows a frame could read what the app sends its own page.
   The browser window (`runtime.rs`) has a label no capability names, so its pages can't call the app.
 
+- `remote.rs` lets paired Macs in ([docs/REMOTE.md](../docs/REMOTE.md)); the connection and the pairing are the crate
+  `../link`, which the Mac app uses too. The same interface runs in the Mac app: `remote.ts` then stands in for Tauri.
+  So a new command works from a Mac by itself, unless it shows something on the PC's screen: refuse it in `refused`
+  and do it in `remote.ts` instead. An event a Mac should hear goes in `EVENTS`.
+
 ## Build
 
 Needs Node.js 22.12 or newer and Rust 1.93 or newer; on Windows also the Visual Studio C++ build tools.
@@ -44,6 +49,7 @@ Tests: `npm test`, `cargo test` in `src-tauri` (after `npm run build`, whose out
 `node scripts/check.mjs <path of the built app>`, which runs the app on scratch data and talks to it as Claude Code does.
 To check the window by script, give a debug build (`npx tauri build --debug --no-bundle`) a file of JavaScript in
 `ARCHITECT_DRIVE`; it prints what the script passes to the command `drive_say`, and "quit" ends the app.
+`node scripts/check-remote.mjs <debug build> ../link/target/debug/architect-link` works with it as a paired Mac does (on a Mac).
 The ignored test connects the real Claude Code and changes its settings, so leave that one to CI.
 
 CI builds the installer on every pull request and push to `main`: open the run and download `architect-windows`.

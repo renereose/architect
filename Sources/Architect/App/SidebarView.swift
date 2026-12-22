@@ -12,6 +12,8 @@ struct SidebarView: View {
     @State private var removing: Project?
     @State private var renaming: Project?
     @State private var configuring: Project?
+    @State private var continuing: Continuing?
+    private struct Continuing: Identifiable { let project: Project, computer: RemoteComputer; var id: UUID { project.id } }
     @State private var newName = ""
     @State private var hovered: Project.ID?
     @AppStorage("sidebar") private var shown = true
@@ -55,13 +57,19 @@ struct SidebarView: View {
             HStack(spacing: Space.xxs) {
                 Spacer()
                 IconButton("sidebar.left", "Hide sidebar (⌘B)") { shown = false }
-                IconButton("plus", "Add project folder", action: addProject)
+                Menu {
+                    Button("Add Project Folder…", action: addProject)
+                    Button("Pair Another Computer…") { Remote.shared.pairing = true }
+                } label: { Image(systemName: "plus").font(.ui(.body)).foregroundStyle(Theme.secondary) }
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width: Height.small, height: Height.small)
+                    .help("Add a project folder or another computer").accessibilityLabel("Add")
             }
             .padding(.horizontal, Space.m).frame(height: Theme.barHeight).padding(.bottom, Space.xs)
             .background(WindowDragArea())
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.m) {
                     ForEach(store.projects) { section($0) }
+                    ForEach(Remote.shared.computers) { RemoteSection(computer: $0) }
                 }
                 .padding(.leading, Space.m).padding(.trailing, Space.xxs).padding(.vertical, Space.xs)
             }
@@ -78,6 +86,14 @@ struct SidebarView: View {
             Button("Cancel", role: .cancel) {}
         } message: { _ in Text("Only the name in Architect changes, not the folder.") }
         .renameTerminal($renamingTerminal)
+        .sheet(item: $continuing) { ContinueView(project: $0.project, computer: $0.computer) }
+        .alert("The project is on \(Remote.shared.continued?.computer ?? "") now", isPresented: Binding(get: { Remote.shared.continued != nil }, set: { if !$0 { Remote.shared.continued = nil } }),
+               presenting: Remote.shared.continued.flatMap { c in store.projects.first { $0.id == c.project } }) { project in
+            Button("Remove from This Mac's List", role: .destructive) { remove(project) }
+            Button("Keep It Here Too", role: .cancel) {}
+        } message: { project in
+            Text("The tasks of the two are separate from now on, so one of them soon falls behind. " + project.removalWarning(terminals: terminals.sessions(of: project.id).count))
+        }
         .sheet(item: $configuring) { ProjectSettingsView(project: $0).environmentObject(store) }
     }
 
@@ -159,6 +175,9 @@ struct SidebarView: View {
                 Button("Move Up") { store.moveProject(project.id, by: -1) }.disabled(project.id == store.projects.first?.id)
                 Button("Move Down") { store.moveProject(project.id, by: 1) }.disabled(project.id == store.projects.last?.id)
                 Button("Project Settings…") { configuring = project }
+                ForEach(Remote.shared.computers.filter { $0.state == .online }) { c in
+                    Button("Continue on \(c.name)…") { continuing = Continuing(project: project, computer: c) }
+                }
                 Divider()
                 Button("Remove from Architect…", role: .destructive) { removing = project }
             }

@@ -24,6 +24,21 @@ for (const k of ["ctrl+1", "ctrl+shift+p", "ctrl+,", "ctrl+shift+t"]) assert(all
 for (const k of ["ctrl+b", "ctrl+p", "alt+z", "f5", "c"]) assert(!allowed(k, "terminal"), k);
 for (const k of ["c", "shift+c", "ctrl+a", "ctrl+left"]) assert(!allowed(k, "input"), k);
 for (const k of ["ctrl+s", "ctrl+b", "alt+z", "f7"]) assert(allowed(k, "editor"), k);
+// The same interface on a Mac: Cmd is the shortcut key, also in a terminal, and Ctrl stays with the program in it.
+assert.equal(pressed(press("t", "KeyT", { metaKey: true }), true), "ctrl+t");
+assert.equal(pressed(press("c", "KeyC", { ctrlKey: true }), true), null);
+assert(allowed("ctrl+t", "terminal", true) && !allowed("c", "terminal", true));
+const { frames } = await import("../src/remote.ts");
+{
+  const got = [];
+  const take = frames((kind, data) => got.push([kind, ...data]));
+  const bytes = [0, 0, 0, 0, 2, 7, 8, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1, 9];
+  for (const b of bytes) take(new Uint8Array([b]));
+  take(new Uint8Array(bytes));
+  take(new Uint8Array([...bytes, ...bytes.slice(0, 6)]));
+  take(new Uint8Array(bytes.slice(6)));
+  assert.deepEqual(got, Array(4).fill([[0, 7, 8], [1], [1, 9]]).flat());
+}
 assert(!allowed("space", "button") && allowed("c", "button"));
 
 // Commands and the owner's keys

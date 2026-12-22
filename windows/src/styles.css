@@ -26,9 +26,10 @@ body { margin: 0; height: 100vh; display: grid; grid-template-columns: var(--sid
 :root[data-motion="reduce"] *, :root[data-motion="reduce"] ::backdrop { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 #resize { position: fixed; z-index: 10; top: 0; bottom: 0; left: calc(var(--sidebar, 240px) - 4px); width: 5px; cursor: col-resize; touch-action: none; }
 #resize:hover, #resize:focus-visible { background: var(--line); }
-body.nosidebar { grid-template-columns: minmax(0, 1fr); }
-body.nosidebar > nav, body.nosidebar > #resize { display: none; }
+body.nosidebar, body.remote { grid-template-columns: minmax(0, 1fr); }
+body:is(.nosidebar, .remote) > :is(nav, #resize) { display: none; }
 body.nosidebar > main { margin-left: 8px; }
+body.remote > main { margin: 0; border: 0; border-radius: 0; } /* the Mac app draws around it */
 small { font-size: 0.857rem; font-weight: 400; color: var(--secondary); }
 h2 { margin: 0; font-size: 1.286rem; overflow-wrap: anywhere; }
 h3 { margin: 0; font-size: 1rem; overflow-wrap: anywhere; }
@@ -99,3 +100,13 @@ menu { position: sticky; bottom: -20px; display: flex; flex-wrap: wrap; gap: 8px
 .fact { margin: 0; font-size: 0.929rem; color: var(--secondary); overflow-wrap: anywhere; }
 .comment { margin: 2px 0 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
 details .fact { margin-top: 6px; }
+
+/* On a Mac: what Windows' own dialogs do on the PC (remote.ts). */
+.remote-dialog { width: min(480px, 90vw); }
+.remote-dialog p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.remote-dialog input { width: 100%; }
+.remote-folders { height: 260px; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; padding: 4px; }
+.remote-folders button { display: block; width: 100%; border-color: transparent; background: none; text-align: left; overflow-wrap: anywhere; }
+.remote-offer { display: grid; gap: 10px; justify-items: start; padding: 12px 0; }
+.remote-offer p { margin: 0; }
+.remote-offer output { font-size: 2.6rem; font-weight: 600; letter-spacing: 0.08em; font-variant-numeric: tabular-nums; user-select: all; }

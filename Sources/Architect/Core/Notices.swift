@@ -44,15 +44,20 @@ final class Notices: NSObject, UNUserNotificationCenterDelegate {
     }
 
     func post(_ text: String, for project: Project, sound: Bool = true) {
+        post(text, title: project.name, project: project.id.uuidString, sound: sound)
+    }
+
+    /// `project` is what `selectedProject` holds for it, so it may be one of another computer.
+    func post(_ text: String, title: String, project: String, sound: Bool) {
         guard let center else { NSApp.requestUserAttention(.informationalRequest); return }  // the Dock icon bounces instead
         let content = UNMutableNotificationContent()
-        content.title = project.name
+        content.title = title
         content.body = text
         content.sound = sound ? .default : nil
-        content.userInfo = ["project": project.id.uuidString]
+        content.userInfo = ["project": project]
         // macOS asks the owner the first time only. One per project: a newer notice replaces the older one.
         center.requestAuthorization(options: [.alert, .sound]) { allowed, _ in
-            if allowed { center.add(UNNotificationRequest(identifier: project.id.uuidString, content: content, trigger: nil)) }
+            if allowed { center.add(UNNotificationRequest(identifier: project, content: content, trigger: nil)) }
         }
     }
 
@@ -65,8 +70,10 @@ final class Notices: NSObject, UNUserNotificationCenterDelegate {
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         guard let id = response.notification.request.content.userInfo["project"] as? String else { return }
         await MainActor.run {
+            if let key = RemoteKey(text: id) { Remote.shared.computers.first { $0.id == key.computer }?.tab = ProjectTab.sessions.rawValue }
+            else { UserDefaults.standard.set(ProjectTab.sessions.rawValue, forKey: "tab") }
             UserDefaults.standard.set(id, forKey: "selectedProject")
-            UserDefaults.standard.set(ProjectTab.sessions.rawValue, forKey: "tab")
+            Remote.shared.shown?.show()  // also when it is the selected one already
             NSApp.activate(ignoringOtherApps: true)
         }
     }

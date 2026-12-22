@@ -691,7 +691,7 @@ addEventListener("blur", () => {
 setInterval(() => void checkDisk(), 3000);
 root.addEventListener("keydown", (e) => {
   const f = current();
-  if (e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === "s" && !e.defaultPrevented && f && side !== "Changes") {
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "s" && !e.defaultPrevented && f && side !== "Changes") {
     e.preventDefault();
     void save(f);
   }

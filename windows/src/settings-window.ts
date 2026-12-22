@@ -6,6 +6,8 @@ import { type Palette, color, readTheme, slots } from "./palettes.ts";
 import { ordered } from "./pure";
 import { onPlugins, plugins } from "./plugins";
 import { pluginsSection } from "./plugins-settings";
+import { remote } from "./remote";
+import { remoteSection } from "./remote-settings";
 import { type Setting, check, settingsList } from "./settings-list.ts";
 import { onSettings, pluginSettings, setSetting, setting, stored } from "./settings";
 import { chosen, current, custom, select, themes } from "./theme";
@@ -15,7 +17,7 @@ import "./settings-window.css";
 /** The sections, and the start of their settings' keys. */
 const sections: [string, string][] = [
   ["General", "general."], ["Appearance", "appearance."], ["Terminal", "terminal."], ["Editor", "editor."], ["Keyboard", "keys"],
-  ["Notifications", "notifications."], ["Browser", "browser."], ["Storage", "storage."], ["Plugins", " "], ["Advanced", " "],
+  ["Notifications", "notifications."], ["Browser", "browser."], ["Storage", "storage."], ...(remote ? [] : [["Remote access", " "]] as [string, string][]), ["Plugins", " "], ["Advanced", " "],
 ];
 /** Edited by the tab list and the shortcut editor, not by rows of their own. */
 const special = ["general.tabOrder", "general.hiddenTabs", "keys"];
@@ -77,6 +79,7 @@ function draw() {
     content.append(part(pluginsSection));
     for (const p of plugins().filter((p) => p.active && p.declared.length)) content.append(element("h3", p.title), ...p.declared.map(row));
   }
+  if (section === "Remote access") content.append(part(remoteSection));
   if (section === "Advanced") content.append(part(advanced));
 }
 

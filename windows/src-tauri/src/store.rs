@@ -12,6 +12,8 @@ pub struct Store {
     projects: Vec<Value>,
     /// Where projects.json went when it could not be read.
     pub set_aside: Option<PathBuf>,
+    /// Called after every change, while the store is held.
+    pub on_change: Box<dyn Fn() + Send>,
     /// Held while the app runs: a second copy would save over the changes of the first.
     _lock: File,
 }
@@ -39,7 +41,7 @@ impl Store {
             // It may be fine but locked or not permitted: starting empty would save over it.
             Err(e) => return Err(fail(e)),
         };
-        Ok(Store { file, projects, set_aside, _lock: lock })
+        Ok(Store { file, projects, set_aside, on_change: Box::new(|| {}), _lock: lock })
     }
 
     pub fn projects(&self) -> &[Value] {
@@ -115,6 +117,7 @@ impl Store {
         f(&mut next);
         serde_json::to_vec_pretty(&next).map_err(Into::into).and_then(|data| write(&self.file, &data)).map_err(|e: std::io::Error| format!("Could not save {}: {e}", self.file.display()))?;
         self.projects = next;
+        (self.on_change)();
         Ok(())
     }
 }

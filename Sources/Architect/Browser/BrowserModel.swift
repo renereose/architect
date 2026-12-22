@@ -18,6 +18,8 @@ final class BrowserModel: ObservableObject {
     let chromium: ChromiumHost
     /// Project folders, so a project's own browser setting applies. Filled in by the Browser tab.
     var paths: [UUID: String] = [:]
+    /// For the projects of other computers, see `BrowserPage.resolve`.
+    var resolve: [UUID: (URL) async -> URL] = [:]
 
     /// Tabs of a project share its cookies and storage. The check passes a store that leaves nothing on disk.
     init(store: @escaping @MainActor (UUID) -> WKWebsiteDataStore = { WKWebsiteDataStore(forIdentifier: $0) }, chromium: ChromiumHost? = nil) {
@@ -108,6 +110,7 @@ final class BrowserModel: ObservableObject {
     private func chromiumPage(_ project: UUID, _ browser: ChromiumBrowser) -> BrowserPage {
         let tab = ChromiumTab(project: project, browser: browser, host: chromium)
         let p = BrowserPage(chromium: tab)
+        p.resolve = resolve[project]
         tab.onGone = { [weak self, weak p] _ in if let self, let p { self.close(p, in: project) } }
         return p
     }
@@ -116,6 +119,7 @@ final class BrowserModel: ObservableObject {
         let engine = Preferences.shared[.browserEngine, project: paths[project]]
         if let b = ChromiumEngine.browser(bundleID: engine) { return chromiumPage(project, b) }
         let p = BrowserPage(store(project))
+        p.resolve = resolve[project]
         p.openTab = { [weak self] in _ = self?.newTab(in: project, home: false).view?.load($0) }
         return p
     }

@@ -109,8 +109,8 @@ impl Terminals {
         Terminals { home, daemon, starting: Mutex::default(), shown: Arc::default() }
     }
 
-    /// `print` gets what the terminal prints, `ended` is called when its shell has ended. `output` is what the window
-    /// calls it in `drew`.
+    /// `print` gets what the terminal prints, and nothing (no bytes) once another connection shows it instead; `ended`
+    /// is called when its shell has ended. `output` is what the window calls it in `drew`.
     pub fn open(&self, new: New, output: u32, print: impl FnMut(&[u8]) + Send + 'static, ended: impl FnOnce() + Send + 'static) -> Result<(), String> {
         let (_, connection) = self.ask_started(&request(&new)?)?;
         self.follow(new.id, connection, output, print, ended)
@@ -158,6 +158,18 @@ impl Terminals {
             now.bytes = now.bytes.saturating_sub(bytes);
             t.flow.changed.notify_all();
         }
+    }
+
+    /// Who showed these outputs is gone: the terminals go on without waiting for anyone to draw. Gives their ids.
+    pub fn release(&self, outputs: &[u32]) -> Vec<String> {
+        let all = self.shown.lock().unwrap();
+        let gone = all.iter().filter(|(_, t)| outputs.contains(&t.output));
+        gone.map(|(id, t)| {
+            t.flow.now.lock().unwrap().left = true;
+            t.flow.changed.notify_all();
+            id.clone()
+        })
+        .collect()
     }
 
     pub fn is_shown(&self, id: &str) -> bool {
@@ -277,6 +289,9 @@ impl Terminals {
                 print(&buffer[..n]);
                 let now = flow.now.lock().unwrap();
                 drop(flow.changed.wait_while(now, |b| b.tells && !b.left && b.bytes > BEHIND));
+            }
+            if flow.now.lock().unwrap().left {
+                print(&[]);
             }
             let mut all = shown.lock().unwrap();
             if all.get(&id).is_some_and(|t| Arc::ptr_eq(&t.flow, &flow)) {

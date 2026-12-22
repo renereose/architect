@@ -5,6 +5,8 @@ struct ContentView: View {
     @EnvironmentObject private var store: Store
     @EnvironmentObject private var terminals: Terminals
     @EnvironmentObject private var disk: DiskModel
+    @EnvironmentObject private var browser: BrowserModel
+    @Bindable private var remote = Remote.shared
     @AppStorage("selectedProject") private var selectedProject = ""
     @AppStorage("tab") private var tab: ProjectTab = .tasks
     private var selection: Binding<Project.ID?> {
@@ -51,6 +53,7 @@ struct ContentView: View {
             terminals.store = store
             terminals.start(); store.startCapture(); updates.start()
             PluginManager.shared.start(store: store, terminals: terminals)
+            remote.start(browser: browser)
             if store.isNew { preferences.welcome = true }
             whatsNew.start(isNew: store.isNew)
             if let t = ProjectTab.startup(preferences[.generalStartupTab]) { tab = t }
@@ -67,6 +70,8 @@ struct ContentView: View {
             store.save()  // however it was closed, it does not come back by itself
             if !store.projects.contains(where: { $0.id == selection.wrappedValue }), let first = store.projects.first { selection.wrappedValue = first.id }
         } content: { WelcomeView() }
+        .sheet(isPresented: $remote.pairing) { PairView() }
+        .onChange(of: selectedProject) { remote.computers.forEach { $0.show() } }
         .sheet(isPresented: $whatsNew.showing) { WhatsNewView(whatsNew: whatsNew) }
         .alert("Your projects could not be read", isPresented: $showingUnreadable, presenting: store.unreadable) { file in
             Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([file]) }
@@ -89,6 +94,8 @@ struct ContentView: View {
                 set: { new in if let i = store.projects.firstIndex(where: { $0.id == id }) { store.projects[i] = new } }
             ), tab: $tab)
             .id(id)
+        } else if let key = RemoteKey(text: selectedProject), let computer = remote.computers.first(where: { $0.id == key.computer }) {
+            RemoteView(computer: computer).id(computer.id)
         } else {
             EmptyState("folder", store.projects.isEmpty ? "No project yet. Add a folder to get started." : "No project selected. Pick one in the sidebar (⌘B shows it).",
                        action: ("Add Project Folder…", { showingImporter = true }))

@@ -12,9 +12,12 @@ decisions and milestones. The clickable design reference is linked at the top of
   - `Tasks/`, `Decisions/`, `Code/`, `Browser/`, `Overview/`, `Skills/`, `Runs/`, `Runtime/`, `Architecture/`, `Disk/`: one tab each
   - `Theme/`: palette, theme settings, shared controls
   - `Settings/`: the Settings window and its shortcut editor, built from the declared settings
+  - `Remote/`: paired computers: the helper's client, their pages, sidebar rows, pairing
   - `Plugins/`: plugins from Git or a folder: reading, install and review, panels and their bridge
 - `windows/` is the separate Windows app (Tauri: Rust and TypeScript), see `windows/README.md`. It reads the same
   `projects.json`, hook payloads and MCP tool calls: change those formats, or the tool texts, in both apps.
+- `link/` is the Rust crate that connects and pairs computers, used by both apps: a library in the Windows app, the
+  helper `architect-link` in this one (`cargo build` in `link`). `docs/REMOTE.md` says how it all fits together.
 - `Store` is the single source of truth and saves to Application Support on every change.
 - Work one milestone at a time, in the order in `docs/PLAN.md`. Build after every change.
 - Terminals are owned by a background daemon (the same binary run as `Architect --daemon`), so they

@@ -65,6 +65,27 @@ pub fn reveal(path: PathBuf) -> Result<(), String> {
     c.spawn().map(drop).map_err(|e| e.to_string())
 }
 
+/// The folders in a folder, for choosing one from a Mac: Windows' own dialog would open on the PC's screen. Without a
+/// path, the owner's home; the parent of a drive is "", which holds the drives.
+#[tauri::command(async)]
+pub fn folders(path: Option<String>) -> Result<serde_json::Value, String> {
+    let path = path.unwrap_or_else(|| std::env::home_dir().unwrap_or_default().to_string_lossy().into_owned());
+    if cfg!(windows) && path.is_empty() {
+        let drives: Vec<String> = ('A'..='Z').map(|d| format!("{d}:\\")).filter(|d| Path::new(d).is_dir()).collect();
+        return Ok(serde_json::json!({ "path": "", "parent": null, "folders": drives }));
+    }
+    let folder = Path::new(&path);
+    if !folder.is_absolute() {
+        return Err(format!("{path} is not a whole path, such as {}.", if cfg!(windows) { "C:\\Code" } else { "/Users/me/code" }));
+    }
+    let entries = std::fs::read_dir(folder).map_err(|e| format!("{path}: {e}"))?;
+    let mut names: Vec<String> = entries.flatten().filter(|e| e.path().is_dir()).map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+    names.retain(|n| !n.starts_with(['.', '$']));
+    names.sort_by_key(|n| n.to_lowercase());
+    let parent = folder.parent().map(|p| p.to_string_lossy().into_owned()).or(cfg!(windows).then(String::new));
+    Ok(serde_json::json!({ "path": path, "parent": parent, "folders": names }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

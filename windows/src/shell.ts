@@ -1,5 +1,6 @@
 import { getVersion } from "@tauri-apps/api/app";
 import { update, type Release } from "./pure";
+import { remote } from "./remote";
 import { setting } from "./settings";
 import { button, element, find, run } from "./ui";
 
@@ -30,7 +31,7 @@ export function setupSidebar() {
 
 /** Asks GitHub once a day for a newer Windows release. Nothing about the owner is sent. */
 export async function checkForUpdates() {
-  if (!setting("general.checkForUpdates", true)) return;
+  if (remote || !setting("general.checkForUpdates", true)) return;
   const day = new Date().toDateString();
   if (localStorage.getItem("updateChecked") !== day) {
     const answer = await fetch("https://api.github.com/repos/renereose/architect/releases?per_page=30", { credentials: "omit", referrerPolicy: "no-referrer" });

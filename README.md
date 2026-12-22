@@ -9,7 +9,7 @@
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-blue?logo=apple)
 ![Apple silicon](https://img.shields.io/badge/Apple%20silicon-arm64-lightgrey)
 ![Swift 5.9](https://img.shields.io/badge/Swift-5.9-orange?logo=swift)
-[![Release v0.6.0](https://img.shields.io/badge/release-v0.6.0-green)](https://github.com/renereose/architect/releases/latest)
+[![Release v0.7.0](https://img.shields.io/badge/release-v0.7.0-green)](https://github.com/renereose/architect/releases/latest)
 [![MIT license](https://img.shields.io/badge/license-MIT-brightgreen)](LICENSE)
 
 <img src="docs/images/tasks.png" alt="The Tasks board in Architect" width="900">
@@ -18,7 +18,7 @@
 
 Architect is a native SwiftUI Mac app. Each project in the sidebar keeps its own terminals, task board, decisions log, code editor, browser, agent runs, runtime status and architecture diagram. Agents running in Claude Code file their plans and follow-ups on the board themselves, through an MCP server and hooks that Architect sets up per project folder. Every action is a command (⇧⌘P) with a shortcut you can change, every setting is in one file, and plugins can add themes, commands and panels.
 
-> **Release status.** The current release is **v0.6.0**; [CHANGELOG.md](CHANGELOG.md) says what each version added. It is an early version: see the [limitations](#limitations) before relying on it.
+> **Release status.** The current release is **v0.7.0**; [CHANGELOG.md](CHANGELOG.md) says what each version added. It is an early version: see the [limitations](#limitations) before relying on it.
 
 ## Features
 
@@ -35,6 +35,7 @@ Also:
 - **Settings** (⌘,): sections, search, live previews, a shortcut editor and a project scope, backed by one `settings.json` that applies when you save it. See [docs/SETTINGS.md](docs/SETTINGS.md).
 - **Plugins**: Git repositories that add themes, commands, icons, languages, snippets, settings, shortcuts and panels. See [docs/PLUGINS.md](docs/PLUGINS.md).
 - **A Claude command per project**: run an alias such as `claude-personal` instead of `claude`, for a second account. Send to dev, Resume and the board connection all use it.
+- **Your Windows PC from the Mac**: pair the two with a 6-digit number and work on the PC's projects, terminals and web servers from the Mac, over an encrypted connection. See [docs/REMOTE.md](docs/REMOTE.md).
 - **Update notices**: Architect tells you when a new release is out, with its notes and a download.
 
 A tour of every tab is in [docs/FEATURES.md](docs/FEATURES.md), and the task model and board in [docs/TASKS.md](docs/TASKS.md).

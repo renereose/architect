@@ -5,6 +5,7 @@ import { WebLinksAddon } from "@xterm/addon-web-links";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { app } from "./app";
+import { remote } from "./remote";
 import { setting } from "./settings";
 import { terminalColors } from "./theme";
 import { button, element, run } from "./ui";
@@ -82,6 +83,7 @@ export function screen(project: string): Screen {
   // The browser copies and pastes; the terminal would send ^C and ^V to the program instead.
   term.attachCustomKeyEventHandler((e) => {
     if (e.defaultPrevented) return false; // a command of the app took it
+    if (remote) return true; // on a Mac, Cmd copies and pastes, and Ctrl+C is the program's
     if (!e.ctrlKey || e.altKey) return true;
     return !(e.key.toLowerCase() === "v" || (e.key.toLowerCase() === "c" && term.hasSelection()));
   });

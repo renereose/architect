@@ -4,6 +4,18 @@ All notable changes are listed here, in the form of [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-23
+
+### Added
+
+- Pair another computer: work on the projects of your Windows PC from the Mac. In Architect on the PC, choose Settings › Remote access › Start pairing; on the Mac, choose Pair Another Computer… and type the six digits. No account, nothing to set up in the router. The PC's projects are in the sidebar, with their tasks, terminals, files and Claude sessions, and its web servers open in the Mac's Browser tab through the encrypted connection. See [docs/REMOTE.md](docs/REMOTE.md).
+- Continue a project of the Mac on the paired PC, from its right-click menu: the PC gets the code through git, and the tasks from the Mac.
+
+### Known limits
+
+- Needs Architect for Windows 0.3.0 or newer on the PC.
+- When the two computers cannot reach each other directly, the encrypted traffic passes through the public relays of iroh, which are meant for testing: they cannot read it, but may be slow or away.
+
 ## [0.6.0] - 2026-12-21
 
 ### Added

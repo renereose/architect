@@ -20,6 +20,11 @@ enum Check {
             print(problem == nil ? "PASS: \(name)" : "FAIL: \(name): \(problem!)")
             if problem != nil { failed = true }
         }
+        if pcApp != nil {
+            report("remote: pairs with a real Windows app, shows and drives it, reaches its servers, goes on after a lost connection", MainActor.assumeIsolated { remote(homePath) })
+            try? FileManager.default.removeItem(atPath: homePath)
+            exit(failed ? 1 : 0)
+        }
         let daemon = startDaemon()
         report("terminal: attached, got check-42, title listed, busy while a program runs, killed, session gone", daemon == nil ? "daemon did not start" : terminal())
         report("status: Claude works or rests by its title, waits or finished by its hooks, the most urgent per project; sessions remembered and offered for resuming", daemon == nil ? "daemon did not start" : MainActor.assumeIsolated { status(homePath) })
@@ -69,6 +74,7 @@ enum Check {
                MainActor.assumeIsolated { plugins(homePath) })
         report("plugin panels: tab and card lists, panels, scheme refusals, every bridge call with and without its permission, update grants, index, a web view without network",
                MainActor.assumeIsolated { pluginPanels(homePath) })
+        report("remote: keys of other computers' projects, what a page says of them, the helper", MainActor.assumeIsolated { remote(homePath) })
         report("settings read in one place: the startup tab, and which notices are wanted", wiredSettings())
         report("appearance: text size scales the type, density the spacing and heights, tab names and overflow in the tab bar, Overview columns at any width, reduce motion stops animation", MainActor.assumeIsolated { tokens() })
         report("quit: daemon exits, its terminals end, socket removed", daemon.map(quit) ?? "daemon did not start")
