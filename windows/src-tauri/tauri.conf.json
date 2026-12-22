@@ -14,7 +14,7 @@
       { "title": "Architect", "width": 1200, "height": 800, "minWidth": 640, "minHeight": 400 }
     ],
     "security": {
-      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'",
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'; frame-ancestors 'self'",
       "devCsp": null
     }
   },
