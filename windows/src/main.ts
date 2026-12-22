@@ -117,10 +117,12 @@ function sidebar(shown?: Project) {
       if (p === shown) row.setAttribute("aria-current", "page");
       const n = p.tasks.filter(isOpen).length;
       if (n) row.append(element("small", String(n)));
+      row.append(terminals.projectMark(p.id));
       const item = element("li");
       item.append(row);
       for (const t of terminals.all(p.id)) {
         const line = button(t.name, () => (terminals.show(t), select(p.id, "Sessions")), "terminal");
+        line.prepend(terminals.mark(t.id));
         line.dataset.key = t.id;
         item.append(line);
       }
@@ -130,6 +132,9 @@ function sidebar(shown?: Project) {
 }
 
 function heading(p: Project) {
+  // A menu the owner has open stays: agents and terminals redraw the window at any time.
+  if (header.dataset.project === p.id && header.querySelector("details[open]")) return drawTabs(p);
+  header.dataset.project = p.id;
   const menu = element("details", "", "menu");
   const items = element("div");
   const item = (label: string, action: () => unknown, disabled = false) => {
@@ -378,11 +383,14 @@ getCurrentWindow().onCloseRequested(async (event) => {
 });
 
 try {
-  await loadSettings();
+  await loadSettings().catch(fail); // a damaged settings.json leaves the defaults
   projects = await invoke<Project[]>("projects");
   tab = opening(selected ?? projects[0]?.id ?? null);
   render();
   checkForUpdates().catch(console.warn); // offline is fine
+  terminals.onChange(() => isDragging() || render());
+  await terminals.restore(projects);
+  render();
   await listen<string>("terminal-ended", (e) => (terminals.ended(e.payload), render()));
   // An agent changed something. Not while a card is dragged: that would take it out of the owner's hand.
   await listen("changed", () => {
