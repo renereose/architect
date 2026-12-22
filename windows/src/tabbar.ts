@@ -19,7 +19,7 @@ function icon(i: number) {
   svg.setAttribute("viewBox", "0 0 16 16");
   svg.setAttribute("aria-hidden", "true");
   const path = document.createElementNS(ns, "path");
-  path.setAttribute("d", icons[i]);
+  path.setAttribute("d", icons[i] ?? "M6 2v3M10 2v3M4 5h8v3a4 4 0 01-8 0zM8 12v2"); // a plug: a plugin's
   svg.append(path);
   return svg;
 }
@@ -28,20 +28,22 @@ function icon(i: number) {
  * The project's tabs, in the owner's order and without the hidden ones, named where there is room; the rest in a menu.
  * `host` has to be in the page, so that it has a width.
  */
-export function tabBar(host: HTMLElement, current: Tab, badge: (name: Tab) => number, pick: (name: Tab) => void, settings: () => void) {
-  const all = ordered(tabNames, setting<string[]>("general.tabOrder", []));
+export function tabBar(host: HTMLElement, current: Tab, plugins: { tab: Tab; title: string }[], badge: (name: Tab) => number, pick: (name: Tab) => void, settings: () => void) {
+  const all: Tab[] = [...ordered(tabNames, setting<string[]>("general.tabOrder", [])), ...plugins.map((p) => p.tab)];
+  const title = (t: Tab) => plugins.find((p) => p.tab === t)?.title ?? t;
+  const at = (t: Tab) => (tabNames as readonly Tab[]).indexOf(t);
   const hidden = setting<string[]>("general.hiddenTabs", []);
   const own = setting<Record<string, string>>("keys", {});
   const make = (name: Tab) => {
     const n = badge(name);
     const b = button("", () => pick(name));
     b.dataset.key = `tab-${name}`;
-    const command = commands.find((c) => c.id === `tab.${tabIds[tabNames.indexOf(name)]}`);
+    const command = commands.find((c) => c.id === `tab.${tabIds[at(name)]}`);
     const keys = command && keysOf(command, own);
-    b.title = keys ? `${name} (${shown(keys)})` : name;
-    b.setAttribute("aria-label", n ? `${name} ${n}` : name);
+    b.title = keys ? `${name} (${shown(keys)})` : title(name);
+    b.setAttribute("aria-label", n ? `${name} ${n}` : title(name));
     if (name === current) b.setAttribute("aria-current", "true");
-    b.append(icon(tabNames.indexOf(name)), element("span", name));
+    b.append(icon(at(name)), element("span", title(name)));
     if (n) b.append(element("small", String(n)));
     return b;
   };
@@ -64,9 +66,9 @@ export function tabBar(host: HTMLElement, current: Tab, badge: (name: Tab) => nu
   summary.setAttribute("aria-label", "More tabs");
   summary.dataset.key = "tab-more";
   const item = (label: string, action: () => unknown) => items.append(button(label, () => ((menu.open = false), action())));
-  for (const t of f.overflow as Tab[]) item(t, () => pick(t));
+  for (const t of f.overflow as Tab[]) item(title(t), () => pick(t));
   if (away.length) items.append(element("small", "Hidden"));
-  for (const t of away) item(t, () => pick(t));
+  for (const t of away) item(title(t), () => pick(t));
   item("Tab settings…", settings);
   menu.append(summary, items);
   host.append(menu);

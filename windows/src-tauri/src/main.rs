@@ -7,6 +7,7 @@ mod code;
 mod connect;
 mod git;
 mod link;
+mod plugins;
 mod runtime;
 mod scans;
 mod settings;
@@ -298,6 +299,7 @@ fn start(app: &AppHandle, home: &Path) -> Shared {
         let (app, shared) = (app.clone(), store.clone());
         let served = link::serve(home, move |message| {
             work::hook(&app, &message); // work
+            plugins::panels::hook(&app, &shared, &message); // plugins
             let answer = with(&shared, |s| Ok(agents::handle(s, &message))).ok().flatten();
             let _ = app.emit("changed", ());
             answer
@@ -329,6 +331,18 @@ fn drive_say(app: AppHandle, text: String) {
     }
 }
 
+/// Refuses every command to any window but the app's own. Tauri does not: it takes a page of a scheme the app has
+/// registered, as a plugin's panel is, for one of the app's, and only checks commands of Tauri's plugins by window.
+fn only_main<R: tauri::Runtime>(handler: impl Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync + 'static) -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Send + Sync + 'static {
+    move |invoke| {
+        if invoke.message.webview_ref().label() == "main" {
+            return handler(invoke);
+        }
+        invoke.resolver.reject("This window may not run the app's commands.");
+        true
+    }
+}
+
 fn main() {
     match std::env::args().nth(1).as_deref() {
         Some("--hook") => return link::hook(&home()),
@@ -340,14 +354,20 @@ fn main() {
         .plugin(tauri_plugin_notification::init()) // work
         .manage(Terminals::default())
         .manage(LastChange::default())
+        .manage(plugins::panels::Panels::default()) // plugins
+        .manage(plugins::Shared::new(plugins::Plugins::open(&home()))) // plugins
+        .register_asynchronous_uri_scheme_protocol(plugins::panels::SCHEME, plugins::panels::protocol) // plugins
         .setup(|app| {
             app.manage(start(app.handle(), &home()));
             #[cfg(debug_assertions)]
             drive(app.handle());
             Ok(())
         })
-        .on_window_event(runtime::on_window_event) // runtime
-        .invoke_handler(tauri::generate_handler![
+        .on_window_event(|window, event| {
+            runtime::on_window_event(window, event); // runtime
+            plugins::panels::on_window_event(window, event); // plugins
+        })
+        .invoke_handler(only_main(tauri::generate_handler![
             projects, set_aside, add_project, rename_project, move_project, remove_project, is_connected, set_connected,
             drive_say, decide,
             // board
@@ -381,7 +401,13 @@ fn main() {
             // runtime
             runtime::runtime, runtime::runtime_container, runtime::runtime_logs, runtime::runtime_stop, runtime::runtime_git,
             runtime::browser_go, runtime::browser_do, runtime::browser_url, runtime::browser_close,
-        ])
+
+            // plugins
+            plugins::plugins, plugins::plugins_folder, plugins::plugin_set_on, plugins::plugin_disallow, plugins::plugin_remove,
+            plugins::plugin_download, plugins::plugin_update, plugins::plugin_link, plugins::plugin_review, plugins::plugin_confirm,
+            plugins::plugin_cancel, plugins::plugin_index, plugins::plugin_export, plugins::plugin_run, plugins::plugin_stop,
+            plugins::panels::plugin_panel, plugins::panels::plugin_projects_changed, plugins::panels::plugin_theme, plugins::panels::plugin_answer,
+        ]))
         .run(tauri::generate_context!())
         .expect("could not start Architect");
 }
@@ -396,5 +422,34 @@ mod tests {
         let said = prompt(&json!({ "key": "ARC" }), &evil).unwrap();
         assert!(said.starts_with("Do task ARC-12 ") && said.ends_with("the step in its title.") && !said.contains("rm") && !said.contains("calc"));
         assert!(prompt(&json!({ "key": "A'; calc" }), &evil).is_err());
+    }
+
+    #[tauri::command]
+    fn ping() -> &'static str {
+        "pong"
+    }
+
+    /// Why `only_main` is there: without it a panel's page could run every command.
+    #[test]
+    fn only_the_main_window_runs_commands() {
+        use tauri::test::{INVOKE_KEY, get_ipc_response, mock_builder, mock_context, noop_assets};
+        let ask = |guarded: bool, label: &str, url: &str| {
+            let builder = mock_builder().register_uri_scheme_protocol(plugins::panels::SCHEME, |_, _| tauri::http::Response::new(vec![]));
+            let builder = if guarded { builder.invoke_handler(only_main(tauri::generate_handler![ping])) } else { builder.invoke_handler(tauri::generate_handler![ping]) };
+            let app = builder.build(mock_context(noop_assets())).unwrap();
+            let window = tauri::WebviewWindowBuilder::new(&app, label, Default::default()).build().unwrap();
+            let request = tauri::webview::InvokeRequest {
+                cmd: "ping".into(), callback: tauri::ipc::CallbackFn(0), error: tauri::ipc::CallbackFn(1), url: url.parse().unwrap(),
+                body: Default::default(), headers: Default::default(), invoke_key: INVOKE_KEY.into(),
+            };
+            get_ipc_response(&window, request).is_ok()
+        };
+        let (own, panel) = if cfg!(windows) { ("http://tauri.localhost", "http://architect-plugin.localhost") } else { ("tauri://localhost", "architect-plugin://localhost") };
+        assert!(ask(false, "panel-1", panel), "Tauri takes the panel for local; if this fails, it no longer does");
+        assert!(!ask(true, "panel-1", panel) && !ask(true, "panel-1", own) && !ask(true, "browser", own));
+        assert!(ask(true, "main", own));
+        // And the capabilities, which guard the commands of Tauri's plugins, name no other window.
+        let capability: Value = serde_json::from_str(include_str!("../capabilities/default.json")).unwrap();
+        assert_eq!((&capability["windows"], &capability["webviews"], &capability["remote"]), (&json!(["main"]), &Value::Null, &Value::Null));
     }
 }

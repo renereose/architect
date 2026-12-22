@@ -4,8 +4,10 @@ import { tabNames } from "./app";
 import { type Command, allowed, commands, keysOf, parseShortcut, pressed, shown } from "./commands";
 import { type Palette, color, readTheme, slots } from "./palettes.ts";
 import { ordered } from "./pure";
+import { onPlugins, plugins } from "./plugins";
+import { pluginsSection } from "./plugins-settings";
 import { type Setting, check, settingsList } from "./settings-list.ts";
-import { onSettings, setSetting, setting, stored } from "./settings";
+import { onSettings, pluginSettings, setSetting, setting, stored } from "./settings";
 import { chosen, current, custom, select, themes } from "./theme";
 import { button, confirm, element, fail, run } from "./ui";
 import "./settings-window.css";
@@ -13,7 +15,7 @@ import "./settings-window.css";
 /** The sections, and the start of their settings' keys. */
 const sections: [string, string][] = [
   ["General", "general."], ["Appearance", "appearance."], ["Terminal", "terminal."], ["Editor", "editor."], ["Keyboard", "keys"],
-  ["Notifications", "notifications."], ["Browser", "browser."], ["Storage", "storage."], ["Advanced", " "],
+  ["Notifications", "notifications."], ["Browser", "browser."], ["Storage", "storage."], ["Plugins", " "], ["Advanced", " "],
 ];
 /** Edited by the tab list and the shortcut editor, not by rows of their own. */
 const special = ["general.tabOrder", "general.hiddenTabs", "keys"];
@@ -60,6 +62,8 @@ function draw() {
       const found = settingsList.filter((s) => s.key.startsWith(prefix) && !special.includes(s.key) && `${s.title} ${s.help} ${s.key}`.toLowerCase().includes(query));
       if (found.length) content.append(element("h3", name), ...found.map(row));
     }
+    const found = pluginSettings().filter((s) => `${s.title} ${s.help} ${s.key}`.toLowerCase().includes(query));
+    if (found.length) content.append(element("h3", "Plugins"), ...found.map(row));
     if (!content.childElementCount) content.append(element("p", "No setting matches.", "fact"));
     return;
   }
@@ -69,8 +73,20 @@ function draw() {
   content.append(...settingsList.filter((s) => s.key.startsWith(prefix) && !special.includes(s.key)).map(row));
   if (section === "General") content.append(part(tabList));
   if (section === "Keyboard") content.append(part(shortcuts));
+  if (section === "Plugins") {
+    content.append(part(pluginsSection));
+    for (const p of plugins().filter((p) => p.active && p.declared.length)) content.append(element("h3", p.title), ...p.declared.map(row));
+  }
   if (section === "Advanced") content.append(part(advanced));
 }
+
+onPlugins(() => {
+  if (!dialog.open || search.value) return;
+  const at = (document.activeElement as HTMLElement | null)?.dataset.key, top = content.scrollTop;
+  draw();
+  content.scrollTop = top;
+  if (at) content.querySelector<HTMLElement>(`[data-key="${CSS.escape(at)}"]`)?.focus();
+});
 
 /** A block that is drawn again after a change, keeping the focus by data-key. */
 function part(fill: (host: HTMLElement) => void) {
@@ -203,7 +219,7 @@ let recording = "";
 let note = "";
 
 function shortcuts(host: HTMLElement) {
-  const own = setting<Record<string, string>>("keys", {});
+  const own = setting<Record<string, string>>("keys", {}), mine = ownKeys();
   host.append(element("p", "Press a shortcut's button, then the new keys. Delete removes the shortcut, Escape cancels.", "fact"));
   const said = element("p", note, "problem");
   said.setAttribute("role", "status");
@@ -229,12 +245,12 @@ function shortcuts(host: HTMLElement) {
       if (recording === c.id) [recording, record.textContent] = ["", text];
     };
     const reset = button("Reset", () => {
-      const next = { ...own };
+      const next = { ...mine };
       delete next[c.id];
       setSetting("keys", next);
     });
     reset.setAttribute("aria-label", `Reset the shortcut of ${c.title}`);
-    reset.hidden = own[c.id] === undefined;
+    reset.hidden = mine[c.id] === undefined;
     line.append(element("span", c.title), element("span", "", "space"), reset, record);
     host.append(line);
   }
@@ -247,8 +263,11 @@ function redraw(host: HTMLElement) {
   if (at) host.querySelector<HTMLElement>(`[data-key="${CSS.escape(at)}"]`)?.focus();
 }
 
+/** The owner's own shortcuts, without what plugins set: only these are saved. */
+const ownKeys = () => (check(settingsList.find((s) => s.key === "keys")!, stored("keys")) ? {} : (stored("keys") as Record<string, string>));
+
 async function take(c: Command, e: KeyboardEvent, host: HTMLElement) {
-  const own = { ...setting<Record<string, string>>("keys", {}) };
+  const own = { ...ownKeys() }, all = setting<Record<string, string>>("keys", {});
   const keys = pressed(e);
   if (!keys) return; // a modifier alone
   const done = (said = "") => ((recording = ""), (note = said), redraw(host));
@@ -257,7 +276,7 @@ async function take(c: Command, e: KeyboardEvent, host: HTMLElement) {
   else if (!parseShortcut(keys, c.id.startsWith("tasks."))) return done("A shortcut needs Ctrl or Alt, or is a function key.");
   else if (reserved.includes(keys)) return done(`${shown(keys)} is kept by Windows or by text fields.`);
   else {
-    const other = commands.find((o) => o.id !== c.id && keysOf(o, own) === keys);
+    const other = commands.find((o) => o.id !== c.id && keysOf(o, { ...all, ...own }) === keys);
     recording = "";
     if (other) {
       if (!(await confirm("Shortcut in use", `${shown(keys)} is already used by “${other.title}”. Take it?`, "Take it"))) return done();

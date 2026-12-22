@@ -6,7 +6,7 @@ It shares the format of `projects.json`, the hook payloads and the MCP tools wit
 It has projects, the task board, decisions, terminals, and Claude Code: hooks, the MCP server and Send to Dev.
 Not in it yet, compared with the Mac app: terminals that survive quitting, split panes, saved views and filters, editing
 and ending cycles, worktrees, resuming sessions, work status, settings, themes, and the Code, Browser, Runs, Runtime,
-Storage, Architecture, Skills and Plugins tabs.
+Storage, Architecture and Skills tabs.
 
 ## How it fits together
 
@@ -16,6 +16,9 @@ Storage, Architecture, Skills and Plugins tabs.
 - `link.rs`: Claude Code starts `architect.exe --hook` and `architect.exe --mcp`, which pass one JSON message on to the
   running app over `hooks.sock` in the data folder. `agents.rs` answers it.
 - `connect.rs` sets a project up for Claude Code, only after the owner agreed, and takes it out again.
+- `plugins.rs` reads plugins ([docs/PLUGINS.md](../docs/PLUGINS.md)) and keeps what the owner allowed;
+  `plugins/install.rs` downloads them, `plugins/panels.rs` shows their pages. A page of a plugin or of the browser is
+  never framed in the main window, and `only_main` in `main.rs` refuses every command to any other window.
 - Send to Dev passes only the task's id to Claude, which reads the task through `get_task`. Text written by agents
   never gets into a command line.
 
