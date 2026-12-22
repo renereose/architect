@@ -1,0 +1,25 @@
+[package]
+name = "architect"
+version = "0.1.0"
+description = "Architect for Windows"
+edition = "2024"
+rust-version = "1.93" # keeps the Tauri crates on the minor versions of package.json
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+chrono = "0.4"
+portable-pty = "0.9"
+serde_json = "1"
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+uuid = { version = "1", features = ["v4"] }
+
+[target."cfg(windows)".dependencies]
+uds_windows = "1"
+
+[profile.release]
+codegen-units = 1
+lto = true
+strip = true

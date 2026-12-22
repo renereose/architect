@@ -1,0 +1,267 @@
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { message, open } from "@tauri-apps/plugin-dialog";
+import { type Actions, board, editTask, isDragging } from "./board";
+import { type Project, type Task, blockers, isOpen, ref } from "./model";
+import * as terminals from "./terminals";
+import { button, confirm, count, element, fail, find, run } from "./ui";
+
+type Tab = "Board" | "Terminals" | "Decisions";
+
+const header = find("#header");
+const page = find("#page");
+const add = find<HTMLButtonElement>("#add");
+const rename = find<HTMLDialogElement>("#rename");
+
+let projects: Project[] = [];
+let selected = localStorage.getItem("selected");
+let tab: Tab = "Board";
+/** Whether Claude Code reports to Architect in a project's folder, once known. */
+const connected = new Map<string, boolean>();
+
+const current = () => projects.find((p) => p.id === selected);
+
+function select(id: string, to: Tab = tab) {
+  selected = id;
+  tab = to;
+  localStorage.setItem("selected", id);
+  render();
+}
+
+function render() {
+  const p = current() ?? projects[0];
+  selected = p?.id ?? null; // so moving the first project does not select another one
+  const focused = (document.activeElement as HTMLElement | null)?.dataset.key;
+  sidebar(p);
+  if (!p) {
+    header.replaceChildren();
+    terminals.render(null, render);
+    page.hidden = false;
+    page.replaceChildren(element("h2", "No projects yet"), element("p", "Add a folder to start."));
+    return;
+  }
+  if (!connected.has(p.id)) checkConnected(p.id);
+  heading(p);
+  page.hidden = tab === "Terminals";
+  if (tab === "Board") {
+    const left = page.querySelector(".board")?.scrollLeft ?? 0;
+    page.replaceChildren(board(p, actions));
+    page.querySelector(".board")!.scrollLeft = left;
+  }
+  if (tab === "Decisions") page.replaceChildren(...decisions(p));
+  terminals.render(tab === "Terminals" ? p : null, render);
+  if (focused) document.querySelector<HTMLElement>(`[data-key="${CSS.escape(focused)}"]`)?.focus();
+}
+
+function sidebar(shown?: Project) {
+  find("#projects").replaceChildren(
+    ...projects.map((p) => {
+      const row = button(p.name, () => select(p.id));
+      row.title = p.worktree ?? p.path;
+      row.dataset.key = p.id;
+      if (p === shown) row.setAttribute("aria-current", "page");
+      const n = p.tasks.filter(isOpen).length;
+      if (n) row.append(element("small", String(n)));
+      const item = element("li");
+      item.append(row);
+      for (const t of terminals.all(p.id)) {
+        const line = button(t.name, () => (terminals.show(t), select(p.id, "Terminals")), "terminal");
+        line.dataset.key = t.id;
+        item.append(line);
+      }
+      return item;
+    }),
+  );
+}
+
+function heading(p: Project) {
+  const proposed = p.decisions.filter((d) => d.status === "proposed").length;
+  const labels: Record<Tab, number> = { Board: 0, Terminals: terminals.all(p.id).length, Decisions: proposed };
+  const tabs = element("div", "", "tabs");
+  for (const [name, n] of Object.entries(labels) as [Tab, number][]) {
+    const b = button(n ? `${name} ${n}` : name, () => select(p.id, name));
+    b.dataset.key = `tab-${name}`;
+    if (name === tab) b.setAttribute("aria-current", "true");
+    tabs.append(b);
+  }
+
+  const menu = element("details", "", "menu");
+  const items = element("div");
+  const item = (label: string, action: () => unknown, disabled = false) => {
+    const b = button(label, () => ((menu.open = false), action()));
+    b.disabled = disabled;
+    items.append(b);
+  };
+  const i = projects.indexOf(p);
+  if (connected.get(p.id)) item("Disconnect from Claude Code", () => connect(p, false));
+  item("Rename…", () => askName(p));
+  item("Move up", () => change("move_project", { id: p.id, step: -1 }), i === 0);
+  item("Move down", () => change("move_project", { id: p.id, step: 1 }), i === projects.length - 1);
+  item("Remove…", () => remove(p));
+  menu.append(element("summary", "Project"), items);
+
+  const title = element("div", "", "name");
+  title.append(element("h2", p.name), element("small", p.worktree ?? p.path));
+  header.replaceChildren(title, tabs, element("span", "", "space"));
+  if (connected.get(p.id) === false) header.append(button("Connect Claude Code…", () => askConnect(p)));
+  header.append(button("New task", () => editTask(p, null, actions), "primary"), menu);
+}
+
+function decisions(p: Project): HTMLElement[] {
+  if (!p.decisions.length) return [element("p", "No decisions yet. Agents propose them here, for you to accept or reject.")];
+  const proposedFirst = [...p.decisions].sort((a, b) => Number(b.status === "proposed") - Number(a.status === "proposed"));
+  return proposedFirst.map((d) => {
+    const box = element("article", "", "decision");
+    box.append(element("h3", d.title), element("small", `${d.status ?? "proposed"} · ${d.source ?? "Added by you"}`));
+    if (d.rationale) box.append(element("p", d.rationale));
+    if (d.status === "proposed") {
+      const decide = (accept: boolean) => change("decide", { project: p.id, id: d.id, accept });
+      const row = element("div", "", "row");
+      row.append(button("Accept", () => decide(true), "primary"), button("Reject", () => decide(false)));
+      box.append(row);
+    }
+    return box;
+  });
+}
+
+// MARK: changes
+
+async function reload() {
+  projects = await invoke<Project[]>("projects");
+  render();
+}
+
+/** Runs a command that changes the projects, and shows what they are now. Undefined when it failed. */
+async function change<T>(command: string, args: Record<string, unknown>) {
+  const result = await run<T>(command, args);
+  await reload();
+  return result;
+}
+
+const actions: Actions = {
+  change,
+  send,
+  hasTerminal: (id) => !!terminals.get(id),
+  showTerminal(id) {
+    const t = terminals.get(id);
+    if (!t) return;
+    terminals.show(t);
+    select(t.project, "Terminals");
+  },
+};
+
+/** Starts Claude on a task in a terminal of its own. */
+async function send(p: Project, t: Task) {
+  const open = blockers(p, t);
+  const blocked = `It is blocked by ${open.map((b) => ref(p, b)).join(", ")}, which ${open.length === 1 ? "is" : "are"} not done.`;
+  if (open.length && !(await confirm(`Send ${ref(p, t)} to dev?`, blocked, "Send anyway"))) return;
+  // Claude reads the task from the board, so it has to be able to.
+  if (!(await invoke<boolean>("is_connected", { id: p.id })) && !(await askConnect(p))) return;
+  select(p.id, "Terminals");
+  await terminals.open(p, `${ref(p, t)} ${t.title}`, t.id);
+  await reload();
+}
+
+// MARK: Claude Code
+
+async function checkConnected(id: string) {
+  connected.set(id, true); // until known, so that it is asked once and no button flashes up
+  connected.set(id, await invoke<boolean>("is_connected", { id }).catch(() => true));
+  render();
+}
+
+async function connect(p: Project, on: boolean): Promise<boolean> {
+  const done = (await run("set_connected", { id: p.id, on })) !== undefined;
+  connected.delete(p.id);
+  render();
+  return done;
+}
+
+async function askConnect(p: Project): Promise<boolean> {
+  const yes = await confirm(
+    `Connect ${p.name} to Claude Code?`,
+    "Claude can then read and update this board. This adds Architect's hooks and tool permission to .claude\\settings.local.json in the project, and its MCP server to Claude Code for this folder. You can disconnect it again.",
+    "Connect",
+  );
+  return yes && connect(p, true);
+}
+
+// MARK: projects
+
+function askName(p: Project) {
+  const input = rename.querySelector("input")!;
+  input.value = p.name;
+  rename.returnValue = "";
+  rename.onclose = () => {
+    if (rename.returnValue === "ok") change("rename_project", { id: p.id, name: input.value });
+  };
+  rename.showModal();
+  input.select();
+}
+
+async function remove(p: Project) {
+  const running = terminals.all(p.id).length;
+  const lost = [p.tasks.length && count(p.tasks.length, "task"), p.decisions.length && count(p.decisions.length, "decision")]
+    .filter(Boolean)
+    .join(" and ");
+  const warning = [
+    lost && `This deletes its ${lost}. That can't be undone.`,
+    running && `${count(running, "running terminal")} will be stopped.`,
+    "The folder itself is not touched.",
+  ];
+  if (!(await confirm(`Remove ${p.name}?`, warning.filter(Boolean).join(" "), "Remove"))) return;
+  terminals.closeAll(p.id);
+  await change("remove_project", { id: p.id });
+}
+
+add.onclick = async () => {
+  const path = await open({ directory: true, title: "Add a project folder" });
+  if (!path) return;
+  const known = projects.length;
+  const id = await change<string>("add_project", { path });
+  if (!id) return;
+  select(id, "Board");
+  const p = current()!;
+  if (projects.length > known && !(await invoke<boolean>("is_connected", { id }))) await askConnect(p);
+};
+
+for (const cancel of document.querySelectorAll<HTMLElement>("dialog .cancel")) cancel.onclick = () => cancel.closest("dialog")!.close();
+
+// MARK: the window
+
+// Reloading the page would lose the terminals, and the web view's own menu offers it.
+addEventListener("keydown", (e) => {
+  if (e.key === "F5" || (e.ctrlKey && e.key.toLowerCase() === "r")) e.preventDefault();
+});
+addEventListener("contextmenu", (e) => {
+  if (!(e.target as Element).closest("input, textarea")) e.preventDefault();
+});
+document.addEventListener("click", (e) => {
+  for (const menu of document.querySelectorAll<HTMLDetailsElement>("details.menu[open]")) {
+    if (!menu.contains(e.target as Node)) menu.open = false;
+  }
+});
+
+getCurrentWindow().onCloseRequested(async (event) => {
+  const n = terminals.all().length;
+  if (n && !(await confirm("Quit Architect?", `${count(n, "terminal")} will be closed, and what runs in ${n === 1 ? "it" : "them"} is stopped.`, "Quit"))) {
+    event.preventDefault();
+  }
+});
+
+try {
+  await reload();
+  await listen<string>("terminal-ended", (e) => (terminals.ended(e.payload), render()));
+  // An agent changed something. Not while a card is dragged: that would take it out of the owner's hand.
+  await listen("changed", () => {
+    if (!isDragging()) reload().catch(fail);
+  });
+  const aside = await invoke<string | null>("set_aside");
+  if (aside) {
+    await message(`projects.json could not be read. It was kept as ${aside}, and Architect started empty.`, { title: "Architect", kind: "warning" });
+  }
+} catch (error) {
+  add.disabled = true;
+  page.replaceChildren(element("h2", "Architect can't start"), element("p", String(error)));
+}

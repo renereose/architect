@@ -13,6 +13,8 @@ diagram and browser.
 ## Decisions so far
 
 - Native SwiftUI, built as a Swift package so it runs with `swift run` and opens in Xcode.
+- Windows gets a separate Tauri app in `windows/` (decided 2026-12-22) with projects, board, terminals and agents. It
+  shares formats with this app, not code. See `windows/README.md`.
 - The app replaces Rex: it embeds its own terminals rather than driving Rex Server.
 - Browser pane uses WebKit (WKWebView) by default. Chromium is not embedded: the `browser.engine` setting makes
   the tab drive an installed Chromium browser over the DevTools protocol, on a profile of Architect's own.
