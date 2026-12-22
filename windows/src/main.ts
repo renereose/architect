@@ -7,12 +7,13 @@ import { architecture } from "./architecture";
 import { editTask, isDragging, tasks } from "./board";
 import { browser } from "./browser";
 import { code, openFile } from "./code";
+import { addCommands } from "./commands";
 import { decisions } from "./decisions";
 import { type Project, type Task, blockers, isOpen, ref } from "./model";
 import { overview } from "./overview";
 import { runs } from "./runs";
 import { runtime } from "./runtime";
-import { loadSettings } from "./settings";
+import { loadSettings, setting } from "./settings";
 import { skills } from "./skills";
 import { storage } from "./storage";
 import * as terminals from "./terminals";
@@ -277,11 +278,17 @@ document.addEventListener("click", (e) => {
   }
 });
 
+/** Set while quitting with "Quit and Stop All Terminals". */
+let stopping = false;
+addCommands({ id: "app.quitAll", title: "Quit and Stop All Terminals", run: () => ((stopping = true), getCurrentWindow().close()) });
 getCurrentWindow().onCloseRequested(async (event) => {
   const n = terminals.all().length;
-  if (n && !(await confirm("Quit Architect?", `${count(n, "terminal")} will be closed, and what runs in ${n === 1 ? "it" : "them"} is stopped.`, "Quit"))) {
-    event.preventDefault();
+  const ends = stopping || !setting("general.quitKeepsTerminals", true);
+  if (n && ends && !(await confirm("Quit Architect?", `${count(n, "terminal")} will be closed, and what runs in ${n === 1 ? "it" : "them"} is stopped.`, "Quit"))) {
+    stopping = false;
+    return event.preventDefault();
   }
+  if (stopping) await run("stop_terminals"); // the setting is followed in main.rs
 });
 
 try {
@@ -292,6 +299,7 @@ try {
   await listen("changed", () => {
     if (!isDragging()) reload().catch(fail);
   });
+  await terminals.restore(projects).then(render, fail);
   const aside = await invoke<string | null>("set_aside");
   if (aside) {
     await message(`projects.json could not be read. It was kept as ${aside}, and Architect started empty.`, { title: "Architect", kind: "warning" });

@@ -1,8 +1,9 @@
-import { Channel, invoke } from "@tauri-apps/api/core";
+import { invoke } from "@tauri-apps/api/core";
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import type { Project } from "./model";
+import { drawOn } from "./output";
 import { button, confirm, element, fail, find } from "./ui";
 
 interface Pane {
@@ -28,8 +29,8 @@ export const all = (project?: string) => panes.filter((p) => !project || p.proje
 export const get = (id: string) => panes.find((p) => p.id === id);
 export const show = (pane: { id: string; project: string }) => shown.set(pane.project, pane.id);
 
-/** Opens a terminal in the project, with Claude on a task in it when one is given. */
-export async function open(p: Project, name: string, task?: string): Promise<Pane | undefined> {
+/** Opens a terminal in the project, with Claude on a task in it when one is given. With `running`, shows the one with that id. */
+export async function open(p: Project, name: string, task?: string, running?: string): Promise<Pane | undefined> {
   const term = new Terminal({
     fontFamily: '"Cascadia Mono", Consolas, Menlo, monospace',
     fontSize: 13,
@@ -56,10 +57,10 @@ export async function open(p: Project, name: string, task?: string): Promise<Pan
   term.open(view);
   fit.fit();
 
-  const output = new Channel<ArrayBuffer>();
-  output.onmessage = (data) => term.write(new Uint8Array(data));
+  const size = { cols: term.cols, rows: term.rows, output: drawOn(term) };
   try {
-    const id = await invoke<string>("open_terminal", { project: p.id, task: task ?? null, cols: term.cols, rows: term.rows, output });
+    const id = running ?? (await invoke<string>("open_terminal", { project: p.id, task: task ?? null, name, ...size }));
+    if (running) await invoke("attach_terminal", { id, ...size });
     term.onData((data) => invoke("write_terminal", { id, data }));
     term.onResize(({ cols, rows }) => invoke("resize_terminal", { id, cols, rows }));
     const pane = { id, project: p.id, name, term, fit, view };
@@ -72,6 +73,16 @@ export async function open(p: Project, name: string, task?: string): Promise<Pan
     view.remove();
     await fail(error);
   }
+}
+
+/** Shows the terminals that kept running while the app was closed. One of a project that is not here is left alone: projects.json may only have been unreadable. */
+export async function restore(projects: Project[]) {
+  const hidden = host.hidden;
+  for (const t of await invoke<{ id: string; project: string; name: string }[]>("list_terminals")) {
+    const project = projects.find((p) => p.id === t.project);
+    if (project && !get(t.id)) await open(project, t.name, undefined, t.id);
+  }
+  host.hidden = hidden;
 }
 
 /** Its shell has ended. */
