@@ -12,7 +12,9 @@
       <h1>Projects</h1>
       <ul id="projects"></ul>
       <button id="add">Add folder…</button>
+      <button id="settings">Settings…</button>
     </nav>
+    <div id="resize" role="separator" aria-label="Sidebar width" aria-orientation="vertical" aria-valuemin="160" aria-valuemax="480" tabindex="0"></div>
     <main>
       <header id="header"></header>
       <section id="page"></section>
@@ -32,19 +34,30 @@
       <form method="dialog">
         <h2 id="task-title"></h2>
         <label>Title <input name="title" required maxlength="300" /></label>
-        <label>Description <textarea name="detail" rows="9"></textarea></label>
+        <div class="tsk-detail">
+          <button type="button" id="task-toggle">Preview</button>
+          <label>Description <textarea name="detail" rows="9"></textarea></label>
+          <div id="task-preview" hidden></div>
+        </div>
         <div class="row">
           <label>Column <select name="status"></select></label>
           <label>Priority <select name="priority"></select></label>
-          <label class="wide">Labels <input name="labels" placeholder="bug, ui" /></label>
+          <label>Assignee <select name="assignee"></select></label>
+          <label>Estimate <select name="estimate"></select></label>
+          <label>Due date <input name="dueDate" type="date" /></label>
+          <label>Cycle <select name="cycle"></select></label>
+          <label>Milestone <select name="milestone"></select></label>
         </div>
+        <label>Parent <button type="button" id="task-parent"></button><input name="parent" type="hidden" /></label>
+        <label>Labels <input name="labels" placeholder="bug, ui" /></label>
+        <div id="task-labels" class="row"></div>
         <div id="task-more"></div>
         <menu>
           <button type="button" id="task-delete">Delete…</button>
           <span class="space"></span>
           <button type="button" class="cancel">Cancel</button>
           <button type="button" id="task-send">Send to Dev</button>
-          <button class="primary" value="ok">Save</button>
+          <button class="primary" id="task-save">Save</button>
         </menu>
       </form>
     </dialog>

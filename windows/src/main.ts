@@ -2,12 +2,60 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { message, open } from "@tauri-apps/plugin-dialog";
-import { type Actions, board, editTask, isDragging } from "./board";
+import { type App, type Tab, type View, app, tabNames } from "./app";
+import { architecture } from "./architecture";
+import { editTask, isDragging, tasks } from "./board";
+import { branchMenu } from "./branch";
+import { browser } from "./browser";
+import { code, hasUnsaved, openFile } from "./code";
+import { type Place, addCommands, allowed, commandFor, commands, pressed } from "./commands";
+import { decisions } from "./decisions";
 import { type Project, type Task, blockers, isOpen, ref } from "./model";
+import { overview } from "./overview";
+import { openPalette, runCommand } from "./palette";
+import { loadPlugins, onPlugins, openPanel, panelView, pluginTabs, projectsChanged, setupPlugins } from "./plugins";
+import { exportSetup } from "./plugins-settings";
+import { runs } from "./runs";
+import { runtime } from "./runtime";
+import { loadSettings, onSettings, setting } from "./settings";
+import { tabIds } from "./settings-list.ts";
+import { openSettings } from "./settings-window";
+import { checkForUpdates, setupSidebar, toggleSidebar } from "./shell";
+import { skills } from "./skills";
+import { storage } from "./storage";
+import { tabBar } from "./tabbar";
 import * as terminals from "./terminals";
+import { select as selectTheme, themes } from "./theme";
 import { button, confirm, count, element, fail, find, run } from "./ui";
 
-type Tab = "Board" | "Terminals" | "Decisions";
+const views: Record<(typeof tabNames)[number], View> = {
+  Overview: overview,
+  Tasks: tasks,
+  Sessions: { show: (p) => terminals.render(p, render), hide: () => terminals.render(null, render), badge: (p) => terminals.all(p.id).length },
+  Code: code,
+  Browser: browser,
+  "Agent runs": runs,
+  "Skills & agents": skills,
+  Decisions: decisions,
+  Runtime: runtime,
+  Architecture: architecture,
+  Disk: storage,
+};
+const hosts = Object.fromEntries(
+  tabNames.map((name) => {
+    const host = name === "Sessions" ? find("#terminals") : element("section", "", "host");
+    host.dataset.tab = name;
+    host.hidden = true;
+    if (!host.isConnected) find("main").append(host);
+    return [name, host];
+  }),
+) as Record<string, HTMLElement>;
+/** The tabs of plugins share a host. */
+const panelHost = element("section", "", "host");
+panelHost.hidden = true;
+find("main").append(panelHost);
+const viewOf = (t: Tab): View => views[t as keyof typeof views] ?? panelView(t);
+const hostOf = (t: Tab) => hosts[t] ?? panelHost;
 
 const header = find("#header");
 const page = find("#page");
@@ -16,13 +64,21 @@ const rename = find<HTMLDialogElement>("#rename");
 
 let projects: Project[] = [];
 let selected = localStorage.getItem("selected");
-let tab: Tab = "Board";
+let tab: Tab = "Tasks";
+let shown: Tab | null = null;
 /** Whether Claude Code reports to Architect in a project's folder, once known. */
 const connected = new Map<string, boolean>();
 
 const current = () => projects.find((p) => p.id === selected);
 
-function select(id: string, to: Tab = tab) {
+/** The tab a project opens on: the one used last there, or the one the settings name. */
+function opening(id: string | null): Tab {
+  const always = tabNames[tabIds.indexOf(setting("general.startupTab", "last"))];
+  const last = JSON.parse(localStorage.getItem("tabs") ?? "{}")[id ?? ""];
+  return always ?? (tabNames.includes(last) || String(last).startsWith("plugin:") ? last : "Tasks");
+}
+
+function select(id: string, to: Tab = id === selected ? tab : opening(id)) {
   selected = id;
   tab = to;
   localStorage.setItem("selected", id);
@@ -34,24 +90,32 @@ function render() {
   selected = p?.id ?? null; // so moving the first project does not select another one
   const focused = (document.activeElement as HTMLElement | null)?.dataset.key;
   sidebar(p);
+  page.hidden = !!p;
   if (!p) {
     header.replaceChildren();
-    terminals.render(null, render);
-    page.hidden = false;
+    leave();
     page.replaceChildren(element("h2", "No projects yet"), element("p", "Add a folder to start."));
     return;
   }
   if (!connected.has(p.id)) checkConnected(p.id);
   heading(p);
-  page.hidden = tab === "Terminals";
-  if (tab === "Board") {
-    const left = page.querySelector(".board")?.scrollLeft ?? 0;
-    page.replaceChildren(board(p, actions));
-    page.querySelector(".board")!.scrollLeft = left;
-  }
-  if (tab === "Decisions") page.replaceChildren(...decisions(p));
-  terminals.render(tab === "Terminals" ? p : null, render);
-  if (focused) document.querySelector<HTMLElement>(`[data-key="${CSS.escape(focused)}"]`)?.focus();
+  // Not for good: at the start the plugins are not read yet.
+  const now = tab.startsWith("plugin:") && !pluginTabs(p).some((x) => x.tab === tab) ? "Overview" : tab;
+  if (shown !== now) leave();
+  shown = now;
+  localStorage.setItem("tabs", JSON.stringify({ ...JSON.parse(localStorage.getItem("tabs") ?? "{}"), [p.id]: tab }));
+  hostOf(now).hidden = false;
+  viewOf(now).show(p, hostOf(now));
+  const active = document.activeElement;
+  if (focused && (!active || active === document.body)) document.querySelector<HTMLElement>(`[data-key="${CSS.escape(focused)}"]`)?.focus();
+}
+
+/** Hides the tab that is shown. */
+function leave() {
+  if (!shown) return;
+  viewOf(shown).hide?.();
+  hostOf(shown).hidden = true;
+  shown = null;
 }
 
 function sidebar(shown?: Project) {
@@ -63,10 +127,12 @@ function sidebar(shown?: Project) {
       if (p === shown) row.setAttribute("aria-current", "page");
       const n = p.tasks.filter(isOpen).length;
       if (n) row.append(element("small", String(n)));
+      row.append(terminals.projectMark(p.id));
       const item = element("li");
       item.append(row);
       for (const t of terminals.all(p.id)) {
-        const line = button(t.name, () => (terminals.show(t), select(p.id, "Terminals")), "terminal");
+        const line = button(t.name, () => (terminals.show(t), select(p.id, "Sessions")), "terminal");
+        line.prepend(terminals.mark(t.id));
         line.dataset.key = t.id;
         item.append(line);
       }
@@ -76,16 +142,9 @@ function sidebar(shown?: Project) {
 }
 
 function heading(p: Project) {
-  const proposed = p.decisions.filter((d) => d.status === "proposed").length;
-  const labels: Record<Tab, number> = { Board: 0, Terminals: terminals.all(p.id).length, Decisions: proposed };
-  const tabs = element("div", "", "tabs");
-  for (const [name, n] of Object.entries(labels) as [Tab, number][]) {
-    const b = button(n ? `${name} ${n}` : name, () => select(p.id, name));
-    b.dataset.key = `tab-${name}`;
-    if (name === tab) b.setAttribute("aria-current", "true");
-    tabs.append(b);
-  }
-
+  // A menu the owner has open stays: agents and terminals redraw the window at any time.
+  if (header.dataset.project === p.id && header.querySelector("details[open]")) return drawTabs(p);
+  header.dataset.project = p.id;
   const menu = element("details", "", "menu");
   const items = element("div");
   const item = (label: string, action: () => unknown, disabled = false) => {
@@ -102,34 +161,41 @@ function heading(p: Project) {
   menu.append(element("summary", "Project"), items);
 
   const title = element("div", "", "name");
-  title.append(element("h2", p.name), element("small", p.worktree ?? p.path));
-  header.replaceChildren(title, tabs, element("span", "", "space"));
+  title.append(element("h2", p.name));
+  title.title = p.worktree ?? p.path;
+  const side = button("☰", toggleSidebar);
+  side.setAttribute("aria-label", "Show or hide the sidebar");
+  side.title = "Sidebar (Ctrl+B)";
+  side.dataset.key = "sidebar";
+  const tabs = element("div", "", "tabbar");
+  header.replaceChildren(side, title, branchMenu(p), tabs);
   if (connected.get(p.id) === false) header.append(button("Connect Claude Code…", () => askConnect(p)));
-  header.append(button("New task", () => editTask(p, null, actions), "primary"), menu);
+  header.append(button("New task", () => editTask(p, null, app), "primary"), menu);
+  drawTabs(p); // last: what is left of the row is its width
 }
 
-function decisions(p: Project): HTMLElement[] {
-  if (!p.decisions.length) return [element("p", "No decisions yet. Agents propose them here, for you to accept or reject.")];
-  const proposedFirst = [...p.decisions].sort((a, b) => Number(b.status === "proposed") - Number(a.status === "proposed"));
-  return proposedFirst.map((d) => {
-    const box = element("article", "", "decision");
-    box.append(element("h3", d.title), element("small", `${d.status ?? "proposed"} · ${d.source ?? "Added by you"}`));
-    if (d.rationale) box.append(element("p", d.rationale));
-    if (d.status === "proposed") {
-      const decide = (accept: boolean) => change("decide", { project: p.id, id: d.id, accept });
-      const row = element("div", "", "row");
-      row.append(button("Accept", () => decide(true), "primary"), button("Reject", () => decide(false)));
-      box.append(row);
-    }
-    return box;
-  });
+function drawTabs(p: Project) {
+  const own = pluginTabs(p);
+  const pick = (name: Tab) => {
+    select(p.id, name);
+    const found = own.find((x) => x.tab === name);
+    if (found) openPanel(found.plugin, found.panel, p);
+  };
+  const at = tab.startsWith("plugin:") && !own.some((x) => x.tab === tab) ? "Overview" : tab;
+  tabBar(header.querySelector<HTMLElement>(".tabbar")!, at, own.map((x) => ({ tab: x.tab, title: x.panel.title })), (name) => viewOf(name).badge?.(p) ?? 0, pick, openSettings);
 }
+
+new ResizeObserver(() => {
+  const p = current();
+  if (p && header.querySelector(".tabbar")) drawTabs(p);
+}).observe(header);
 
 // MARK: changes
 
 async function reload() {
   projects = await invoke<Project[]>("projects");
   render();
+  projectsChanged(projects);
 }
 
 /** Runs a command that changes the projects, and shows what they are now. Undefined when it failed. */
@@ -139,17 +205,31 @@ async function change<T>(command: string, args: Record<string, unknown>) {
   return result;
 }
 
-const actions: Actions = {
+Object.assign(app, {
+  projects: () => projects,
+  current,
+  select,
+  redraw: render,
   change,
   send,
+  openFile(p, path, line) {
+    select(p.id, "Code");
+    openFile(p.id, path, line);
+  },
+  async runInTerminal(p, name, line, place) {
+    select(p.id, "Sessions");
+    const t = await terminals.open(p, name, undefined, place);
+    if (t) await invoke("write_terminal", { id: t.id, data: `${line}\r` });
+    render();
+  },
   hasTerminal: (id) => !!terminals.get(id),
   showTerminal(id) {
     const t = terminals.get(id);
     if (!t) return;
     terminals.show(t);
-    select(t.project, "Terminals");
+    select(t.project, "Sessions");
   },
-};
+} satisfies App);
 
 /** Starts Claude on a task in a terminal of its own. */
 async function send(p: Project, t: Task) {
@@ -158,7 +238,7 @@ async function send(p: Project, t: Task) {
   if (open.length && !(await confirm(`Send ${ref(p, t)} to dev?`, blocked, "Send anyway"))) return;
   // Claude reads the task from the board, so it has to be able to.
   if (!(await invoke<boolean>("is_connected", { id: p.id })) && !(await askConnect(p))) return;
-  select(p.id, "Terminals");
+  select(p.id, "Sessions");
   await terminals.open(p, `${ref(p, t)} ${t.title}`, t.id);
   await reload();
 }
@@ -221,18 +301,88 @@ add.onclick = async () => {
   const known = projects.length;
   const id = await change<string>("add_project", { path });
   if (!id) return;
-  select(id, "Board");
+  select(id, "Tasks");
   const p = current()!;
   if (projects.length > known && !(await invoke<boolean>("is_connected", { id }))) await askConnect(p);
 };
 
 for (const cancel of document.querySelectorAll<HTMLElement>("dialog .cancel")) cancel.onclick = () => cancel.closest("dialog")!.close();
 
+// MARK: commands and keys
+
+/** Changes the project shown by `step` places, around the ends. */
+function step(by: number) {
+  const i = projects.findIndex((p) => p.id === selected);
+  if (i >= 0) select(projects[(i + by + projects.length) % projects.length].id);
+}
+async function newTerminal(p: Project) {
+  select(p.id, "Sessions");
+  await terminals.open(p, `Terminal ${terminals.all(p.id).length + 1}`);
+  render();
+}
+const has = () => !!current();
+const known = new Set(commands.map((c) => c.id));
+addCommands(
+  ...[
+    { id: "palette.open", title: "Command Palette…", keys: "ctrl+shift+p", run: () => openPalette(found()) },
+    { id: "app.settings", title: "Settings…", keys: "ctrl+,", run: openSettings },
+    { id: "view.toggleSidebar", title: "Toggle Sidebar", keys: "ctrl+b", run: toggleSidebar },
+    { id: "tasks.new", title: "New Task", keys: "ctrl+shift+n", when: has, run: () => editTask(current()!, null, app) },
+    { id: "terminal.new", title: "New Terminal", keys: "ctrl+shift+t", when: has, run: () => newTerminal(current()!) },
+    { id: "project.next", title: "Next Project", keys: "ctrl+alt+down", when: has, run: () => step(1) },
+    { id: "project.previous", title: "Previous Project", keys: "ctrl+alt+up", when: has, run: () => step(-1) },
+    { id: "plugins.reload", title: "Reload Plugins", run: loadPlugins },
+    { id: "plugins.export", title: "Export My Setup as a Plugin…", run: exportSetup },
+    { id: "project.add", title: "Add Project Folder…", run: () => add.click() },
+    ...tabNames.map((name, i) => ({ id: `tab.${tabIds[i]}`, title: name, keys: i < 9 ? `ctrl+${i + 1}` : undefined, when: has, run: () => select(current()!.id, name) })),
+  ].filter((c) => !known.has(c.id)), // a tab's own module knows better
+);
+
+/** What the palette finds besides the commands. */
+const found = () => [
+  ...projects.map((p) => ({ title: p.name, group: "Project", run: () => select(p.id) })),
+  ...projects.flatMap((p) =>
+    p.tasks.map((t) => ({ title: `${ref(p, t)} ${t.title}`, group: p.name, hidden: true, run: () => (select(p.id, "Tasks"), editTask(p, t, app)) })),
+  ),
+  ...themes().map((t) => ({ title: `Theme: ${t.name}`, group: "", hidden: true, run: () => selectTheme(t.id) })),
+  { title: "Theme: Follow Windows", group: "", hidden: true, run: () => selectTheme("system") },
+];
+
+function place(target: Element): Place {
+  if (target.closest(".xterm")) return "terminal";
+  if (target.closest(".cm-editor")) return "editor";
+  if (target.closest("input:not([type=checkbox], [type=radio]), textarea, select, [contenteditable=true]")) return "input";
+  return target.closest("button, summary, a, input") ? "button" : "other";
+}
+
+// Before the editor and the terminal see the key. A dialog has its own keys, apart from the settings' own shortcut.
+addEventListener(
+  "keydown",
+  (e) => {
+    const keys = pressed(e);
+    // The shortcut editor's buttons take the press themselves.
+    if (!keys || e.defaultPrevented || e.isComposing || (e.target as Element).closest(".settings .keys") || !allowed(keys, place(e.target as Element))) return;
+    const command = commandFor(keys, setting<Record<string, string>>("keys", {}));
+    const dialog = document.querySelector("dialog[open]");
+    if (!command || (dialog && !(command.id === "app.settings" && dialog.classList.contains("settings")))) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (!e.repeat) runCommand(command);
+  },
+  true,
+);
+
 // MARK: the window
 
-// Reloading the page would lose the terminals, and the web view's own menu offers it.
+setupSidebar();
+find("#settings").onclick = openSettings;
+onSettings(() => projects.length && render());
+// settings.json may have been edited by hand.
+addEventListener("focus", () => loadSettings().catch(fail));
+
+// Reloading the page would lose unsaved files, and the web view's own menu offers it.
 addEventListener("keydown", (e) => {
-  if (e.key === "F5" || (e.ctrlKey && e.key.toLowerCase() === "r")) e.preventDefault();
+  if (e.key === "F5" || (e.ctrlKey && ["r", "p"].includes(e.key.toLowerCase()))) e.preventDefault();
 });
 addEventListener("contextmenu", (e) => {
   if (!(e.target as Element).closest("input, textarea")) e.preventDefault();
@@ -243,20 +393,42 @@ document.addEventListener("click", (e) => {
   }
 });
 
+/** Set while quitting with "Quit and Stop All Terminals". */
+let stopping = false;
+addCommands({ id: "app.quitAll", title: "Quit and Stop All Terminals", run: () => ((stopping = true), getCurrentWindow().close()) });
 getCurrentWindow().onCloseRequested(async (event) => {
   const n = terminals.all().length;
-  if (n && !(await confirm("Quit Architect?", `${count(n, "terminal")} will be closed, and what runs in ${n === 1 ? "it" : "them"} is stopped.`, "Quit"))) {
-    event.preventDefault();
+  const unsaved = hasUnsaved();
+  const ends = stopping || !setting("general.quitKeepsTerminals", true);
+  const lost = [
+    unsaved.length && `Unsaved changes in ${unsaved.join(", ")} are lost.`,
+    n && ends && `${count(n, "terminal")} will be closed, and what runs in ${n === 1 ? "it" : "them"} is stopped.`,
+  ].filter(Boolean);
+  if (lost.length && !(await confirm("Quit Architect?", lost.join(" "), "Quit"))) {
+    stopping = false;
+    return event.preventDefault();
   }
+  if (stopping) await run("stop_terminals"); // the setting is followed in main.rs
 });
 
 try {
-  await reload();
+  await loadSettings().catch(fail); // a damaged settings.json leaves the defaults
+  projects = await invoke<Project[]>("projects");
+  tab = opening(selected ?? projects[0]?.id ?? null);
+  render();
+  onPlugins(render);
+  setupPlugins().catch(fail);
+  projectsChanged(projects);
+  checkForUpdates().catch(console.warn); // offline is fine
+  terminals.onChange(() => isDragging() || render());
+  await terminals.restore(projects).catch(fail);
+  render();
   await listen<string>("terminal-ended", (e) => (terminals.ended(e.payload), render()));
   // An agent changed something. Not while a card is dragged: that would take it out of the owner's hand.
   await listen("changed", () => {
     if (!isDragging()) reload().catch(fail);
   });
+  await terminals.restore(projects).then(render, fail);
   const aside = await invoke<string | null>("set_aside");
   if (aside) {
     await message(`projects.json could not be read. It was kept as ${aside}, and Architect started empty.`, { title: "Architect", kind: "warning" });

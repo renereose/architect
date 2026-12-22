@@ -60,3 +60,16 @@ await withApp(async () => {
 });
 // The socket file of the first run is still there: it was killed.
 await withApp((said) => expect("it starts again after a crash, with the task", said, "DEM-1"));
+
+// The daemon that owns the terminals: one at a time, and it ends by itself when it has none.
+const daemon = spawn(exe, ["--daemon"], { env, stdio: "inherit" });
+const second = spawn(exe, ["--daemon"], { env, stdio: "inherit" });
+try {
+  const left = [daemon, second].map((p) => once(p, "exit", { signal: AbortSignal.timeout(40000) }));
+  const [early] = await Promise.race(left);
+  expect("a second daemon does not stay", `${early} ${[daemon, second].filter((p) => p.exitCode === null).length} left`, "0 1 left");
+  expect("the daemon ends without terminals", JSON.stringify(await Promise.all(left)), "[[0,null],[0,null]]");
+} finally {
+  daemon.kill();
+  second.kill();
+}

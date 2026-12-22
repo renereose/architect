@@ -1,0 +1,24 @@
+.plugins-panel { display: grid; justify-items: start; align-content: start; gap: 12px; max-width: 640px; }
+.plugins-note { margin: 0; color: var(--secondary); overflow-wrap: anywhere; }
+.plugins-list { display: grid; margin-top: 8px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+.plugins-item { display: grid; gap: 4px; padding: 12px; min-width: 0; }
+.plugins-item + .plugins-item { border-top: 1px solid var(--line); }
+.plugins-item p { margin: 0; overflow-wrap: anywhere; }
+.plugins-item .row { align-items: center; margin-top: 4px; }
+.plugins-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+.plugins-head strong { font-weight: 600; }
+.plugins-problem { color: var(--yellow, var(--accent)); font-size: 0.929rem; }
+.plugins-problem.bad { color: var(--error); }
+dialog.plugins-dialog { width: min(640px, 92vw); max-height: 90vh; }
+dialog.plugins-dialog[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 12px; }
+.plugins-dialog h2, .plugins-dialog h3 { margin: 0; }
+.plugins-dialog h3 { margin-top: 8px; color: var(--secondary); font-size: 0.929rem; }
+.plugins-scroll { display: grid; align-content: start; gap: 8px; min-width: 0; overflow-y: auto; }
+.plugins-scroll p { margin: 0; overflow-wrap: anywhere; }
+.plugins-dialog label.check { display: flex; align-items: baseline; gap: 8px; font-size: 1rem; color: var(--primary); }
+.plugins-dialog code, .plugins-dialog pre { font-family: "Cascadia Mono", Consolas, Menlo, monospace; font-size: 0.929rem; }
+.plugins-line { display: block; padding: 8px; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--inset, var(--card)); border: 1px solid var(--line); border-radius: 6px; user-select: text; }
+.plugins-output { height: 50vh; margin: 0; padding: 12px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--inset, var(--card)); border-radius: 6px; user-select: text; }
+.plugins-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; }
+.plugins-foot .plugins-problem { flex: 1 1 100%; }
+.plugins-new { color: var(--accent); }

@@ -1,0 +1,44 @@
+.t-panes { flex: 1; min-height: 0; position: relative; margin: 3px; }
+.t-frame { position: absolute; border: 1px solid var(--line); border-radius: 8px; pointer-events: none; }
+.t-frame.focused { border-color: var(--accent); }
+.t-frame .t-bar { display: flex; align-items: center; gap: 2px; height: 29px; padding: 0 4px; pointer-events: auto; overflow: hidden; }
+.t-bar button { flex: none; padding: 1px 7px; border-color: transparent; background: none; font-size: 13px; }
+.t-tabs { display: flex; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.t-tabs .t-tab { display: flex; flex: none; border-radius: 6px; }
+.t-tabs .t-tab:has([aria-current]) { background: var(--selected); }
+.t-tab button:first-child { display: flex; align-items: center; gap: 6px; max-width: 220px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; touch-action: none; }
+.t-drop { position: absolute; border: 2px solid var(--accent); border-radius: 6px; background: color-mix(in srgb, var(--accent) 18%, transparent); }
+/* Its own border is clear, so that the frame's shows around it. */
+.t-panes .t-view { position: absolute; border: solid transparent; border-width: 0 1px 1px; background-clip: padding-box !important; border-radius: 0 0 8px 8px; overflow: hidden; }
+.t-view .xterm { height: 100%; }
+.t-view.bell { filter: brightness(1.8); }
+.t-divider { position: absolute; z-index: 2; touch-action: none; }
+.t-divider.row { cursor: col-resize; }
+.t-divider.stack { cursor: row-resize; }
+.t-divider:hover, .t-divider:focus-visible { background: color-mix(in srgb, var(--accent) 60%, transparent); }
+.t-find { position: absolute; top: 6px; right: 14px; z-index: 5; display: flex; align-items: center; gap: 4px; padding: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
+.t-find input { width: 180px; padding: 1px 8px; }
+.t-find small { min-width: 64px; text-align: right; }
+.t-find button { padding: 1px 6px; }
+.t-find [aria-pressed="true"] { background: var(--selected); }
+.t-empty { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 32px 16px; }
+.t-empty p { margin: 0; color: var(--secondary); }
+.t-empty .t-resume { width: min(520px, 100%); }
+.t-resume { display: grid; gap: 2px; align-content: start; }
+.t-resume h3 { margin: 12px 8px 4px; font-size: 12px; color: var(--secondary); }
+.t-resume .t-session { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px; align-items: baseline; border-color: transparent; background: none; text-align: left; }
+.t-session span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.t-session strong { font-size: 12px; color: var(--accent); }
+dialog.t-rename { width: 360px; }
+dialog.t-resuming[open] { display: grid; gap: 12px; max-height: 80vh; overflow-y: auto; }
+dialog.t-resuming button:last-child { justify-self: end; }
+.work { display: inline-grid; place-items: center; width: 12px; height: 12px; flex: none; font: bold 11px/1 system-ui; color: var(--secondary); }
+.work.working::before { content: ""; width: 9px; height: 9px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: t-turn 1s linear infinite; }
+.work.needsInput { color: var(--bg); background: var(--accent); border-radius: 50%; }
+.work.done { color: var(--accent); }
+nav li .terminal .work { margin-right: 6px; vertical-align: -1px; }
+nav li button > .work { flex: none; align-self: center; }
+@keyframes t-turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .work.working::before { animation: none; } }
+/* xterm.css makes it black, which shows around the text in a light theme. */
+.t-view .xterm .xterm-viewport { background-color: transparent !important; }
