@@ -89,7 +89,6 @@ export function screen(project: string): Screen {
     if (setting("terminal.copyOnSelect", false) && term.hasSelection()) navigator.clipboard.writeText(term.getSelection()).catch(() => {});
   });
   const view = element("div", "", "t-view");
-  view.style.background = theme.background;
   term.onBell(() => {
     const bell = setting<string>("terminal.bell", "sound");
     if (bell === "sound") beep();
@@ -138,7 +137,9 @@ export function screen(project: string): Screen {
       screen.look();
     },
     look() {
-      Object.assign(term.options, options());
+      const o = options();
+      Object.assign(term.options, o);
+      view.style.background = o.theme.background;
       if (term.element) term.element.style.padding = `${Math.min(40, Math.max(0, setting("terminal.padding", 10)))}px`;
       screen.fit();
     },
