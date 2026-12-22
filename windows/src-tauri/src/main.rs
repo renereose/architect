@@ -1,72 +1,264 @@
 // No console window next to the app on Windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod agents;
+mod board;
+mod connect;
+mod link;
 mod store;
+mod terminals;
 
-use serde_json::Value;
-use std::path::PathBuf;
-use std::sync::Mutex;
+use board::{list, text};
+use serde_json::{Map, Value, json};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 use store::Store;
-use tauri::{Manager, State};
+use tauri::ipc::{Channel, InvokeResponseBody};
+use tauri::{AppHandle, Emitter, Manager, State};
+use terminals::Terminals;
 
 /// The store, or why it could not be opened: the window then shows only that.
-type Shared<'a> = State<'a, Mutex<Result<Store, String>>>;
+type Shared = Arc<Mutex<Result<Store, String>>>;
 
-fn with<T>(state: Shared, f: impl FnOnce(&mut Store) -> Result<T, String>) -> Result<T, String> {
-    f(state.lock().unwrap().as_mut().map_err(|e| e.clone())?)
+fn with<T>(store: &Shared, f: impl FnOnce(&mut Store) -> Result<T, String>) -> Result<T, String> {
+    f(store.lock().unwrap().as_mut().map_err(|e| e.clone())?)
 }
 
+/// Where its terminals open and Claude Code works.
+fn folder(project: &Value) -> PathBuf {
+    project["worktree"].as_str().unwrap_or(text(project, "path")).into()
+}
+
+fn exe() -> Result<PathBuf, String> {
+    std::env::current_exe().map_err(|e| e.to_string())
+}
+
+// MARK: projects
+
 #[tauri::command]
-fn projects(state: Shared) -> Result<Vec<Value>, String> {
-    with(state, |s| Ok(s.projects().to_vec()))
+fn projects(store: State<Shared>) -> Result<Vec<Value>, String> {
+    with(&store, |s| Ok(s.projects().to_vec()))
 }
 
 /// Where a damaged projects.json was put at launch, if it was.
 #[tauri::command]
-fn set_aside(state: Shared) -> Result<Option<PathBuf>, String> {
-    with(state, |s| Ok(s.set_aside.clone()))
+fn set_aside(store: State<Shared>) -> Result<Option<PathBuf>, String> {
+    with(&store, |s| Ok(s.set_aside.clone()))
 }
 
 /// Returns the project's id; a folder that is already a project is not added again.
 #[tauri::command]
-fn add_project(state: Shared, path: String) -> Result<String, String> {
-    with(state, |s| s.add_project(&path))
+fn add_project(store: State<Shared>, path: String) -> Result<String, String> {
+    with(&store, |s| s.add_project(&path))
 }
 
 #[tauri::command]
-fn rename_project(state: Shared, id: String, name: String) -> Result<(), String> {
-    with(state, |s| s.rename_project(&id, &name))
+fn rename_project(store: State<Shared>, id: String, name: String) -> Result<(), String> {
+    with(&store, |s| s.rename_project(&id, &name))
 }
 
 #[tauri::command]
-fn move_project(state: Shared, id: String, step: isize) -> Result<(), String> {
-    with(state, |s| s.move_project(&id, step))
+fn move_project(store: State<Shared>, id: String, step: isize) -> Result<(), String> {
+    with(&store, |s| s.move_project(&id, step))
+}
+
+#[tauri::command(async)]
+fn remove_project(store: State<Shared>, id: String) -> Result<(), String> {
+    let folder = with(&store, |s| {
+        let folder = folder(s.project(&id)?);
+        s.remove_project(&id).map(|_| folder)
+    })?;
+    if connect::is_connected(&folder, &exe()?) { connect::disconnect(&folder) } else { Ok(()) }
+}
+
+#[tauri::command(async)]
+fn is_connected(store: State<Shared>, id: String) -> Result<bool, String> {
+    Ok(connect::is_connected(&with(&store, |s| s.project(&id).map(folder))?, &exe()?))
+}
+
+#[tauri::command(async)]
+fn set_connected(store: State<Shared>, id: String, on: bool) -> Result<(), String> {
+    let folder = with(&store, |s| s.project(&id).map(folder))?;
+    if on { connect::connect(&folder, &exe()?) } else { connect::disconnect(&folder) }
+}
+
+// MARK: the board
+
+#[tauri::command]
+fn add_task(store: State<Shared>, project: String, fields: Map<String, Value>) -> Result<(), String> {
+    with(&store, |s| {
+        s.edit(&project, "you", |p| {
+            let mut task = board::new_task(fields["title"].as_str().unwrap_or_default(), "ready", "Added by you", "");
+            board::edit(&mut task, &fields)?;
+            board::list_mut(p, "tasks").push(task);
+            Ok(())
+        })
+    })
 }
 
 #[tauri::command]
-fn remove_project(state: Shared, id: String) -> Result<(), String> {
-    with(state, |s| s.remove_project(&id))
+fn edit_task(store: State<Shared>, project: String, id: String, fields: Map<String, Value>) -> Result<(), String> {
+    with(&store, |s| s.edit(&project, "you", |p| board::edit(board::task_mut(p, &id)?, &fields)))
 }
+
+#[tauri::command]
+fn place_task(store: State<Shared>, project: String, id: String, status: String, before: Option<String>) -> Result<(), String> {
+    with(&store, |s| s.edit(&project, "you", |p| board::place(p, &id, &status, before.as_deref())))
+}
+
+#[tauri::command]
+fn comment_task(store: State<Shared>, project: String, id: String, comment: String) -> Result<(), String> {
+    with(&store, |s| s.edit(&project, "you", |p| Ok(board::comment(board::task_mut(p, &id)?, "you", &comment))))
+}
+
+#[tauri::command]
+fn delete_task(store: State<Shared>, project: String, id: String) -> Result<(), String> {
+    with(&store, |s| s.edit(&project, "you", |p| Ok(board::delete(p, &id))))
+}
+
+#[tauri::command]
+fn decide(store: State<Shared>, project: String, id: String, accept: bool) -> Result<(), String> {
+    with(&store, |s| {
+        s.edit(&project, "you", |p| {
+            let decision = board::list_mut(p, "decisions").iter_mut().find(|d| d["id"] == id.as_str()).ok_or("That decision is gone.")?;
+            decision["status"] = if accept { "accepted" } else { "rejected" }.into();
+            Ok(())
+        })
+    })
+}
+
+// MARK: terminals
+
+/// What Send to Dev asks Claude. Only the task's id is in it: its title and description may be written by agents and
+/// can hold anything, so Claude reads them through get_task and no shell ever sees them.
+fn prompt(project: &Value, task: &Value) -> Result<String, String> {
+    let id = board::reference(project, task);
+    if !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+        return Err(format!("{id} is not a task id that can be sent."));
+    }
+    let step = if text(task, "agentKey").contains(":plan:") { " Its description holds a whole plan: do only the step in its title." } else { "" };
+    Ok(format!("Do task {id} of this project's Architect board. First read it with the get_task tool of the architect MCP server.{step}"))
+}
+
+/// Opens a terminal in the project's folder and returns its id. With a task, Claude starts on it there, and the task
+/// moves to In dev.
+#[tauri::command]
+fn open_terminal(
+    app: AppHandle, store: State<Shared>, terminals: State<Terminals>, project: String, task: Option<String>, cols: u16, rows: u16,
+    output: Channel<InvokeResponseBody>,
+) -> Result<String, String> {
+    let id = board::new_id();
+    with(&store, |s| {
+        let p = s.project(&project)?;
+        let run = match &task {
+            None => None,
+            Some(task) => {
+                let t = board::find(list(p, "tasks"), task).ok_or("That task is gone.")?;
+                if !["inbox", "backlog", "ready"].contains(&text(t, "status")) {
+                    return Err("That task was already started.".into());
+                }
+                Some((connect::find_claude()?, prompt(p, t)?))
+            }
+        };
+        let ended = {
+            let (app, id) = (app.clone(), id.clone());
+            move || drop(app.emit("terminal-ended", id))
+        };
+        let print = move |data: &[u8]| drop(output.send(InvokeResponseBody::Raw(data.to_vec())));
+        terminals.open(&id, &folder(p), run.as_ref().map(|(c, p)| (c.as_path(), p.as_str())), (cols, rows), print, ended)?;
+        let Some(task) = task else { return Ok(()) };
+        s.edit(&project, "you", |p| {
+            let t = board::task_mut(p, &task)?;
+            t["status"] = "dev".into();
+            t["session"] = json!({ "id": id, "name": "Claude" });
+            if t["assignee"].is_null() {
+                t["assignee"] = "".into();
+            }
+            Ok(())
+        })
+        .inspect_err(|_| terminals.close(&id))
+    })?;
+    Ok(id)
+}
+
+#[tauri::command]
+fn write_terminal(terminals: State<Terminals>, id: String, data: String) {
+    terminals.write(&id, &data);
+}
+
+#[tauri::command]
+fn resize_terminal(terminals: State<Terminals>, id: String, cols: u16, rows: u16) {
+    terminals.resize(&id, cols, rows);
+}
+
+#[tauri::command]
+fn close_terminal(terminals: State<Terminals>, id: String) {
+    terminals.close(&id);
+}
+
+// MARK: start
 
 /// %APPDATA%\Architect, or ARCHITECT_HOME for a test instance. On a Mac, where this app only runs while it is being
 /// developed, its own folder: ~/Library/Application Support/Architect holds the Mac app's real data.
-fn home(app: &tauri::App) -> tauri::Result<PathBuf> {
+fn home() -> PathBuf {
     if let Some(home) = std::env::var_os("ARCHITECT_HOME") {
-        return Ok(home.into());
+        return home.into();
     }
-    if cfg!(windows) { Ok(app.path().data_dir()?.join("Architect")) } else { app.path().app_data_dir() }
+    let user = std::env::home_dir().unwrap_or_default();
+    if cfg!(windows) {
+        std::env::var_os("APPDATA").map_or(user.join("AppData").join("Roaming"), PathBuf::from).join("Architect")
+    } else {
+        user.join("Library/Application Support/com.renereose.architect.windows")
+    }
+}
+
+fn start(app: &AppHandle, home: &Path) -> Shared {
+    let store: Shared = Arc::new(Mutex::new(Store::open(home)));
+    if store.lock().unwrap().is_ok() {
+        let (app, shared) = (app.clone(), store.clone());
+        let served = link::serve(home, move |message| {
+            let answer = with(&shared, |s| Ok(agents::handle(s, &message))).ok().flatten();
+            let _ = app.emit("changed", ());
+            answer
+        });
+        if let Err(e) = served {
+            eprintln!("architect: agents can't reach the app: {e}");
+        }
+    }
+    store
 }
 
 fn main() {
+    match std::env::args().nth(1).as_deref() {
+        Some("--hook") => return link::hook(&home()),
+        Some("--mcp") => return link::mcp(&home()),
+        _ => {}
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .manage(Terminals::default())
         .setup(|app| {
-            app.manage(Mutex::new(Store::open(&home(app)?)));
+            app.manage(start(app.handle(), &home()));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            projects, set_aside, add_project, rename_project, move_project, remove_project
+            projects, set_aside, add_project, rename_project, move_project, remove_project, is_connected, set_connected,
+            add_task, edit_task, place_task, comment_task, delete_task, decide,
+            open_terminal, write_terminal, resize_terminal, close_terminal
         ])
         .run(tauri::generate_context!())
         .expect("could not start Architect");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_prompt_holds_nothing_an_agent_wrote() {
+        let evil = json!({ "number": 12, "title": "'; rm -rf ~ #", "detail": "$(calc)", "agentKey": "s:plan:x" });
+        let said = prompt(&json!({ "key": "ARC" }), &evil).unwrap();
+        assert!(said.starts_with("Do task ARC-12 ") && said.ends_with("the step in its title.") && !said.contains("rm") && !said.contains("calc"));
+        assert!(prompt(&json!({ "key": "A'; calc" }), &evil).is_err());
+    }
 }

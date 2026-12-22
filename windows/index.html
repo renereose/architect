@@ -13,14 +13,38 @@
       <ul id="projects"></ul>
       <button id="add">Add folder…</button>
     </nav>
-    <main id="project"></main>
+    <main>
+      <header id="header"></header>
+      <section id="page"></section>
+      <section id="terminals" hidden></section>
+    </main>
     <dialog id="rename" aria-labelledby="rename-title">
       <form method="dialog">
         <h2 id="rename-title">Rename project</h2>
         <input name="name" aria-label="Name" required />
         <menu>
-          <button value="cancel" formnovalidate type="button">Cancel</button>
-          <button value="ok">Rename</button>
+          <button type="button" class="cancel">Cancel</button>
+          <button class="primary" value="ok">Rename</button>
+        </menu>
+      </form>
+    </dialog>
+    <dialog id="task" aria-labelledby="task-title">
+      <form method="dialog">
+        <h2 id="task-title"></h2>
+        <label>Title <input name="title" required maxlength="300" /></label>
+        <label>Description <textarea name="detail" rows="9"></textarea></label>
+        <div class="row">
+          <label>Column <select name="status"></select></label>
+          <label>Priority <select name="priority"></select></label>
+          <label class="wide">Labels <input name="labels" placeholder="bug, ui" /></label>
+        </div>
+        <div id="task-more"></div>
+        <menu>
+          <button type="button" id="task-delete">Delete…</button>
+          <span class="space"></span>
+          <button type="button" class="cancel">Cancel</button>
+          <button type="button" id="task-send">Send to Dev</button>
+          <button class="primary" value="ok">Save</button>
         </menu>
       </form>
     </dialog>
