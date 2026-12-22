@@ -2,7 +2,9 @@
 
 ## Released
 
-0.6.0 is the current release. [CHANGELOG.md](../CHANGELOG.md) lists what each version added, and what is built but not yet released.
+0.7.0 is the current release. [CHANGELOG.md](../CHANGELOG.md) lists what each version added, and what is built but not yet released.
+
+New in 0.7.0: working on a paired Windows PC from the Mac ([REMOTE.md](REMOTE.md)).
 
 New in 0.6.0: Storage, which shows developer storage on the whole Mac and cleans it safely, and task descriptions with headings, lists and code blocks.
 
