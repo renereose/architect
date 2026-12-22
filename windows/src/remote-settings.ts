@@ -83,7 +83,14 @@ export function remoteSection(host: HTMLElement) {
     if (!s.paired.length) list.append(element("p", "None yet.", "fact"));
   }
   void draw();
-  const timer = setInterval(() => (host.isConnected ? void draw() : (clearInterval(timer), void leave())), 1000);
+  let seen = true;
+  const timer = setInterval(() => {
+    const visible = host.isConnected && !!host.offsetParent; // the closed dialog keeps its page
+    if (visible) void draw();
+    else if (seen) void leave();
+    seen = visible;
+    if (!host.isConnected) clearInterval(timer);
+  }, 1000);
   // A number nobody looks at is not left open.
   const leave = async () => {
     if ((await remoteState().catch(() => null))?.offer) await invoke("remote_stop_pairing").catch(() => {});
