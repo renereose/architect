@@ -161,7 +161,7 @@ impl Link {
         let endpoint = builder.secret_key(secret).transport_config(transport).alpns(vec![ALPN.to_vec(), PAIR.to_vec()]).bind().await;
         let endpoint = endpoint.map_err(|e| format!("Architect can't use the network: {e}"))?;
         // So that two computers at home find each other without the internet. A network without multicast is no error.
-        let nearby = MdnsAddressLookup::builder().service_name("architect").discovery_cadence(Duration::from_secs(10)).build(endpoint.id());
+        let nearby = MdnsAddressLookup::builder().service_name("architect").discovery_cadence(Duration::from_secs(2)).build(endpoint.id());
         if let (Ok(nearby), Ok(all)) = (nearby, endpoint.address_lookup()) {
             all.add(nearby);
         }
