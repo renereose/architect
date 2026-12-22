@@ -287,7 +287,7 @@ fn main() {
 
             // code
             code::code_list, code::code_read, code::code_stamps, code::code_save, code::code_create, code::code_rename,
-            code::code_delete, code::code_files, code::code_search,
+            code::code_delete, code::code_files, code::code_search, code::code_open, code::code_revert,
 
             // git
             git::git_state, git::git_changes, git::git_diff, git::git_stage, git::git_discard, git::git_commit, git::git_sync,

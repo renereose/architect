@@ -6,9 +6,10 @@ import {
 } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
 import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
-import { Compartment, EditorState, type Extension } from "@codemirror/state";
+import { Chunk, unifiedMergeView } from "@codemirror/merge";
+import { Compartment, EditorState, type Extension, RangeSet, StateEffect, StateField, Text } from "@codemirror/state";
 import {
-  EditorView, crosshairCursor, drawSelection, dropCursor, highlightActiveLine, highlightActiveLineGutter, highlightSpecialChars,
+  EditorView, GutterMarker, crosshairCursor, gutter, drawSelection, dropCursor, highlightActiveLine, highlightActiveLineGutter, highlightSpecialChars,
   highlightTrailingWhitespace, highlightWhitespace, keymap, lineNumbers, rectangularSelection,
 } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
@@ -18,7 +19,47 @@ export const settingsPart = new Compartment();
 export const indentPart = new Compartment();
 export const numbersPart = new Compartment();
 export const languagePart = new Compartment();
+export const diffPart = new Compartment();
 export { languages };
+
+// MARK: changes against HEAD
+
+class Mark extends GutterMarker {
+  elementClass: string;
+  constructor(kind: "added" | "changed" | "removed") {
+    super();
+    this.elementClass = `code-git-${kind}`;
+  }
+}
+const marks = { added: new Mark("added"), changed: new Mark("changed"), removed: new Mark("removed") };
+const setMarks = StateEffect.define<RangeSet<GutterMarker>>();
+const marksField = StateField.define<RangeSet<GutterMarker>>({
+  create: () => RangeSet.empty,
+  update: (set, tr) => tr.effects.find((e) => e.is(setMarks))?.value ?? set.map(tr.changes),
+});
+const changeGutter = [marksField, gutter({ class: "code-git", markers: (view) => view.state.field(marksField) })];
+
+const lines = (text: string) => Text.of(text.split("\n").map((l) => l.replace(/\r$/, "")));
+
+/** The gutter's marks for the text against HEAD's, and the line each change starts on. */
+export function changeMarks(state: EditorState, head: string | null) {
+  const found: { from: number; mark: GutterMarker }[] = [];
+  const starts: number[] = [];
+  if (head !== null) {
+    const now = lines(state.doc.toString());
+    for (const c of Chunk.build(lines(head), now)) {
+      const first = now.lineAt(Math.min(c.fromB, now.length)).number;
+      const last = c.fromB === c.toB ? first : now.lineAt(Math.min(c.toB - 1, now.length)).number;
+      const mark = c.fromB === c.toB ? marks.removed : c.fromA === c.toA ? marks.added : marks.changed;
+      starts.push(first);
+      for (let n = first; n <= last; n++) found.push({ from: state.doc.line(n).from, mark });
+    }
+  }
+  return { effects: setMarks.of(RangeSet.of(found.map((f) => f.mark.range(f.from)))), starts };
+}
+
+/** HEAD's lines shown inside the text. */
+export const compare = (head: string) => unifiedMergeView({ original: lines(head), mergeControls: false });
 
 const colors = HighlightStyle.define([
   { tag: [t.keyword, t.operatorKeyword, t.modifier], color: "var(--code-keyword)" },
@@ -100,7 +141,7 @@ export function newState(text: string, i: { spaces: boolean; size: number }, mor
       // Pasted and dropped text takes the file's line ending.
       EditorView.clipboardInputFilter.of((s, state) => s.replace(/\r\n?|\n/g, state.lineBreak)),
       numbersPart.of([]),
-      highlightActiveLineGutter(), highlightSpecialChars(), history(), foldGutter(), drawSelection(), dropCursor(),
+      changeGutter, diffPart.of([]), highlightActiveLineGutter(), highlightSpecialChars(), history(), foldGutter(), drawSelection(), dropCursor(),
       EditorState.allowMultipleSelections.of(true), indentOnInput(), syntaxHighlighting(colors), bracketMatching(),
       closeBrackets(), autocompletion(), EditorState.languageData.of(() => [{ autocomplete: completeAnyWord }]),
       rectangularSelection(), crosshairCursor(), highlightActiveLine(), highlightSelectionMatches(), search({ top: true }),
