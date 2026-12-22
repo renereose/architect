@@ -31,7 +31,7 @@ export interface Scan {
 export const scan = (id: string) => invoke<Scan>("runtime", { id });
 /** Claude Code listens on a port of its own that is not a page. */
 export const isClaude = (s: Server) => /^claude(\.exe)?$/i.test(s.name);
-export const openPort = (port: number) => run("open_url", { url: `http://localhost:${port}` });
+export const openPort = (port: number) => run("browser_go", { url: `http://localhost:${port}` });
 
 /** Loads for the shown project now and every few seconds until hidden. A late answer for another project is dropped. */
 export function poller<T>(load: (id: string) => Promise<T>, draw: (id: string, data: T | null, error: string) => void) {

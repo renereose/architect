@@ -276,6 +276,7 @@ fn main() {
             drive(app.handle());
             Ok(())
         })
+        .on_window_event(runtime::on_window_event) // runtime
         .invoke_handler(tauri::generate_handler![
             projects, set_aside, add_project, rename_project, move_project, remove_project, is_connected, set_connected,
             drive_say, add_task, edit_task, place_task, comment_task, delete_task, decide,
@@ -295,6 +296,7 @@ fn main() {
 
             // runtime
             runtime::runtime, runtime::runtime_container, runtime::runtime_logs, runtime::runtime_stop, runtime::runtime_git,
+            runtime::browser_go, runtime::browser_do, runtime::browser_url, runtime::browser_close,
         ])
         .run(tauri::generate_context!())
         .expect("could not start Architect");

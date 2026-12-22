@@ -4,10 +4,7 @@ import { onSettings, setting } from "./settings";
 import { button, element, fail, run } from "./ui";
 import "./browser.css";
 
-/**
- * Pages open in the default browser, not in the window: on Windows, Tauri puts its invoke key into frames too, so a
- * framed page could reach the app (it may fetch the data waiting for the window, such as terminal output).
- */
+/** Pages show in a window of their own, not in a frame: see runtime.rs. */
 function address(text: string): string | null {
   const t = text.trim();
   if (!t) return null;
@@ -31,7 +28,7 @@ function go(text: string) {
   const url = address(text);
   if (!url) return void input.focus();
   if (/\s/.test(url)) return void fail(`${text} is not a web address.`);
-  return run("open_url", { url });
+  return run("browser_go", { url });
 }
 
 input.oninput = () => typed.set(project, input.value);
@@ -39,8 +36,28 @@ form.onsubmit = (e) => {
   e.preventDefault();
   go(input.value);
 };
-const open = element("button", "Open in browser", "primary");
-form.append(input, open);
+const act = (action: string, label: string, sign: string) => {
+  const b = button(sign, () => run("browser_do", { action }));
+  b.title = label;
+  b.setAttribute("aria-label", label);
+  return b;
+};
+
+/** The page the window is on, else the one typed. */
+async function openOutside() {
+  const url = (await run<string | null>("browser_url")) ?? address(input.value);
+  if (url) await run("open_url", { url });
+  else input.focus();
+}
+
+form.append(
+  act("back", "Back", "←"),
+  act("forward", "Forward", "→"),
+  act("reload", "Reload", "⟳"),
+  input,
+  element("button", "Go", "primary"),
+  button("Open in default browser", openOutside),
+);
 
 function draw() {
   const found = seen.get(project);
@@ -75,7 +92,7 @@ export const browser: View = {
   show(p, host) {
     if (!host.firstChild) {
       host.classList.add("browser");
-      host.append(form, element("p", "Pages open in your default browser.", "browser-note"), links);
+      host.append(form, element("p", "Pages open in Architect's browser window.", "browser-note"), links);
     }
     if (p.id !== project) {
       project = p.id;

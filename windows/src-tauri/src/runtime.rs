@@ -7,7 +7,8 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use tauri::State;
+use tauri::webview::NewWindowResponse;
+use tauri::{AppHandle, Manager, State, Url, WebviewUrl, WebviewWindowBuilder, Window, WindowEvent};
 
 /// The folders whose processes and containers are the project's: its own and its worktree.
 fn roots(store: &crate::Shared, id: &str) -> Result<Vec<String>, String> {
@@ -219,6 +220,90 @@ pub fn runtime_stop(store: State<crate::Shared>, id: String, pid: u32, name: Str
     if cfg!(windows) { output("taskkill", &["/PID", &pid, "/F"], &folder) } else { output("kill", &["-TERM", &pid], &folder) }.map(drop)
 }
 
+// MARK: the browser window
+
+// Pages get a window of their own, never a frame: Tauri puts its invoke key into frames on Windows. This window's label
+// is in no capability, so a page in it is refused every command, and channel data is queued by label.
+
+/// What the window may show: web pages, but none of the app's own, which would run with the app's rights.
+fn page(url: &Url) -> bool {
+    let own = matches!(url.host_str(), Some("tauri.localhost" | "ipc.localhost" | "asset.localhost"));
+    let dev = tauri::is_dev() && url.port() == Some(1420);
+    url.as_str() == "about:blank" || (matches!(url.scheme(), "http" | "https") && !own && !dev)
+}
+
+fn address(url: &str) -> Result<Url, String> {
+    Url::parse(url)
+        .ok()
+        .filter(|u| (url.starts_with("http://") || url.starts_with("https://")) && !url.chars().any(|c| c.is_control() || c.is_whitespace()) && page(u))
+        .ok_or_else(|| format!("{url} is not a web address."))
+}
+
+/// Shows a page in the browser window, opening it when it is not there.
+#[tauri::command(async)]
+pub fn browser_go(app: AppHandle, url: String) -> Result<(), String> {
+    let url = address(&url)?;
+    let title = url.host_str().unwrap_or("Browser").to_string();
+    let show = || -> tauri::Result<()> {
+        if let Some(window) = app.get_webview_window("browser") {
+            window.navigate(url)?;
+            window.unminimize()?;
+            window.show()?;
+            return window.set_focus();
+        }
+        let handle = app.clone();
+        let builder = WebviewWindowBuilder::new(&app, "browser", WebviewUrl::External(url))
+            .title(title)
+            .inner_size(1100.0, 800.0)
+            .data_directory(app.path().app_local_data_dir()?.join("browser")) // its cookies stay apart from the app's
+            .on_navigation(page)
+            // A link for a new window is followed in this one.
+            .on_new_window(move |url, _| {
+                if let Some(window) = handle.get_webview_window("browser").filter(|_| page(&url)) {
+                    let _ = window.navigate(url);
+                }
+                NewWindowResponse::Deny
+            })
+            .on_page_load(|window, load| {
+                let _ = window.set_title(load.url().host_str().unwrap_or("Browser"));
+            });
+        builder.build().map(drop)
+    };
+    show().map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+pub fn browser_do(app: AppHandle, action: String) -> Result<(), String> {
+    let Some(window) = app.get_webview_window("browser") else { return Ok(()) };
+    match action.as_str() {
+        "back" => window.eval("history.back()"),
+        "forward" => window.eval("history.forward()"),
+        "reload" => window.reload(),
+        _ => return Err(format!("{action} is not something the browser does.")),
+    }
+    .map_err(|e| e.to_string())
+}
+
+/// Where the browser window is now.
+#[tauri::command(async)]
+pub fn browser_url(app: AppHandle) -> Option<String> {
+    app.get_webview_window("browser")?.url().ok().map(String::from)
+}
+
+#[tauri::command(async)]
+pub fn browser_close(app: AppHandle) -> Result<(), String> {
+    app.get_webview_window("browser").map_or(Ok(()), |w| w.destroy().map_err(|e| e.to_string()))
+}
+
+/// The browser window goes with the main one, so it never keeps the app running.
+pub fn on_window_event(window: &Window, event: &WindowEvent) {
+    if window.label() == "main" && matches!(event, WindowEvent::Destroyed) {
+        if let Some(browser) = window.app_handle().get_webview_window("browser") {
+            let _ = browser.destroy();
+        }
+    }
+}
+
 // MARK: git, for the Overview
 
 /// Branch, what waits to be pushed or pulled, and changed files of `git status --porcelain -b -z`.
@@ -295,6 +380,14 @@ mod tests {
         );
         let found = containers(ps, &["/w/shop".to_string()]);
         assert_eq!(found, [json!({ "id": "a1", "name": "db", "command": "shop-db-1", "status": "Up 2 hours", "running": true, "ports": [1025] })]);
+    }
+
+    #[test]
+    fn the_browser_shows_no_page_of_the_app() {
+        for good in ["http://localhost:3000/a", "https://example.com"] { assert!(address(good).is_ok(), "{good}"); }
+        for bad in ["http://tauri.localhost/", "http://IPC.localhost/x", "tauri://localhost", "file:///etc", "javascript:alert(1)", "http://a b"] {
+            assert!(address(bad).is_err(), "{bad}");
+        }
     }
 
     #[test]

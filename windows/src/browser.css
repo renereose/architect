@@ -1,4 +1,4 @@
-.browser .browser-bar { display: flex; gap: 8px; }
+.browser .browser-bar { display: flex; flex-wrap: wrap; gap: 8px; }
 .browser .browser-bar input { flex: 1; min-width: 0; }
 .browser h3 { margin: 16px 0 8px; }
 .browser .browser-note { color: var(--secondary); }
