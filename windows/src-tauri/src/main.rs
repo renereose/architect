@@ -285,6 +285,7 @@ fn main() {
 
             // settings, system
             settings::settings, settings::set_setting, system::open_url, system::reveal,
+            settings::settings_file, settings::export_theme,
 
             // code
             code::code_list, code::code_read, code::code_stamps, code::code_save, code::code_create, code::code_rename,

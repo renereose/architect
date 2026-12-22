@@ -11,10 +11,10 @@
   },
   "app": {
     "windows": [
-      { "title": "Architect", "width": 1200, "height": 800, "minWidth": 640, "minHeight": 400 }
+      { "title": "Architect", "width": 1200, "height": 800, "minWidth": 640, "minHeight": 400, "dragDropEnabled": false }
     ],
     "security": {
-      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'; frame-ancestors 'self'",
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost https://api.github.com; style-src 'self' 'unsafe-inline'; frame-ancestors 'self'",
       "devCsp": null
     }
   },

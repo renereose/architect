@@ -1,0 +1,8 @@
+dialog.palette { width: min(560px, 92vw); padding: 0; margin-top: 12vh; background: var(--card); overflow: hidden; }
+.palette input { width: 100%; padding: 12px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; }
+.palette ul { list-style: none; margin: 0; padding: 6px; max-height: 340px; overflow-y: auto; }
+.palette li { display: flex; align-items: baseline; gap: 8px; padding: 4px 8px; border-radius: 6px; white-space: nowrap; }
+.palette li > span:first-child { overflow: hidden; text-overflow: ellipsis; }
+.palette li[aria-selected="true"] { background: var(--selected); }
+.palette li.none { color: var(--secondary); }
+.palette kbd { font: inherit; font-size: 0.857rem; color: var(--secondary); }
