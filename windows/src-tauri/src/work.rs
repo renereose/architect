@@ -129,9 +129,8 @@ fn sessions(folder: &Path) -> Vec<Value> {
 #[tauri::command(async)]
 pub fn claude_sessions(store: State<crate::Shared>, id: String) -> Result<Vec<Value>, String> {
     let folder = crate::folder_of(&store, &id)?;
-    let home = std::env::home_dir().ok_or("There is no home folder.")?;
     // ponytail: Claude Code shortens the name of a very long path and adds a hash; those are not found
-    Ok(sessions(&home.join(".claude").join("projects").join(folder_name(&folder.to_string_lossy()))))
+    Ok(sessions(&crate::scans::claude_dir().join("projects").join(folder_name(&folder.to_string_lossy()))))
 }
 
 // MARK: the shell

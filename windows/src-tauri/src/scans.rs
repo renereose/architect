@@ -18,7 +18,7 @@ fn encode(path: &str) -> String {
     path.encode_utf16().map(|u| char::from_u32(u as u32).filter(char::is_ascii_alphanumeric).unwrap_or('-')).collect()
 }
 
-fn claude_dir() -> PathBuf {
+pub fn claude_dir() -> PathBuf {
     std::env::var_os("CLAUDE_CONFIG_DIR").map_or_else(|| std::env::home_dir().unwrap_or_default().join(".claude"), PathBuf::from)
 }
 
