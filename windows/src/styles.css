@@ -1,0 +1,39 @@
+/* Architect Dark and Light, from Sources/Architect/Theme/Palette.swift */
+:root {
+  color-scheme: light dark;
+  --window: light-dark(#ebeef2, #090c11);
+  --bg: light-dark(#ffffff, #0d1117);
+  --line: light-dark(#d0d7de, #21262d);
+  --selected: light-dark(#dae0e7, #262c36);
+  --primary: light-dark(#1f2328, #e6e8ec);
+  --secondary: light-dark(#59636e, #8b949e);
+  --accent: light-dark(#b35900, #f0a53a);
+  font: 14px/1.5 "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  color: var(--primary);
+  background: var(--window);
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; height: 100vh; display: grid; grid-template-columns: 240px 1fr; }
+
+nav { display: flex; flex-direction: column; gap: 8px; padding: 12px; min-height: 0; }
+nav h1 { margin: 0 8px; font-size: 12px; font-weight: 600; color: var(--secondary); }
+nav ul { list-style: none; margin: 0; padding: 2px; flex: 1; overflow-y: auto; }
+nav li button { width: 100%; display: flex; justify-content: space-between; gap: 8px; border-color: transparent; background: none; text-align: left; overflow-wrap: anywhere; }
+nav li button[aria-current] { background: var(--selected); }
+nav small { color: var(--secondary); }
+
+main { margin: 8px 8px 8px 0; padding: 24px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; overflow: auto; }
+h2 { margin: 0 0 4px; font-size: 20px; overflow-wrap: anywhere; }
+.path { margin-top: 0; color: var(--secondary); overflow-wrap: anywhere; }
+.actions, menu { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 0; padding: 0; }
+menu { justify-content: flex-end; }
+
+button, input { font: inherit; color: inherit; padding: 5px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
+button:hover:enabled { background: var(--selected); }
+button:disabled { color: var(--secondary); opacity: 0.6; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+dialog { width: 360px; padding: 20px; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; }
+dialog::backdrop { background: rgb(0 0 0 / 0.4); }
+dialog input { width: 100%; margin-top: 8px; }
