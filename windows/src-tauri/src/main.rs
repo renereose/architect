@@ -9,6 +9,7 @@ mod daemon;
 mod git;
 mod link;
 mod plugins;
+mod remote;
 mod runtime;
 mod scans;
 mod settings;
@@ -271,6 +272,7 @@ fn open_terminal(
         })
         .inspect_err(|_| terminals.close(&id))?;
     }
+    let _ = app.emit("terminals", ()); // another window may show the project too
     Ok(id)
 }
 
@@ -305,8 +307,8 @@ fn drew_terminal(terminals: State<Terminals>, output: u32, bytes: usize) {
 }
 
 #[tauri::command(async)]
-fn rename_terminal(terminals: State<Terminals>, id: String, name: String) -> Result<(), String> {
-    terminals.rename(&id, &name)
+fn rename_terminal(app: AppHandle, terminals: State<Terminals>, id: String, name: String) -> Result<(), String> {
+    terminals.rename(&id, &name).inspect(|_| drop(app.emit("terminals", ())))
 }
 
 #[tauri::command(async)]
@@ -351,9 +353,17 @@ fn home() -> PathBuf {
 
 fn start(app: &AppHandle, home: &Path) -> Shared {
     let store: Shared = Arc::new(Mutex::new(Store::open(home)));
+    if let Ok(store) = store.lock().unwrap().as_mut() {
+        let app = app.clone();
+        store.on_change = Box::new(move || remote::projects_changed(&app));
+    }
     if store.lock().unwrap().is_ok() {
         let (app, shared) = (app.clone(), store.clone());
         let served = link::serve(home, move |message| {
+            if message["architect_show"] == true {
+                remote::show_window(&app); // the owner started it again
+                return Some("{}".into());
+            }
             work::hook(&app, &message); // work
             plugins::panels::hook(&app, &shared, &message); // plugins
             let answer = with(&shared, |s| Ok(agents::handle(s, &message))).ok().flatten();
@@ -404,11 +414,15 @@ fn main() {
         Some("--hook") => return link::hook(&home()),
         Some("--mcp") => return link::mcp(&home()),
         Some("--daemon") => return daemon::run(&home()).expect("could not serve the terminals"),
+        // It may run without a window, for paired Macs: then this shows it instead of starting a second one.
+        _ if link::show(&home()) => return,
         _ => {}
     }
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init()) // work
+        .manage(remote::Remote::default()) // remote
+        .channel_interceptor(remote::channel) // remote
         .manage(LastChange::default())
         .manage(plugins::panels::Panels::default()) // plugins
         .manage(plugins::Shared::new(plugins::Plugins::open(&home()))) // plugins
@@ -416,6 +430,10 @@ fn main() {
         .setup(|app| {
             app.manage(Terminals::new(&home(), vec![exe()?.to_string_lossy().into_owned(), "--daemon".into()]));
             app.manage(start(app.handle(), &home()));
+            remote::start(app.handle()); // remote
+            if !remote::starts_hidden() {
+                remote::show_window(app.handle());
+            }
             #[cfg(debug_assertions)]
             drive(app.handle());
             Ok(())
@@ -435,10 +453,10 @@ fn main() {
             stop_terminals, drew_terminal,
 
             // work
-            work::claude_sessions, work::update_hooks, work::notify,
+            work::claude_sessions, work::update_hooks, work::notify, work::work_statuses,
 
             // settings, system
-            settings::settings, settings::set_setting, system::open_url, system::reveal,
+            settings::settings, settings::set_setting, system::open_url, system::reveal, system::folders,
             settings::settings_file, settings::export_theme,
 
             // code
@@ -459,6 +477,10 @@ fn main() {
             // runtime
             runtime::runtime, runtime::runtime_container, runtime::runtime_logs, runtime::runtime_stop, runtime::runtime_git,
             runtime::browser_go, runtime::browser_do, runtime::browser_url, runtime::browser_close,
+
+            // remote
+            remote::remote_state, remote::remote_pair, remote::remote_stop_pairing, remote::remote_remove, remote::remote_apply,
+            remote::remote_hide,
 
             // plugins
             plugins::plugins, plugins::plugins_folder, plugins::plugin_set_on, plugins::plugin_disallow, plugins::plugin_remove,

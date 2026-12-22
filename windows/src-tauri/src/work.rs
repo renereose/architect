@@ -12,7 +12,7 @@ use tauri::{AppHandle, Emitter, State};
 use tauri_plugin_notification::NotificationExt;
 
 /// The status of each terminal that sent an event.
-static STATUS: Mutex<BTreeMap<String, &str>> = Mutex::new(BTreeMap::new());
+static STATUS: Mutex<BTreeMap<String, &'static str>> = Mutex::new(BTreeMap::new());
 
 /// The status after one hook event. Claude Code has no event for "the owner answered", so leaving needsInput takes
 /// the next event of any kind, or a key typed into the terminal.
@@ -34,7 +34,7 @@ fn after(event: &str, source: &str, old: Option<&str>) -> &'static str {
 }
 
 /// What the window is told about a message of link.rs, when it is a hook from one of our terminals.
-fn status(all: &mut BTreeMap<String, &str>, message: &Value) -> Option<Value> {
+fn status(all: &mut BTreeMap<String, &'static str>, message: &Value) -> Option<Value> {
     let (terminal, hook) = (text(message, "architect_terminal"), &message["architect_hook"]);
     let event = text(hook, "hook_event_name");
     if terminal.is_empty() || event.is_empty() {
@@ -50,6 +50,12 @@ pub fn hook(app: &AppHandle, message: &Value) {
     if let Some(told) = status(&mut STATUS.lock().unwrap(), message) {
         let _ = app.emit("work-status", told);
     }
+}
+
+/// The last status of each terminal, for a window that opens later than the events.
+#[tauri::command]
+pub fn work_statuses() -> BTreeMap<String, &'static str> {
+    STATUS.lock().unwrap().clone()
 }
 
 #[tauri::command(async)]

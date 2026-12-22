@@ -54,6 +54,11 @@ fn ask(home: &Path, message: &Value) -> io::Result<String> {
     Ok(answer)
 }
 
+/// Asks an app that runs already to show its window. False when none does.
+pub fn show(home: &Path) -> bool {
+    ask(home, &json!({ "architect_show": true })).is_ok_and(|a| a == "{}")
+}
+
 fn terminal() -> String {
     std::env::var("ARCHITECT_TERMINAL_ID").unwrap_or_default()
 }
