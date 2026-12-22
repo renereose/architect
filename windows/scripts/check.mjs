@@ -1,6 +1,7 @@
 // Runs the built app on scratch data and talks to it as Claude Code does: node scripts/check.mjs <path of the app>
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { once } from "node:events";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -31,17 +32,31 @@ const call = (id, name, args) => JSON.stringify({ jsonrpc: "2.0", id, method: "t
 expect("a tool call without the app", await ask("--mcp", call(1, "list_tasks", {})), "Architect is not running");
 expect("a hook without the app is silent", `[${await ask("--hook", "{}")}]`, "[]");
 
-const app = spawn(exe, [], { env, stdio: "inherit" });
-try {
-  for (let i = 0; !existsSync(join(home, "hooks.sock")); i++) {
-    if (i > 120 || app.exitCode !== null) throw new Error("the app did not start");
-    await new Promise((r) => setTimeout(r, 250));
+/** Starts the app, waits until it answers, and runs `checks`. */
+async function withApp(checks) {
+  const app = spawn(exe, [], { env, stdio: "inherit" });
+  try {
+    const until = Date.now() + 40000;
+    let said;
+    // Asks the app: Node does not see a socket file on Windows.
+    while ((said = await ask("--mcp", call(1, "list_tasks", {}))).includes("not running")) {
+      if (app.exitCode !== null) throw new Error(`the app ended with ${app.exitCode}`);
+      if (Date.now() > until) throw new Error(`the app runs but does not answer; its folder has ${readdirSync(home)}`);
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    await checks(said);
+  } finally {
+    app.kill();
+    if (app.exitCode === null && app.signalCode === null) await once(app, "exit");
   }
-  const hello = JSON.stringify({ jsonrpc: "2.0", id: 0, method: "initialize", params: { clientInfo: { name: "check" } } }) + "\n";
-  expect("a tool call", await ask("--mcp", hello + call(1, "add_task", { title: "Ünïcode \"quoted\"" })), "Filed as DEM-1");
-  const payload = { hook_event_name: "SessionStart", cwd: project, session_id: "s" };
-  expect("a starting session gets the board", await ask("--hook", JSON.stringify(payload)), "DEM-1 [inbox] Ünïcode \"quoted\"");
-  expect("the task is saved", readFileSync(join(home, "projects.json"), "utf8"), "From check");
-} finally {
-  app.kill();
 }
+
+await withApp(async () => {
+  const hello = JSON.stringify({ jsonrpc: "2.0", id: 0, method: "initialize", params: { clientInfo: { name: "check" } } }) + "\n";
+  expect("a tool call", await ask("--mcp", hello + call(1, "add_task", { title: 'Ünïcode "quoted"' })), "Filed as DEM-1");
+  const payload = { hook_event_name: "SessionStart", cwd: project, session_id: "s" };
+  expect("a starting session gets the board", await ask("--hook", JSON.stringify(payload)), 'DEM-1 [inbox] Ünïcode "quoted"');
+  expect("the task is saved", readFileSync(join(home, "projects.json"), "utf8"), "From check");
+});
+// The socket file of the first run is still there: it was killed.
+await withApp((said) => expect("it starts again after a crash, with the task", said, "DEM-1"));
