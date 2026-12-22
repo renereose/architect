@@ -6,7 +6,7 @@ import { type App, type Tab, type View, app, tabNames } from "./app";
 import { architecture } from "./architecture";
 import { editTask, isDragging, tasks } from "./board";
 import { browser } from "./browser";
-import { code, openFile } from "./code";
+import { code, hasUnsaved, openFile } from "./code";
 import { decisions } from "./decisions";
 import { type Project, type Task, blockers, isOpen, ref } from "./model";
 import { overview } from "./overview";
@@ -279,9 +279,12 @@ document.addEventListener("click", (e) => {
 
 getCurrentWindow().onCloseRequested(async (event) => {
   const n = terminals.all().length;
-  if (n && !(await confirm("Quit Architect?", `${count(n, "terminal")} will be closed, and what runs in ${n === 1 ? "it" : "them"} is stopped.`, "Quit"))) {
-    event.preventDefault();
-  }
+  const unsaved = hasUnsaved();
+  const lost = [
+    unsaved.length && `Unsaved changes in ${unsaved.join(", ")} are lost.`,
+    n && `${count(n, "terminal")} will be closed, and what runs in ${n === 1 ? "it" : "them"} is stopped.`,
+  ].filter(Boolean);
+  if (lost.length && !(await confirm("Quit Architect?", lost.join(" "), "Quit"))) event.preventDefault();
 });
 
 try {

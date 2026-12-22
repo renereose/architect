@@ -286,6 +286,8 @@ fn main() {
             settings::settings, settings::set_setting, system::open_url, system::reveal,
 
             // code
+            code::code_list, code::code_read, code::code_stamps, code::code_save, code::code_create, code::code_rename,
+            code::code_delete, code::code_files, code::code_search,
 
             // git
 
