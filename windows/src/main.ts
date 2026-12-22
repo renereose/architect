@@ -1,3 +1,4 @@
+import { remote, tell } from "./remote"; // first: the others need what it sets up
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -15,6 +16,7 @@ import { overview } from "./overview";
 import { openPalette, runCommand } from "./palette";
 import { loadPlugins, onPlugins, openPanel, panelView, pluginTabs, projectsChanged, setupPlugins } from "./plugins";
 import { exportSetup } from "./plugins-settings";
+import { remoteState } from "./remote-settings";
 import { runs } from "./runs";
 import { runtime } from "./runtime";
 import { loadSettings, onSettings, setting } from "./settings";
@@ -69,6 +71,9 @@ let shown: Tab | null = null;
 /** Whether Claude Code reports to Architect in a project's folder, once known. */
 const connected = new Map<string, boolean>();
 
+/** On a Mac nothing shows until its sidebar picks a project: showing one takes its terminals from the PC's window. */
+let away = remote;
+
 const current = () => projects.find((p) => p.id === selected);
 
 /** The tab a project opens on: the one used last there, or the one the settings name. */
@@ -90,6 +95,8 @@ function render() {
   selected = p?.id ?? null; // so moving the first project does not select another one
   const focused = (document.activeElement as HTMLElement | null)?.dataset.key;
   sidebar(p);
+  tellMac();
+  if (away) return leave();
   page.hidden = !!p;
   if (!p) {
     header.replaceChildren();
@@ -108,6 +115,17 @@ function render() {
   viewOf(now).show(p, hostOf(now));
   const active = document.activeElement;
   if (focused && (!active || active === document.body)) document.querySelector<HTMLElement>(`[data-key="${CSS.escape(focused)}"]`)?.focus();
+}
+
+/** What the Mac's sidebar shows. */
+let told = "";
+function tellMac() {
+  if (!remote) return;
+  const list = projects.map((p) => ({ id: p.id, name: p.name, path: p.worktree ?? p.path, open: p.tasks.filter(isOpen).length, work: terminals.kindsOf(p.id)[0] ?? null }));
+  const now = JSON.stringify([list, selected]);
+  if (now === told) return;
+  told = now;
+  tell({ projects: list, selected });
 }
 
 /** Hides the tab that is shown. */
@@ -168,6 +186,7 @@ function heading(p: Project) {
   side.title = "Sidebar (Ctrl+B)";
   side.dataset.key = "sidebar";
   const tabs = element("div", "", "tabbar");
+  side.hidden = remote; // the Mac has its own
   header.replaceChildren(side, title, branchMenu(p), tabs);
   if (connected.get(p.id) === false) header.append(button("Connect Claude Code…", () => askConnect(p)));
   header.append(button("New task", () => editTask(p, null, app), "primary"), menu);
@@ -325,8 +344,8 @@ const known = new Set(commands.map((c) => c.id));
 addCommands(
   ...[
     { id: "palette.open", title: "Command Palette…", keys: "ctrl+shift+p", run: () => openPalette(found()) },
-    { id: "app.settings", title: "Settings…", keys: "ctrl+,", run: openSettings },
-    { id: "view.toggleSidebar", title: "Toggle Sidebar", keys: "ctrl+b", run: toggleSidebar },
+    { id: "app.settings", title: remote ? "Settings of This PC…" : "Settings…", keys: remote ? undefined : "ctrl+,", run: openSettings },
+    { id: "view.toggleSidebar", title: "Toggle Sidebar", keys: "ctrl+b", when: () => !remote, run: toggleSidebar },
     { id: "tasks.new", title: "New Task", keys: "ctrl+shift+n", when: has, run: () => editTask(current()!, null, app) },
     { id: "terminal.new", title: "New Terminal", keys: "ctrl+shift+t", when: has, run: () => newTerminal(current()!) },
     { id: "project.next", title: "Next Project", keys: "ctrl+alt+down", when: has, run: () => step(1) },
@@ -382,7 +401,7 @@ addEventListener("focus", () => loadSettings().catch(fail));
 
 // Reloading the page would lose unsaved files, and the web view's own menu offers it.
 addEventListener("keydown", (e) => {
-  if (e.key === "F5" || (e.ctrlKey && ["r", "p"].includes(e.key.toLowerCase()))) e.preventDefault();
+  if (e.key === "F5" || ((e.ctrlKey || e.metaKey) && ["r", "p"].includes(e.key.toLowerCase()))) e.preventDefault();
 });
 addEventListener("contextmenu", (e) => {
   if (!(e.target as Element).closest("input, textarea")) e.preventDefault();
@@ -395,21 +414,41 @@ document.addEventListener("click", (e) => {
 
 /** Set while quitting with "Quit and Stop All Terminals". */
 let stopping = false;
-addCommands({ id: "app.quitAll", title: "Quit and Stop All Terminals", run: () => ((stopping = true), getCurrentWindow().close()) });
+addCommands({ id: "app.quit", title: "Quit Architect", when: () => !remote, run: () => ((quitting = true), getCurrentWindow().close()) });
+addCommands({ id: "app.quitAll", title: "Quit and Stop All Terminals", when: () => !remote, run: () => ((stopping = true), getCurrentWindow().close()) });
+/** Set once the owner chose Quit: closing the window alone leaves the app in the tray while Macs are paired. */
+let quitting = false;
+listen("quit", () => ((quitting = true), getCurrentWindow().close()));
 getCurrentWindow().onCloseRequested(async (event) => {
+  if (!stopping && !quitting && (await invoke<boolean>("remote_hide").catch(() => false))) return event.preventDefault();
+  const connected = (await remoteState().catch(() => null))?.paired.filter((m) => m.connected).map((m) => m.name) ?? [];
   const n = terminals.all().length;
   const unsaved = hasUnsaved();
   const ends = stopping || !setting("general.quitKeepsTerminals", true);
   const lost = [
+    connected.length && `${connected.join(" and ")} ${connected.length === 1 ? "is" : "are"} connected and will be cut off.`,
     unsaved.length && `Unsaved changes in ${unsaved.join(", ")} are lost.`,
     n && ends && `${count(n, "terminal")} will be closed, and what runs in ${n === 1 ? "it" : "them"} is stopped.`,
   ].filter(Boolean);
   if (lost.length && !(await confirm("Quit Architect?", lost.join(" "), "Quit"))) {
-    stopping = false;
+    stopping = quitting = false;
     return event.preventDefault();
   }
   if (stopping) await run("stop_terminals"); // the setting is followed in main.rs
 });
+
+window.architect = {
+  select(id) {
+    away = false;
+    if (projects.some((p) => p.id === id)) select(id);
+  },
+  hide() {
+    away = true;
+    leave();
+  },
+  addProject: () => add.click(),
+  unsaved: hasUnsaved,
+};
 
 try {
   await loadSettings().catch(fail); // a damaged settings.json leaves the defaults

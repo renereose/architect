@@ -432,7 +432,7 @@ fn main() {
             app.manage(start(app.handle(), &home()));
             remote::start(app.handle()); // remote
             if !remote::starts_hidden() {
-                remote::show_window(app.handle());
+                let _ = app.get_webview_window("main").map(|w| w.show());
             }
             #[cfg(debug_assertions)]
             drive(app.handle());

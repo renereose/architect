@@ -19,6 +19,9 @@ interface Pane extends Screen {
   name: string;
   /** Running since before this window: it is attached when first shown. */
   detached?: boolean;
+  /** Shown by another window, on this PC or a paired Mac, until the owner takes it back here. */
+  taken?: HTMLElement;
+  wired?: boolean;
 }
 
 const host = find("#terminals");
@@ -96,16 +99,18 @@ function change(f: (t: tree.Node, at: string) => tree.Node) {
 
 function wire(pane: Pane) {
   const { id, term } = pane;
+  invoke("resize_terminal", { id, cols: term.cols, rows: term.rows });
+  if (pane.wired) return;
+  pane.wired = true;
   term.onData((data) => {
     // No hook says the owner answered, so typing does.
     if (work.get(id)?.status === "needsInput") {
       work.set(id, { status: "working", seen: true });
       onWork();
     }
-    invoke("write_terminal", { id, data });
+    if (!pane.taken) invoke("write_terminal", { id, data });
   });
-  term.onResize(({ cols, rows }) => invoke("resize_terminal", { id, cols, rows }));
-  invoke("resize_terminal", { id, cols: term.cols, rows: term.rows });
+  term.onResize(({ cols, rows }) => pane.taken || invoke("resize_terminal", { id, cols, rows }));
   pane.view.addEventListener("focusin", () => {
     focused.set(pane.project, id);
     for (const f of chrome.querySelectorAll<HTMLElement>(".t-frame")) f.classList.toggle("focused", !!f.querySelector(`[data-key="pane-${id}"]`));
@@ -138,9 +143,10 @@ export async function open(p: Project, name: string, task?: string, place?: "her
   pane.mount();
   pane.fit();
   const anchor = focused.get(p.id);
+  opening++;
   try {
     const { cols, rows } = pane.term;
-    pane.id = await invoke<string>("open_terminal", { project: p.id, task: task ?? null, name, cols, rows, output: drawOn(pane.term) });
+    pane.id = await invoke<string>("open_terminal", { project: p.id, task: task ?? null, name, cols, rows, output: drawOn(pane.term, () => taken(pane)) });
     pane.view.style.zIndex = "";
     wire(pane);
     const chosen = setting<string>("terminal.newPlacement", "here");
@@ -157,8 +163,54 @@ export async function open(p: Project, name: string, task?: string, place?: "her
     pane.view.remove();
     drawn = "";
     await fail(error);
+  } finally {
+    opening--;
+    if (!opening && missed) sync();
   }
 }
+
+// MARK: more than one window
+
+/** While this window opens one itself, it does not know its id yet. */
+let opening = 0;
+let missed = false;
+
+/** Another window opened or renamed a terminal. */
+async function sync() {
+  if (opening) return void (missed = true);
+  missed = false;
+  const running = await invoke<Running[]>("list_terminals").catch(() => []);
+  if (opening) return void (missed = true);
+  for (const t of running) {
+    const pane = get(t.id);
+    if (pane && t.name) pane.name = t.name;
+  }
+  adopt(running, app.projects());
+  redraw();
+}
+listen("terminals", sync);
+
+/** Another window shows this terminal now: a terminal has one size and one keyboard. */
+function taken(pane: Pane) {
+  if (pane.taken || !get(pane.id)) return;
+  pane.taken = element("div", "", "t-taken");
+  pane.taken.append(element("p", "Another window of Architect shows this terminal."), button("Show here", () => takeBack(pane), "primary"));
+  pane.view.append(pane.taken);
+}
+
+function takeBack(pane: Pane) {
+  pane.taken?.remove();
+  pane.taken = undefined;
+  pane.detached = true;
+  pane.term.reset(); // its last output comes again
+  redraw();
+  if (inView(pane)) pane.term.focus();
+}
+
+// The window that showed these is gone, so they come back by themselves.
+listen<string[]>("terminals-free", ({ payload }) => {
+  for (const pane of panes) if (pane.taken && payload.includes(pane.id)) takeBack(pane);
+});
 
 /** A new terminal in the shown project. */
 async function add(p: Project, place?: "here" | "right" | "bottom") {
@@ -174,14 +226,22 @@ type Running = { id: string; project: string; name: string };
  */
 export async function restore(projects: Project[]) {
   for (const p of projects) invoke("update_hooks", { id: p.id }).catch(() => {});
-  for (const t of await invoke<Running[]>("list_terminals")) {
+  adopt(await invoke<Running[]>("list_terminals"), projects);
+  // What was said of them before this window was there; what finished then counts as seen.
+  for (const [id, status] of Object.entries(await invoke<Record<string, string>>("work_statuses"))) {
+    if (get(id) && !work.has(id)) work.set(id, { status, seen: true });
+  }
+  restored = true;
+}
+
+function adopt(running: Running[], projects: Project[]) {
+  for (const t of running) {
     if (get(t.id) || !projects.some((p) => p.id === t.project)) continue;
     const pane: Pane = { ...screen(t.project), id: t.id, project: t.project, name: t.name || freeName(t.project), detached: true };
     pane.view.hidden = true;
     views.append(pane.view);
     panes.push(pane);
   }
-  restored = true;
 }
 
 // Nothing tells of the end of one that was not shown yet.
@@ -201,7 +261,7 @@ function mount(pane: Pane) {
   if (!pane.detached) return;
   pane.detached = false;
   const { cols, rows } = pane.term;
-  invoke("attach_terminal", { id: pane.id, cols, rows, output: drawOn(pane.term) }).then(
+  invoke("attach_terminal", { id: pane.id, cols, rows, output: drawOn(pane.term, () => taken(pane)) }).then(
     () => wire(pane),
     (error) => (ended(pane.id), redraw(), fail(error)),
   );
@@ -292,10 +352,13 @@ function glyph(kind: string | undefined, label = kind && marks[kind][1]) {
 /** The mark of a terminal, or nothing. */
 export const mark = (id: string) => glyph(kind(id));
 
+/** What Claude does in a project's terminals, the most urgent first. */
+export const kindsOf = (of: string) => all(of).flatMap((p) => kind(p.id) ?? []).sort((a, b) => urgency.indexOf(b) - urgency.indexOf(a));
+
 /** The most urgent mark among a project's terminals. */
 export function projectMark(of: string) {
-  const kinds = all(of).flatMap((p) => kind(p.id) ?? []);
-  const top = kinds.sort((a, b) => urgency.indexOf(b) - urgency.indexOf(a))[0];
+  const kinds = kindsOf(of);
+  const top = kinds[0];
   const asking = kinds.filter((k) => k === "needsInput").length;
   return glyph(top, asking > 1 ? `${asking} Claude sessions are waiting for your answer` : undefined);
 }

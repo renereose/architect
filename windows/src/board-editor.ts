@@ -131,7 +131,7 @@ export function openEditor(p: Project, t: Task | null, actions: Actions, preset:
     leave();
   };
   form.onkeydown = (e) => {
-    if (e.key === "Enter" && e.ctrlKey) {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
       e.preventDefault();
       if (e.shiftKey && !send.hidden) send.click();
       else leave();
@@ -230,7 +230,7 @@ function details(p: Project, t: Task, actions: Actions, redraw: () => void, leav
   comment.placeholder = "Leave a comment and press Enter";
   comment.setAttribute("aria-label", "Comment");
   comment.onkeydown = async (e) => {
-    if (e.key !== "Enter" || e.isComposing || e.ctrlKey) return;
+    if (e.key !== "Enter" || e.isComposing || e.ctrlKey || e.metaKey) return;
     e.preventDefault(); // not the form's Save
     const text = comment.value.trim();
     if (!text) return;

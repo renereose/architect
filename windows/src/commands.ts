@@ -1,4 +1,6 @@
 /** What the command palette lists and the shortcuts run. No DOM in here: scripts/test.mjs runs it in Node. */
+import { remote } from "./remote.ts";
+
 export interface Command {
   /** As in the Mac app's Commands.swift, such as "code.quickOpen". */
   id: string;
@@ -57,7 +59,9 @@ const keyNames: Record<string, string> = {
 };
 
 /** A key press as a shortcut's text; null for a modifier alone and for what AltGr types. */
-export function pressed(e: Press): string | null {
+export function pressed(e: Press, mac = remote): string | null {
+  // On a Mac, Cmd is what Ctrl is here, and Ctrl belongs to the programs in a terminal.
+  if (mac) e = { key: e.key, code: e.code, shiftKey: e.shiftKey, altKey: e.altKey, ctrlKey: e.metaKey, metaKey: e.ctrlKey };
   if (e.metaKey || e.getModifierState?.("AltGraph")) return null;
   let key = keyNames[e.key] ?? (/^F\d+$/.test(e.key) ? e.key.toLowerCase() : "");
   // Digits by their place: with Shift, or on a French keyboard, the key types another sign. Letters of other alphabets too.
@@ -74,16 +78,16 @@ export type Place = "other" | "button" | "input" | "editor" | "terminal";
  * Plain typing (no Ctrl or Alt, not a function key) stays with inputs, the editor and the terminal; Space and Return stay
  * with a focused button. Text fields keep Ctrl+A, C, V, X, Z, Y and Ctrl with arrows or Backspace.
  * The terminal keeps everything a shell or a program in it may want: plain Ctrl+letter, Alt and function keys. Only
- * Ctrl+Shift+anything, Ctrl+1…9, Ctrl+, and Ctrl+Tab work there.
+ * Ctrl+Shift+anything, Ctrl+1…9, Ctrl+, and Ctrl+Tab work there. On a Mac the shortcut key is Cmd, which no shell wants.
  */
-export function allowed(shortcut: string, place: Place): boolean {
+export function allowed(shortcut: string, place: Place, mac = remote): boolean {
   const parts = shortcut.split("+");
   const key = parts.pop()!;
   const ctrl = parts.includes("ctrl"), alt = parts.includes("alt"), shift = parts.includes("shift");
   const plain = !ctrl && !alt && !/^f\d+$/.test(key);
   if (place === "other") return true;
   if (place === "button") return !(plain && (key === "space" || key === "return"));
-  if (place === "terminal") return ctrl && !alt && (shift || /^([1-9]|,|tab)$/.test(key));
+  if (place === "terminal") return ctrl && (mac || (!alt && (shift || /^([1-9]|,|tab)$/.test(key))));
   if (plain) return false;
   return !(ctrl && !alt && /^([acvxzy]|up|down|left|right|delete|home|end)$/.test(key));
 }
@@ -99,7 +103,7 @@ export function keysOf(c: Command, own: Record<string, string>): string | null {
 export const commandFor = (shortcut: string, own: Record<string, string>, list: Command[] = commands) =>
   list.find((c) => keysOf(c, own) === shortcut && (c.when?.() ?? true));
 
-const words: Record<string, string> = { ctrl: "Ctrl", alt: "Alt", shift: "Shift", return: "Enter", escape: "Esc", space: "Space", tab: "Tab", delete: "Delete",
+const words: Record<string, string> = { ctrl: remote ? "Cmd" : "Ctrl", alt: "Alt", shift: "Shift", return: "Enter", escape: "Esc", space: "Space", tab: "Tab", delete: "Delete",
   up: "↑", down: "↓", left: "←", right: "→", pageup: "Page Up", pagedown: "Page Down", home: "Home", end: "End" };
 /** For showing: "Ctrl+Shift+P". */
 export const shown = (shortcut: string) => shortcut.split("+").map((p) => words[p] ?? p.toUpperCase()).join("+");

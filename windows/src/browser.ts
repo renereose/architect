@@ -1,5 +1,6 @@
 import type { View } from "./app";
 import { type Scan, isClaude, openPort, poller, replace, scan } from "./runtime";
+import { remote, tell } from "./remote";
 import { onSettings, setting } from "./settings";
 import { button, element, fail, run } from "./ui";
 import "./browser.css";
@@ -65,6 +66,7 @@ function draw() {
     ? [...found.servers.filter((s) => !isClaude(s)), ...found.containers.filter((c) => c.running)].flatMap((s) => s.ports.map((port) => ({ name: s.name, port })))
     : [];
   const home = setting("browser.homePage", "");
+  if (remote) return overlay(ports);
   const now = JSON.stringify([!!found, ports, home]);
   if (now === drawn) return;
   drawn = now;
@@ -80,6 +82,13 @@ function draw() {
   nodes.push(ports.length ? row : element("p", found ? "Start a server in this project: its port shows up here." : "Loading…", "browser-note"));
   replace(links, nodes);
 }
+
+/** On a Mac its own browser goes over this tab, and reaches these servers through the connection. */
+function overlay(servers: { name: string; port: number }[]) {
+  const top = form.parentElement?.getBoundingClientRect().top ?? 0;
+  tell({ browser: { project, top, servers } });
+}
+if (remote) addEventListener("resize", () => form.offsetParent && draw());
 
 const poll = poller(scan, (id, found) => {
   if (id !== project || !found) return;
@@ -101,5 +110,8 @@ export const browser: View = {
     draw();
     poll.show(p.id);
   },
-  hide: () => poll.hide(),
+  hide() {
+    poll.hide();
+    tell({ browser: null });
+  },
 };

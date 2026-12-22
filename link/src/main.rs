@@ -9,8 +9,8 @@
 //! - `{"op": "remove", "id"}`: `{}`.
 //! - `{"op": "network"}`: `{}`. The network changed, or the Mac slept.
 //! - `{"op": "open", "id", "ask"}`: `{}`, then the connection is a stream to that computer (lib.rs) that asked `ask`.
-//! - `{"op": "forward", "id", "port"}`: `{}`, then that port of the computer is there on this Mac's localhost, as the
-//!   same port, until the app hangs up. `{"error", "taken": true}` when the Mac uses it itself.
+//! - `{"op": "forward", "id", "port", "at"?}`: `{}`, then that port of the computer is there on this Mac's localhost,
+//!   as the same port or as `at`, until the app hangs up. `{"error", "taken": true}` when the Mac uses it itself.
 
 #[cfg(not(unix))]
 fn main() {
@@ -141,16 +141,17 @@ mod mac {
     }
 
     async fn forward(link: &Arc<Link>, id: &str, ask: &Value, app: &mut App) {
-        let Some(port) = ask["port"].as_u64().and_then(|p| u16::try_from(p).ok()).filter(|p| *p >= 1024) else {
+        let number = |key: &str| ask[key].as_u64().and_then(|p| u16::try_from(p).ok());
+        let Some((port, at)) = number("port").zip(number("at").or(number("port"))).filter(|(_, at)| *at >= 1024) else {
             say(app, json!({ "error": "Only ports from 1024 up can be opened." })).await;
             return;
         };
         // macOS lets two programs listen on one port when one of them does on all addresses, so binding does not tell.
-        let used = TcpStream::connect(("127.0.0.1", port)).await.is_ok() || TcpStream::connect(("::1", port)).await.is_ok();
+        let used = TcpStream::connect(("127.0.0.1", at)).await.is_ok() || TcpStream::connect(("::1", at)).await.is_ok();
         // Both addresses, as "localhost" may be either.
-        let (v4, v6) = (TcpListener::bind(("127.0.0.1", port)).await, TcpListener::bind(("::1", port)).await);
+        let (v4, v6) = (TcpListener::bind(("127.0.0.1", at)).await, TcpListener::bind(("::1", at)).await);
         let (Ok(v4), Ok(v6), false) = (v4, v6, used) else {
-            say(app, json!({ "error": format!("This Mac uses port {port} itself."), "taken": true })).await;
+            say(app, json!({ "error": format!("This Mac uses port {at} itself."), "taken": true })).await;
             return;
         };
         if !say(app, json!({})).await {

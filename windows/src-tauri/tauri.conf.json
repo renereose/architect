@@ -11,7 +11,7 @@
   },
   "app": {
     "windows": [
-      { "title": "Architect", "width": 1360, "height": 860, "minWidth": 640, "minHeight": 400, "dragDropEnabled": false, "visible": false }
+      { "title": "Architect", "width": 1360, "height": 860, "minWidth": 640, "minHeight": 400, "dragDropEnabled": false, "visible": false, "backgroundThrottling": "disabled" }
     ],
     "security": {
       "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost https://api.github.com; style-src 'self' 'unsafe-inline'; frame-ancestors 'self'",

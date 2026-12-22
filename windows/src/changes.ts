@@ -408,7 +408,7 @@ message.oninput = () => {
   enable();
 };
 message.onkeydown = (e) => {
-  if (e.key === "Enter" && e.ctrlKey) {
+  if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
     e.preventDefault();
     form.requestSubmit();
   }
