@@ -5,6 +5,7 @@ import { message, open } from "@tauri-apps/plugin-dialog";
 import { type App, type Tab, type View, app, tabNames } from "./app";
 import { architecture } from "./architecture";
 import { editTask, isDragging, tasks } from "./board";
+import { branchMenu } from "./branch";
 import { browser } from "./browser";
 import { code, openFile } from "./code";
 import { decisions } from "./decisions";
@@ -140,7 +141,7 @@ function heading(p: Project) {
 
   const title = element("div", "", "name");
   title.append(element("h2", p.name), element("small", p.worktree ?? p.path));
-  header.replaceChildren(title, tabs, element("span", "", "space"));
+  header.replaceChildren(title, branchMenu(p), tabs, element("span", "", "space"));
   if (connected.get(p.id) === false) header.append(button("Connect Claude Code…", () => askConnect(p)));
   header.append(button("New task", () => editTask(p, null, app), "primary"), menu);
 }
