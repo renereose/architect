@@ -13,6 +13,8 @@ decisions and milestones. The clickable design reference is linked at the top of
   - `Theme/`: palette, theme settings, shared controls
   - `Settings/`: the Settings window and its shortcut editor, built from the declared settings
   - `Plugins/`: plugins from Git or a folder: reading, install and review, panels and their bridge
+- `windows/` is the separate Windows app (Tauri: Rust and TypeScript), see `windows/README.md`. It reads the same
+  `projects.json`, hook payloads and MCP tool calls: change those formats, or the tool texts, in both apps.
 - `Store` is the single source of truth and saves to Application Support on every change.
 - Work one milestone at a time, in the order in `docs/PLAN.md`. Build after every change.
 - Terminals are owned by a background daemon (the same binary run as `Architect --daemon`), so they
