@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "test": "node --experimental-strip-types scripts/test.mjs && node --experimental-strip-types scripts/test-panes.mjs",
     "tauri": "tauri"
   },
   "dependencies": {

@@ -151,7 +151,8 @@ function heading(p: Project) {
   menu.append(element("summary", "Project"), items);
 
   const title = element("div", "", "name");
-  title.append(element("h2", p.name), element("small", p.worktree ?? p.path));
+  title.append(element("h2", p.name));
+  title.title = p.worktree ?? p.path;
   const side = button("☰", toggleSidebar);
   side.setAttribute("aria-label", "Show or hide the sidebar");
   side.title = "Sidebar (Ctrl+B)";

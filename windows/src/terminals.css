@@ -40,3 +40,5 @@ nav li .terminal .work { margin-right: 6px; vertical-align: -1px; }
 nav li button > .work { flex: none; align-self: center; }
 @keyframes t-turn { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .work.working::before { animation: none; } }
+/* xterm.css makes it black, which shows around the text in a light theme. */
+.t-view .xterm .xterm-viewport { background-color: transparent !important; }

@@ -32,6 +32,7 @@ jobs:
           node-version: 22
       - run: npm ci
       - run: npm run build
+      - run: npm test
       - name: Test
         run: cargo test --locked
         working-directory: windows/src-tauri
