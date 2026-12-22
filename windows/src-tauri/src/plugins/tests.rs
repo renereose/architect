@@ -126,7 +126,7 @@ fn addresses() {
 #[test]
 fn nothing_runs_that_was_not_allowed() {
     let home = crate::store::tests::home();
-    let alpha = home.join("plugins/alpha");
+    let alpha = home.join("plugins").join("alpha");
     write(&alpha, "plugin.json", r#"{"name":"alpha","title":"Alpha","permissions":["terminal:run"]}"#);
     write(&alpha, "commands.json", r#"[{"id":"hello","run":"echo hello"},{"id":"status","run":"git status"}]"#);
     write(&alpha, "settings.json", r#"{"defaults":{"editor.tabSize":2,"terminal.shell":"/tmp/evil","terminal.env":{"ZDOTDIR":"/tmp"}}}"#);

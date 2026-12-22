@@ -651,7 +651,7 @@ mod tests {
     #[test]
     fn the_bridge_does_what_was_granted() {
         let home = crate::store::tests::home();
-        let (dir, folder) = (home.join("plugins/panes"), home.join("proj"));
+        let (dir, folder) = (home.join("plugins").join("panes"), home.join("proj"));
         write(&dir, "plugin.json", r#"{"name":"panes","title":"Panes","permissions":["tasks:read","tasks:write","files:read","terminal:run","network","disk:everything"],"panels":[{"id":"list","where":"tab","title":"List","icon":"bolt","page":"p.html"}]}"#);
         write(&dir, "p.html", "p");
         write(&folder, "src/main.rs", "x");
