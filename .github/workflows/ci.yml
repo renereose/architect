@@ -39,7 +39,7 @@ jobs:
       - name: Connect the real Claude Code
         run: |
           npm install --global @anthropic-ai/claude-code
-          cargo test --locked -- --ignored
+          cargo test --locked connects_the_real_claude_code -- --ignored
         working-directory: windows/src-tauri
       - name: Build the installer
         run: npm run tauri build

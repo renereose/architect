@@ -5,6 +5,7 @@ mod agents;
 mod board;
 mod code;
 mod connect;
+mod daemon;
 mod git;
 mod link;
 mod runtime;
@@ -220,47 +221,72 @@ fn prompt(project: &Value, task: &Value) -> Result<String, String> {
     Ok(format!("Do task {id} of this project's Architect board. First read it with the get_task tool of the architect MCP server.{step}"))
 }
 
+/// The task, unless it was started already.
+fn startable<'a>(project: &'a Value, task: &str) -> Result<&'a Value, String> {
+    let t = board::find(list(project, "tasks"), task).ok_or("That task is gone.")?;
+    if ["inbox", "backlog", "ready"].contains(&text(t, "status")) { Ok(t) } else { Err("That task was already started.".into()) }
+}
+
+/// What a terminal prints goes to the window's channel, its end to everyone.
+fn to_window(app: &AppHandle, id: &str, output: Channel<InvokeResponseBody>) -> (u32, impl FnMut(&[u8]) + use<>, impl FnOnce() + use<>) {
+    let (app, id) = (app.clone(), id.to_string());
+    (output.id(), move |data: &[u8]| drop(output.send(InvokeResponseBody::Raw(data.to_vec()))), move || drop(app.emit("terminal-ended", id)))
+}
+
 /// Opens a terminal in the project's folder and returns its id. With a task, Claude starts on it there, and the task
 /// moves to In dev.
-#[tauri::command]
+#[tauri::command(async)]
 fn open_terminal(
-    app: AppHandle, store: State<Shared>, terminals: State<Terminals>, project: String, task: Option<String>, cols: u16, rows: u16,
-    output: Channel<InvokeResponseBody>,
+    app: AppHandle, store: State<Shared>, terminals: State<Terminals>, project: String, task: Option<String>, name: Option<String>, cols: u16,
+    rows: u16, output: Channel<InvokeResponseBody>,
 ) -> Result<String, String> {
     let id = board::new_id();
-    with(&store, |s| {
+    let (folder, run) = with(&store, |s| {
         let p = s.project(&project)?;
         let run = match &task {
             None => None,
-            Some(task) => {
-                let t = board::find(list(p, "tasks"), task).ok_or("That task is gone.")?;
-                if !["inbox", "backlog", "ready"].contains(&text(t, "status")) {
-                    return Err("That task was already started.".into());
-                }
-                Some((connect::find_claude()?, prompt(p, t)?))
-            }
+            Some(task) => Some((prompt(p, startable(p, task)?)?, connect::find_claude()?)),
         };
-        let ended = {
-            let (app, id) = (app.clone(), id.clone());
-            move || drop(app.emit("terminal-ended", id))
-        };
-        let print = move |data: &[u8]| drop(output.send(InvokeResponseBody::Raw(data.to_vec())));
-        terminals.open(&id, &folder(p), run.as_ref().map(|(c, p)| (c.as_path(), p.as_str())), (cols, rows), print, ended)?;
-        let Some(task) = task else { return Ok(()) };
-        s.edit(&project, "you", |p| {
-            let t = board::task_mut(p, &task)?;
-            t["status"] = "dev".into();
-            t["session"] = json!({ "id": id, "name": "Claude" });
-            if t["assignee"].is_null() {
-                t["assignee"] = "".into();
-            }
-            Ok(())
-        })
-        .inspect_err(|_| terminals.close(&id))
+        Ok((folder(p), run))
     })?;
+    let new = terminals::New {
+        id: &id, project: &project, name: name.as_deref().unwrap_or("Terminal"), task: task.as_deref(), folder: &folder,
+        run: run.as_ref().map(|(prompt, claude)| (claude.as_path(), prompt.as_str())), size: (cols, rows),
+    };
+    let (channel, print, ended) = to_window(&app, &id, output);
+    terminals.open(new, channel, print, ended)?;
+    if let Some(task) = task {
+        with(&store, |s| {
+            s.edit(&project, "you", |p| {
+                startable(p, &task)?;
+                let t = board::task_mut(p, &task)?;
+                t["status"] = "dev".into();
+                t["session"] = json!({ "id": id, "name": "Claude" });
+                if t["assignee"].is_null() {
+                    t["assignee"] = "".into();
+                }
+                Ok(())
+            })
+        })
+        .inspect_err(|_| terminals.close(&id))?;
+    }
     Ok(id)
 }
 
+/// Shows a terminal that kept running; `output` first gets the end of what it printed before.
+#[tauri::command(async)]
+fn attach_terminal(app: AppHandle, terminals: State<Terminals>, id: String, cols: u16, rows: u16, output: Channel<InvokeResponseBody>) -> Result<(), String> {
+    let (channel, print, ended) = to_window(&app, &id, output);
+    terminals.attach(&id, (cols, rows), channel, print, ended)
+}
+
+/// Those that run, also when no window shows them: `[{id, project, name, task}]`.
+#[tauri::command(async)]
+fn list_terminals(terminals: State<Terminals>) -> Result<Vec<Value>, String> {
+    terminals.list()
+}
+
+// The next three only pass on, and run in the order the window calls them.
 #[tauri::command]
 fn write_terminal(terminals: State<Terminals>, id: String, data: String) {
     terminals.write(&id, &data);
@@ -271,9 +297,39 @@ fn resize_terminal(terminals: State<Terminals>, id: String, cols: u16, rows: u16
     terminals.resize(&id, cols, rows);
 }
 
+/// The window drew this many bytes of the channel `output`. Once it tells, a program that prints faster is slowed down.
 #[tauri::command]
-fn close_terminal(terminals: State<Terminals>, id: String) {
+fn drew_terminal(terminals: State<Terminals>, output: u32, bytes: usize) {
+    terminals.drew(output, bytes);
+}
+
+#[tauri::command(async)]
+fn rename_terminal(terminals: State<Terminals>, id: String, name: String) -> Result<(), String> {
+    terminals.rename(&id, &name)
+}
+
+#[tauri::command(async)]
+fn close_terminal(app: AppHandle, terminals: State<Terminals>, id: String) {
+    let shown = terminals.is_shown(&id);
     terminals.close(&id);
+    if !shown {
+        let _ = app.emit("terminal-ended", id);
+    }
+}
+
+/// Ends all terminals, also those of projects that are not in the window.
+#[tauri::command(async)]
+fn stop_terminals(terminals: State<Terminals>) {
+    terminals.stop();
+}
+
+/// The app quits: the terminals go on in the daemon, unless the owner chose otherwise.
+fn quit(app: &AppHandle) {
+    let keep = settings::settings().ok().and_then(|s| s.get("general.quitKeepsTerminals")?.as_bool()).unwrap_or(true);
+    // A second copy that could not open the store must not end the terminals of the first.
+    if !keep && app.state::<Shared>().lock().unwrap().is_ok() {
+        app.state::<Terminals>().stop();
+    }
 }
 
 // MARK: start
@@ -333,14 +389,15 @@ fn main() {
     match std::env::args().nth(1).as_deref() {
         Some("--hook") => return link::hook(&home()),
         Some("--mcp") => return link::mcp(&home()),
+        Some("--daemon") => return daemon::run(&home()).expect("could not serve the terminals"),
         _ => {}
     }
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init()) // work
-        .manage(Terminals::default())
         .manage(LastChange::default())
         .setup(|app| {
+            app.manage(Terminals::new(&home(), vec![exe()?.to_string_lossy().into_owned(), "--daemon".into()]));
             app.manage(start(app.handle(), &home()));
             #[cfg(debug_assertions)]
             drive(app.handle());
@@ -354,7 +411,8 @@ fn main() {
             add_task, edit_tasks, place_tasks, comment_task, delete_tasks, undo_tasks, link_task, set_board,
             set_task_views, edit_group, move_cycle, delete_group, set_cycle_settings, roll_cycles,
             // terminals
-            open_terminal, write_terminal, resize_terminal, close_terminal,
+            open_terminal, write_terminal, resize_terminal, close_terminal, list_terminals, attach_terminal, rename_terminal,
+            stop_terminals, drew_terminal,
 
             // work
             work::claude_sessions, work::update_hooks, work::notify,
@@ -382,8 +440,13 @@ fn main() {
             runtime::runtime, runtime::runtime_container, runtime::runtime_logs, runtime::runtime_stop, runtime::runtime_git,
             runtime::browser_go, runtime::browser_do, runtime::browser_url, runtime::browser_close,
         ])
-        .run(tauri::generate_context!())
-        .expect("could not start Architect");
+        .build(tauri::generate_context!())
+        .expect("could not start Architect")
+        .run(|app, event| {
+            if matches!(event, tauri::RunEvent::Exit) {
+                quit(app);
+            }
+        });
 }
 
 #[cfg(test)]

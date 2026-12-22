@@ -1,9 +1,10 @@
 /** The Sessions tab: a project's terminals as panes with tabs (panes-layout.ts), and what Claude does in them. */
-import { Channel, invoke } from "@tauri-apps/api/core";
+import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { app } from "./app";
 import { addCommands } from "./commands";
 import type { Project } from "./model";
+import { drawOn } from "./output";
 import * as tree from "./panes-layout";
 import { forget, remember, resumeList } from "./resume";
 import { onSettings, setSetting, setting } from "./settings";
@@ -42,6 +43,8 @@ let onWork: () => unknown = () => {};
 let drawn = "";
 let takeFocus = false;
 let dragging = false;
+/** Before the running terminals are known, a layout without them must not be saved over the owner's. */
+let restored = false;
 
 export const all = (of?: string) => panes.filter((p) => !of || p.project === of);
 export const get = (id: string) => panes.find((p) => p.id === id);
@@ -75,7 +78,7 @@ function current(id: string) {
     const first = tree.leaves(t)[0]?.active;
     if (first) focused.set(id, first);
   } else if (t) t = tree.activate(t, at);
-  save(id, t);
+  if (restored) save(id, t);
   return t;
 }
 
@@ -90,12 +93,6 @@ function change(f: (t: tree.Node, at: string) => tree.Node) {
 }
 
 // MARK: terminals
-
-const decoder = (pane: Screen) => {
-  const output = new Channel<ArrayBuffer>();
-  output.onmessage = (data) => pane.term.write(new Uint8Array(data));
-  return output;
-};
 
 function wire(pane: Pane) {
   const { id, term } = pane;
@@ -143,7 +140,7 @@ export async function open(p: Project, name: string, task?: string, place?: "her
   const anchor = focused.get(p.id);
   try {
     const { cols, rows } = pane.term;
-    pane.id = await invoke<string>("open_terminal", { project: p.id, task: task ?? null, name, cols, rows, output: decoder(pane) });
+    pane.id = await invoke<string>("open_terminal", { project: p.id, task: task ?? null, name, cols, rows, output: drawOn(pane.term) });
     pane.view.style.zIndex = "";
     wire(pane);
     const chosen = setting<string>("terminal.newPlacement", "here");
@@ -169,23 +166,33 @@ async function add(p: Project, place?: "here" | "right" | "bottom") {
   redraw();
 }
 
-/** The terminals that were running before this window, and the hooks of projects connected by an earlier version. */
+type Running = { id: string; project: string; name: string };
+
+/**
+ * The terminals that kept running while the app was closed, and the hooks of projects connected by an earlier version.
+ * One of a project that is not here is left alone: projects.json may only have been unreadable.
+ */
 export async function restore(projects: Project[]) {
   for (const p of projects) invoke("update_hooks", { id: p.id }).catch(() => {});
-  let running: { id: string; project: string; name: string }[];
-  try {
-    running = await invoke("list_terminals");
-  } catch {
-    return; // terminals end with the app
-  }
-  for (const t of running) {
-    if (get(t.id)) continue;
+  for (const t of await invoke<Running[]>("list_terminals")) {
+    if (get(t.id) || !projects.some((p) => p.id === t.project)) continue;
     const pane: Pane = { ...screen(t.project), id: t.id, project: t.project, name: t.name || freeName(t.project), detached: true };
     pane.view.hidden = true;
     views.append(pane.view);
     panes.push(pane);
   }
+  restored = true;
 }
+
+// Nothing tells of the end of one that was not shown yet.
+addEventListener("focus", async () => {
+  if (!panes.some((p) => p.detached)) return;
+  const running = await invoke<Running[]>("list_terminals").catch(() => null);
+  const gone = running && panes.filter((p) => p.detached && !running.some((t) => t.id === p.id));
+  if (!gone?.length) return;
+  for (const p of gone) ended(p.id);
+  redraw();
+});
 
 /** Puts it on the page; one from before this window is attached at the size it then has. */
 function mount(pane: Pane) {
@@ -194,7 +201,10 @@ function mount(pane: Pane) {
   if (!pane.detached) return;
   pane.detached = false;
   const { cols, rows } = pane.term;
-  invoke("attach_terminal", { id: pane.id, cols, rows, output: decoder(pane) }).then(() => wire(pane), fail);
+  invoke("attach_terminal", { id: pane.id, cols, rows, output: drawOn(pane.term) }).then(
+    () => wire(pane),
+    (error) => (ended(pane.id), redraw(), fail(error)),
+  );
 }
 
 /** Its shell has ended. */

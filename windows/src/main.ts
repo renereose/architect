@@ -360,7 +360,7 @@ onSettings(() => projects.length && render());
 // settings.json may have been edited by hand.
 addEventListener("focus", () => loadSettings().catch(fail));
 
-// Reloading the page would lose the terminals, and the web view's own menu offers it.
+// Reloading the page would lose unsaved files, and the web view's own menu offers it.
 addEventListener("keydown", (e) => {
   if (e.key === "F5" || (e.ctrlKey && ["r", "p"].includes(e.key.toLowerCase()))) e.preventDefault();
 });
@@ -373,14 +373,22 @@ document.addEventListener("click", (e) => {
   }
 });
 
+/** Set while quitting with "Quit and Stop All Terminals". */
+let stopping = false;
+addCommands({ id: "app.quitAll", title: "Quit and Stop All Terminals", run: () => ((stopping = true), getCurrentWindow().close()) });
 getCurrentWindow().onCloseRequested(async (event) => {
   const n = terminals.all().length;
   const unsaved = hasUnsaved();
+  const ends = stopping || !setting("general.quitKeepsTerminals", true);
   const lost = [
     unsaved.length && `Unsaved changes in ${unsaved.join(", ")} are lost.`,
-    n && `${count(n, "terminal")} will be closed, and what runs in ${n === 1 ? "it" : "them"} is stopped.`,
+    n && ends && `${count(n, "terminal")} will be closed, and what runs in ${n === 1 ? "it" : "them"} is stopped.`,
   ].filter(Boolean);
-  if (lost.length && !(await confirm("Quit Architect?", lost.join(" "), "Quit"))) event.preventDefault();
+  if (lost.length && !(await confirm("Quit Architect?", lost.join(" "), "Quit"))) {
+    stopping = false;
+    return event.preventDefault();
+  }
+  if (stopping) await run("stop_terminals"); // the setting is followed in main.rs
 });
 
 try {
@@ -390,13 +398,14 @@ try {
   render();
   checkForUpdates().catch(console.warn); // offline is fine
   terminals.onChange(() => isDragging() || render());
-  await terminals.restore(projects);
+  await terminals.restore(projects).catch(fail);
   render();
   await listen<string>("terminal-ended", (e) => (terminals.ended(e.payload), render()));
   // An agent changed something. Not while a card is dragged: that would take it out of the owner's hand.
   await listen("changed", () => {
     if (!isDragging()) reload().catch(fail);
   });
+  await terminals.restore(projects).then(render, fail);
   const aside = await invoke<string | null>("set_aside");
   if (aside) {
     await message(`projects.json could not be read. It was kept as ${aside}, and Architect started empty.`, { title: "Architect", kind: "warning" });

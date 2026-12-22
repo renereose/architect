@@ -137,19 +137,16 @@ pub fn claude_sessions(store: State<crate::Shared>, id: String) -> Result<Vec<Va
 // MARK: the shell
 
 /// What the settings say a new terminal starts; None keeps the app's own choice.
-#[allow(dead_code)] // for terminals.rs, or the daemon that takes its place
 pub struct ShellSettings {
     pub shell: Option<String>,
     pub args: Option<Vec<String>>,
     pub env: Vec<(String, String)>,
 }
 
-#[allow(dead_code)]
 pub fn shell_settings() -> ShellSettings {
     read_shell(&crate::settings::settings().unwrap_or_default())
 }
 
-#[allow(dead_code)]
 fn read_shell(all: &serde_json::Map<String, Value>) -> ShellSettings {
     let get = |key: &str| all.get(key).unwrap_or(&Value::Null);
     let strings = |v: &Value| v.as_array().map(|a| a.iter().filter_map(|s| s.as_str().map(String::from)).collect());

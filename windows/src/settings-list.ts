@@ -31,6 +31,9 @@ const tabTitles = ["Overview", "Tasks", "Sessions", "Code", "Browser", "Agent ru
 export const settingsList: Setting[] = [
   choice("general.startupTab", "last", "Open a project on", "The tab a project opens on: the one used last, or always the same one.",
     ["last", ...tabIds], ["Last used", ...tabTitles]),
+  bool("general.quitKeepsTerminals", true, "Keep terminals running after quitting",
+    "Their programs go on and are there again on the next start. Quit and Stop All Terminals always ends them."),
+  bool("general.confirmCloseRunning", false, "Ask before closing a terminal", "What runs in it is stopped when it closes."),
   bool("general.checkForUpdates", true, "Check for updates", "Asks GitHub for the latest release once a day. Nothing about you or your projects is sent."),
   list("general.tabOrder", [], "Tab order", "Tab ids in the order the bar shows them; tabs not listed follow in their own order."),
   list("general.hiddenTabs", [], "Hidden tabs", "Tab ids left out of the bar. Their shortcuts and the overflow menu still open them."),
