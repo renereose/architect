@@ -292,6 +292,7 @@ fn main() {
             // storage
 
             // scans
+            scans::agent_runs, scans::claude_items, scans::architecture,
 
             // runtime
         ])
