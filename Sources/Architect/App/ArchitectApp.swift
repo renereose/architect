@@ -10,7 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Quitting with unsaved files asks first.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard let code, !code.dirty.isEmpty else { return .terminateNow }
+        guard let code, !code.dirty.isEmpty else { return remoteAllowsQuit(sender) }
         let names = code.dirty.map { ($0 as NSString).lastPathComponent }.sorted()
         let alert = NSAlert()
         alert.messageText = names.count == 1 ? "Save your changes to \(names[0])?" : "Save your changes to \(names.count) files?"
@@ -19,7 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.addButton(withTitle: "Cancel")
         alert.addButton(withTitle: "Quit Without Saving").hasDestructiveAction = true
         switch alert.runModal() {
-        case .alertThirdButtonReturn: return .terminateNow
+        case .alertThirdButtonReturn: return remoteAllowsQuit(sender)
         case .alertFirstButtonReturn:
             // Quits again once everything is written; a file that could not be saved keeps the app open.
             Task { if await code.saveAll() { sender.terminate(nil) } else { stopTerminals = false; code.reportUnsaved() } }
@@ -28,6 +28,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             stopTerminals = false
             return .terminateCancel
         }
+    }
+
+    /// The files open on other computers are in their pages, which have to be asked.
+    private func remoteAllowsQuit(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard Remote.shared.computers.contains(where: { $0.state == .online }) else { return .terminateNow }
+        Task {
+            let files = await Remote.shared.unsaved()
+            var quit = files.isEmpty
+            if !quit {
+                let alert = NSAlert()
+                alert.messageText = "Quit without saving?"
+                alert.informativeText = "Your changes to \(files.joined(separator: ", ")) are lost."
+                alert.addButton(withTitle: "Cancel")
+                alert.addButton(withTitle: "Quit Without Saving").hasDestructiveAction = true
+                quit = alert.runModal() == .alertSecondButtonReturn
+            }
+            if !quit { stopTerminals = false }
+            sender.reply(toApplicationShouldTerminate: quit)
+        }
+        return .terminateLater
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -124,7 +144,7 @@ struct ArchitectApp: App {
             let keys = registry.shortcut(for: c)
             // Looked up again when pressed: the command registered at launch has no action yet (see CommandRegistry.shared).
             // A new identity when the shortcut changes: SwiftUI does not apply a changed shortcut to an existing item.
-            Button(c.title()) { registry.command(id).map(registry.run) }
+            Button(c.title()) { if !Remote.shared.takes(id) { registry.command(id).map(registry.run) } }
                 .keyboardShortcut(keys?.keyboardShortcut).id(id + " " + (keys?.text ?? ""))
         }
     }
@@ -151,6 +171,7 @@ struct ArchitectApp: App {
         add("file.save", "Save", enabled: { openFile != nil }) {
             if let file = openFile, code.dirty.contains(file) || code.untitled.contains(file) { Task { if await code.save(file) { Toast.shared.show("Saved") } } }
         }
+        add("remote.pair", "Pair Another Computer…") { Remote.shared.pairing = true }
         add("app.welcome", "Welcome to Architect…") { Preferences.shared.welcome = true }
         add("app.whatsNew", "What's New in Architect…") { WhatsNew.shared.open() }
         add("app.settings", "Open Settings") { openSettings() }
@@ -204,6 +225,7 @@ struct ArchitectApp: App {
     private func close() {
         // A sheet, the color picker or the Settings window closes itself, never a file or pane in the window behind it.
         if let w = NSApp.keyWindow, w.isSheet || w is NSPanel || w.identifier?.rawValue.contains("Settings") == true { return w.performClose(nil) }
+        if Remote.shared.closeInnermost() { return }
         if let project {
             if let file = openFile { return code.close(file, in: project.activePath) }
             if tab == .browser, browser.closeActive(in: project.id) { return }

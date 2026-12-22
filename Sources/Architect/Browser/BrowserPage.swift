@@ -10,6 +10,8 @@ final class BrowserPage: NSObject, ObservableObject, Identifiable, WKNavigationD
     private(set) var view: WKWebView?
     /// Opens a link that wants a window of its own.
     var openTab: (URLRequest) -> Void = { _ in }
+    /// For a project of another computer: an address of that computer becomes the one that leads there.
+    var resolve: ((URL) async -> URL)?
     private var watching: Set<AnyCancellable> = []
     @Published var address = ""
     @Published var url: URL?
@@ -107,8 +109,10 @@ final class BrowserPage: NSObject, ObservableObject, Identifiable, WKNavigationD
 
     func go(_ text: String) {
         guard let u = BrowserScan.normalize(text) else { return }
-        if let chromium { chromium.go(u) } else { view?.load(URLRequest(url: u)) }
+        guard let resolve else { return load(u) }
+        Task { load(await resolve(u)) }
     }
+    private func load(_ u: URL) { if let chromium { chromium.go(u) } else { view?.load(URLRequest(url: u)) } }
     func back() { if let chromium { chromium.back() } else { view?.goBack() } }
     func forward() { if let chromium { chromium.forward() } else { view?.goForward() } }
     func reload() { if let chromium { chromium.reload() } else { view?.reload() } }

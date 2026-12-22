@@ -288,6 +288,13 @@ pub fn start(app: &AppHandle) {
     });
 }
 
+/// The app quits: the Macs hear it at once.
+pub fn stop(app: &AppHandle) {
+    if let Some(link) = app.state::<Remote>().now.lock().unwrap().take() {
+        tauri::async_runtime::block_on(async { drop(tokio::time::timeout(Duration::from_secs(1), link.close()).await) });
+    }
+}
+
 pub fn show_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show().and_then(|_| window.unminimize()).and_then(|_| window.set_focus());

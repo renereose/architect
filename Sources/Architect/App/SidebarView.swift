@@ -55,13 +55,19 @@ struct SidebarView: View {
             HStack(spacing: Space.xxs) {
                 Spacer()
                 IconButton("sidebar.left", "Hide sidebar (⌘B)") { shown = false }
-                IconButton("plus", "Add project folder", action: addProject)
+                Menu {
+                    Button("Add Project Folder…", action: addProject)
+                    Button("Pair Another Computer…") { Remote.shared.pairing = true }
+                } label: { Image(systemName: "plus").font(.ui(.body)).foregroundStyle(Theme.secondary) }
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width: Height.small, height: Height.small)
+                    .help("Add a project folder or another computer").accessibilityLabel("Add")
             }
             .padding(.horizontal, Space.m).frame(height: Theme.barHeight).padding(.bottom, Space.xs)
             .background(WindowDragArea())
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.m) {
                     ForEach(store.projects) { section($0) }
+                    ForEach(Remote.shared.computers) { RemoteSection(computer: $0) }
                 }
                 .padding(.leading, Space.m).padding(.trailing, Space.xxs).padding(.vertical, Space.xs)
             }

@@ -152,7 +152,9 @@ impl Link {
             }
         };
         // A page of a web server on the host can open many connections at once.
-        let transport = QuicTransportConfig::builder().max_concurrent_bidi_streams(1024u32.into()).build();
+        // A computer that is gone without a word is noticed after 15 seconds; every 5 there is a sign of life.
+        let silence = Duration::from_secs(15).try_into().map_err(|_| "bad timeout")?;
+        let transport = QuicTransportConfig::builder().max_concurrent_bidi_streams(1024u32.into()).max_idle_timeout(Some(silence)).build();
         let builder = if local { Endpoint::builder(presets::Minimal).relay_mode(RelayMode::Disabled) } else { Endpoint::builder(presets::N0) };
         let endpoint = builder.secret_key(secret).transport_config(transport).alpns(vec![ALPN.to_vec(), PAIR.to_vec()]).bind().await;
         let endpoint = endpoint.map_err(|e| format!("Architect can't use the network: {e}"))?;

@@ -1,4 +1,4 @@
-import { remote, tell } from "./remote"; // first: the others need what it sets up
+import { listenAgain, remote, tell } from "./remote"; // first: the others need what it sets up
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -84,6 +84,7 @@ function opening(id: string | null): Tab {
 }
 
 function select(id: string, to: Tab = id === selected ? tab : opening(id)) {
+  away = false;
   selected = id;
   tab = to;
   localStorage.setItem("selected", id);
@@ -96,7 +97,12 @@ function render() {
   const focused = (document.activeElement as HTMLElement | null)?.dataset.key;
   sidebar(p);
   tellMac();
-  if (away) return leave();
+  if (away) {
+    leave();
+    header.replaceChildren();
+    page.hidden = false;
+    return page.replaceChildren(element("h2", "No project selected"), element("p", "Pick one in the sidebar, or add a folder of this PC."), button("Add project folder…", () => add.click(), "primary"));
+  }
   page.hidden = !!p;
   if (!p) {
     header.replaceChildren();
@@ -119,13 +125,17 @@ function render() {
 
 /** What the Mac's sidebar shows. */
 let told = "";
+/** The project its sidebar has selected. */
+let there: string | null = null;
 function tellMac() {
   if (!remote) return;
   const list = projects.map((p) => ({ id: p.id, name: p.name, path: p.worktree ?? p.path, open: p.tasks.filter(isOpen).length, work: terminals.kindsOf(p.id)[0] ?? null }));
-  const now = JSON.stringify([list, selected]);
-  if (now === told) return;
+  const now = JSON.stringify(list);
+  if (now !== told) tell({ projects: list });
   told = now;
-  tell({ projects: list, selected });
+  if (away || selected === there) return;
+  there = selected;
+  tell({ selected });
 }
 
 /** Hides the tab that is shown. */
@@ -438,19 +448,34 @@ getCurrentWindow().onCloseRequested(async (event) => {
 });
 
 window.architect = {
-  select(id) {
-    away = false;
-    if (projects.some((p) => p.id === id)) select(id);
+  select(id, to) {
+    there = id;
+    if (projects.some((p) => p.id === id)) select(id, ...(to ? [to as Tab] : []));
   },
   hide() {
     away = true;
-    leave();
+    render();
   },
   addProject: () => add.click(),
   unsaved: hasUnsaved,
+  run(id) {
+    const c = commands.find((c) => c.id === id);
+    if (c && (c.when?.() ?? true) && !document.querySelector("dialog[open]")) runCommand(c);
+  },
+  addTask: (id, title, detail) => change("add_task", { project: id, fields: { title, detail } }),
+  async again() {
+    listenAgain();
+    // Updated in the meantime: this page is the old one.
+    if ((await invoke("plugin:app|version")) !== version && !hasUnsaved().length) return tell({ reload: true });
+    await loadSettings().catch(fail);
+    await terminals.again();
+    await reload();
+  },
 };
+let version: unknown;
 
 try {
+  if (remote) version = await invoke("plugin:app|version");
   await loadSettings().catch(fail); // a damaged settings.json leaves the defaults
   projects = await invoke<Project[]>("projects");
   tab = opening(selected ?? projects[0]?.id ?? null);

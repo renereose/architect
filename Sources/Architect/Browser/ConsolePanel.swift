@@ -2,7 +2,7 @@ import SwiftUI
 
 struct ConsolePanel: View {
     @ObservedObject var page: BrowserPage
-    @Binding var project: Project
+    let addTask: (TaskItem) -> Void
     @State private var added = false
     @State private var filter = Filter.all
 
@@ -87,11 +87,9 @@ struct ConsolePanel: View {
     private func send() {
         guard let i = page.log.lastIndex(where: { $0.kind == "error" }) else { return }
         let err = page.log[i].text, title = BrowserScan.taskTitle(err)
-        if !project.tasks.contains(where: { $0.title == title }) {
-            let before = page.log[max(0, i - 15)..<i].map(\.text).joined(separator: "\n")
-            project.tasks.append(TaskItem(title: title, status: .inbox, source: "From browser",
-                detail: "Page: \(page.url?.absoluteString ?? "")\n\nError:\n\(err)\n\nConsole before it:\n\(before)"))
-        }
+        let before = page.log[max(0, i - 15)..<i].map(\.text).joined(separator: "\n")
+        addTask(TaskItem(title: title, status: .inbox, source: "From browser",
+            detail: "Page: \(page.url?.absoluteString ?? "")\n\nError:\n\(err)\n\nConsole before it:\n\(before)"))
         added = true
     }
 }

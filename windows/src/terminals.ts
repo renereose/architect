@@ -6,6 +6,7 @@ import { addCommands } from "./commands";
 import type { Project } from "./model";
 import { drawOn } from "./output";
 import * as tree from "./panes-layout";
+import { remote } from "./remote";
 import { forget, remember, resumeList } from "./resume";
 import { onSettings, setSetting, setting } from "./settings";
 import { button, confirm, element, fail, find } from "./ui";
@@ -212,6 +213,22 @@ listen<string[]>("terminals-free", ({ payload }) => {
   for (const pane of panes) if (pane.taken && payload.includes(pane.id)) takeBack(pane);
 });
 
+/** The connection from the Mac was lost and is there again: this window's terminals went on without it. */
+export async function again() {
+  const running = await invoke<Running[]>("list_terminals");
+  for (const p of [...panes]) {
+    if (!running.some((t) => t.id === p.id)) ended(p.id);
+    else if (!p.taken && !p.detached) {
+      p.detached = true;
+      p.term.reset();
+    }
+  }
+  for (const [id, status] of Object.entries(await invoke<Record<string, string>>("work_statuses"))) {
+    if (get(id) && work.get(id)?.status !== status) work.set(id, { status, seen: false });
+  }
+  adopt(running, app.projects());
+}
+
 /** A new terminal in the shown project. */
 async function add(p: Project, place?: "here" | "right" | "bottom") {
   await open(p, freeName(p.id), undefined, place);
@@ -384,7 +401,7 @@ listen<{ terminal: string; status: string; event: string; session: string; reaso
   const wanted = e.event === "Stop" ? "notifications.claudeFinished" : "notifications.claudeNeedsInput";
   if (text && !inView(pane) && setting(wanted, true)) {
     const title = app.projects().find((p) => p.id === pane.project)?.name ?? "Architect";
-    invoke("notify", { title, body: `${pane.name}: ${text}`, sound: setting("notifications.sound", true) }).catch(() => {});
+    invoke("notify", { project: pane.project, title, body: `${pane.name}: ${text}`, sound: setting("notifications.sound", true) }).catch(() => {});
   }
   onWork();
 });
@@ -628,7 +645,7 @@ addCommands(
   { id: "terminal.new", title: "New Terminal", keys: "ctrl+t", when: () => !!app.current(), run: () => newTerminal() },
   { id: "terminal.splitRight", title: "Split Terminal Right", keys: "ctrl+shift+d", when: () => !!app.current(), run: () => newTerminal("right") },
   { id: "terminal.splitDown", title: "Split Terminal Down", keys: "ctrl+shift+e", when: () => !!app.current(), run: () => newTerminal("bottom") },
-  { id: "window.close", title: "Close Pane", keys: "ctrl+shift+w", when: () => count() > 1, run: () => change(tree.closePane) },
+  { id: "window.close", title: "Close Pane", keys: remote ? "ctrl+w" : "ctrl+shift+w", when: () => count() > 1, run: () => change(tree.closePane) },
   { id: "terminal.find", title: "Find in Terminal…", keys: "ctrl+f", when: typing, run: () => focusedPane()?.find() },
   { id: "terminal.clear", title: "Clear Terminal", keys: "ctrl+shift+k", when: typing, run: () => focusedPane()?.term.clear() },
   { id: "terminal.textBigger", title: "Bigger Terminal Text", keys: "ctrl+=", when: typing, run: () => textSize(1) },

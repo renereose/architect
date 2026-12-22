@@ -14,7 +14,18 @@ declare global {
   interface Window {
     webkit?: { messageHandlers?: { call?: Handler; architect?: Handler } };
     /** What the Mac app calls. main.ts fills it in. */
-    architect?: { select(project: string): void; hide(): void; addProject(): void; unsaved(): string[] };
+    architect?: {
+      select(project: string, tab?: string): void;
+      hide(): void;
+      addProject(): void;
+      unsaved(): string[];
+      /** Runs a command of the page by its id, such as "terminal.new". */
+      run(command: string): void;
+      /** Something the Mac's browser logged becomes a task. */
+      addTask(project: string, title: string, detail: string): void;
+      /** The connection was lost and is there again. */
+      again(): void;
+    };
   }
 }
 
@@ -23,8 +34,9 @@ const mac = typeof window === "undefined" ? undefined : window.webkit?.messageHa
 export const remote = !!mac?.architect && !!mac.call;
 
 /**
- * Tells the Mac app something, one key each: `projects` for its sidebar, `browser` (where its own browser goes over this
- * page, or null), `go` (a page of this PC to show in it), `open` (a web address), `copy` (a text), `notify`.
+ * Tells the Mac app something, one key each: `projects` for its sidebar, `selected` (the page went to another project by
+ * itself), `browser` (where its own browser goes over this page, or null), `go` (a page of this PC to show in it), `open`
+ * (a web address), `copy` (a text), `notify`, `reload` (load this page anew).
  */
 export function tell(message: Json) {
   if (remote) mac!.architect!.postMessage(message);
@@ -229,14 +241,27 @@ function choose(title: string, name?: string): Promise<string | null> {
 
 // MARK: start
 
+/** Hears what comes from the PC until the connection ends. The Mac app connects again by itself, and then says so. */
 async function listen() {
   const take = frames(hear);
-  const reader = (await fetch("/frames")).body!.getReader();
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) return; // the Mac app says that the connection is gone, and loads the page again
-    take(value);
+  try {
+    const reader = (await fetch("/frames")).body!.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return;
+      take(value);
+    }
+  } catch {
+    // ended in the middle of something
   }
+}
+
+/** After the connection was lost: what was asked before is not answered any more. */
+export function listenAgain() {
+  const lost = [...calls.values()];
+  calls.clear();
+  void listen();
+  for (const c of lost) c.reject("The connection to the PC was lost.");
 }
 
 if (remote) {

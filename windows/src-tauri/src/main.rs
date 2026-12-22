@@ -493,6 +493,7 @@ fn main() {
         .run(|app, event| {
             if matches!(event, tauri::RunEvent::Exit) {
                 quit(app);
+                remote::stop(app);
             }
         });
 }
