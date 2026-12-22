@@ -10,7 +10,13 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 const PERMISSION: &str = "mcp__architect";
-const EVENTS: [(&str, Option<&str>); 2] = [("PostToolUse", Some("TodoWrite|TaskCreate|TaskUpdate|ExitPlanMode")), ("SessionStart", None)];
+/// Event and matcher. All but the first two are for a terminal's work status (work.rs); SessionEnd also so that a
+/// session ended on purpose is not offered for resuming.
+const EVENTS: [(&str, Option<&str>); 9] = [
+    ("PostToolUse", Some("TodoWrite|TaskCreate|TaskUpdate|ExitPlanMode")), ("SessionStart", None),
+    ("SubagentStop", None), ("UserPromptSubmit", None), ("Stop", None), ("StopFailure", None), ("Interrupt", None),
+    ("Notification", Some("permission_prompt|elicitation_dialog|agent_needs_input")), ("SessionEnd", None),
+];
 
 /// A command that opens no console window of its own, as the app has none to share.
 pub fn quiet(program: impl AsRef<std::ffi::OsStr>) -> Command {
@@ -50,6 +56,17 @@ pub fn is_connected(folder: &Path, exe: &Path) -> bool {
         let command = exe.to_string_lossy();
         list(&root["hooks"], "SessionStart").iter().flat_map(|g| list(g, "hooks")).any(|h| is_ours(h) && h["command"] == *command)
     })
+}
+
+/// Writes this version's hooks into a connected project that has other ones.
+pub fn update(folder: &Path, exe: &Path) -> Result<(), String> {
+    if !is_connected(folder, exe) {
+        return Ok(());
+    }
+    let file = settings(folder);
+    let before = read(&file)?;
+    let after = install(before.clone(), exe).ok_or_else(|| odd(&file))?;
+    if after == before { Ok(()) } else { write(&file, after) }
 }
 
 pub fn connect(folder: &Path, exe: &Path) -> Result<(), String> {
@@ -178,7 +195,7 @@ mod tests {
         let exe = Path::new(r"C:\Users\Ann O'Neil\AppData\Local\Architect\architect.exe");
         let theirs = json!({
             "model": "x", "permissions": { "allow": ["Bash(ls)"], "deny": ["y"] },
-            "hooks": { "Stop": [], "SessionStart": [{ "hooks": [{ "type": "command", "command": "architect-notes" }] }] },
+            "hooks": { "PreCompact": [], "SessionStart": [{ "hooks": [{ "type": "command", "command": "architect-notes" }] }] },
         });
         for before in [json!({}), theirs] {
             let once = install(before.clone(), exe).unwrap();
@@ -194,6 +211,12 @@ mod tests {
         write(&settings(&home), install(json!({}), exe).unwrap()).unwrap();
         assert!(is_connected(&home, exe));
         assert!(!is_connected(&home, Path::new("/moved/architect.exe")));
+        // one connected before there was a work status
+        let mut old = install(json!({}), exe).unwrap();
+        old["hooks"].as_object_mut().unwrap().retain(|event, _| event == "SessionStart" || event == "PostToolUse");
+        write(&settings(&home), old).unwrap();
+        update(&home, exe).unwrap();
+        assert_eq!(read(&settings(&home)).unwrap(), install(json!({}), exe).unwrap());
         fs::write(settings(&home), "// notes").unwrap();
         assert!(read(&settings(&home)).is_err());
         fs::remove_dir_all(home).unwrap();

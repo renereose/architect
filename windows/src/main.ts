@@ -101,10 +101,12 @@ function sidebar(shown?: Project) {
       if (p === shown) row.setAttribute("aria-current", "page");
       const n = p.tasks.filter(isOpen).length;
       if (n) row.append(element("small", String(n)));
+      row.append(terminals.projectMark(p.id));
       const item = element("li");
       item.append(row);
       for (const t of terminals.all(p.id)) {
         const line = button(t.name, () => (terminals.show(t), select(p.id, "Sessions")), "terminal");
+        line.prepend(terminals.mark(t.id));
         line.dataset.key = t.id;
         item.append(line);
       }
@@ -287,6 +289,9 @@ getCurrentWindow().onCloseRequested(async (event) => {
 try {
   await loadSettings();
   await reload();
+  terminals.onChange(() => isDragging() || render());
+  await terminals.restore(projects);
+  render();
   await listen<string>("terminal-ended", (e) => (terminals.ended(e.payload), render()));
   // An agent changed something. Not while a card is dragged: that would take it out of the owner's hand.
   await listen("changed", () => {

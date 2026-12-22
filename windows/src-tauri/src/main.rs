@@ -14,6 +14,7 @@ mod storage;
 mod store;
 mod system;
 mod terminals;
+mod work;
 
 use board::{list, text};
 use serde_json::{Map, Value, json};
@@ -230,6 +231,7 @@ fn start(app: &AppHandle, home: &Path) -> Shared {
     if store.lock().unwrap().is_ok() {
         let (app, shared) = (app.clone(), store.clone());
         let served = link::serve(home, move |message| {
+            work::hook(&app, &message); // work
             let answer = with(&shared, |s| Ok(agents::handle(s, &message))).ok().flatten();
             let _ = app.emit("changed", ());
             answer
@@ -269,6 +271,7 @@ fn main() {
     }
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init()) // work
         .manage(Terminals::default())
         .setup(|app| {
             app.manage(start(app.handle(), &home()));
@@ -281,6 +284,9 @@ fn main() {
             drive_say, add_task, edit_task, place_task, comment_task, delete_task, decide,
             // terminals
             open_terminal, write_terminal, resize_terminal, close_terminal,
+
+            // work
+            work::claude_sessions, work::update_hooks, work::notify,
 
             // settings, system
             settings::settings, settings::set_setting, system::open_url, system::reveal,
