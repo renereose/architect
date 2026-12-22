@@ -22,7 +22,15 @@
 .changes .link { font-size: 12px; color: var(--accent); }
 .changes .commit { display: grid; gap: 6px; padding: 8px; border-top: 1px solid var(--line); }
 .changes .editor { flex: 1; min-height: 0; }
+.changes .compare { display: flex; align-items: center; gap: 6px; padding: 6px 8px 0; font-size: 12px; color: var(--secondary); }
+.changes .about { padding: 4px 8px 0; }
+.changes .added, .changes .removed { font-size: 11px; }
+.changes .added { color: var(--primary); }
+.changes .removed { color: var(--error); }
+.changes [aria-pressed="true"] { background: var(--selected); }
+.changes .cm-mergeView { height: 100%; overflow: auto; }
 .changes .cm-editor { height: 100%; font-size: 12.5px; }
+.changes .cm-mergeView .cm-editor { height: auto; }
 .changes .cm-gutters { background: var(--card); color: var(--secondary); border-color: var(--line); }
 .changes .tok-keyword, .changes .tok-atom { color: var(--accent); }
 .changes .tok-comment, .changes .tok-meta { color: var(--secondary); }

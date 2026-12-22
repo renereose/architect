@@ -2,14 +2,17 @@
 
 use crate::{Shared, board, connect, system, text, with};
 use serde_json::{Value, json};
+use std::collections::HashMap;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use tauri::State;
 
-/// A diff of more than this is not shown.
-const MAX: u64 = 2_000_000;
+/// A diff of more than this is not shown: the Code editor's own limit.
+fn limit_mb() -> u64 {
+    crate::settings::settings().ok().and_then(|s| s.get("editor.maxFileSizeMB")?.as_u64()).unwrap_or(2).clamp(1, 200)
+}
 
 /// Runs git in `dir` and gives what it printed, or everything it said when it failed. A repository's fsmonitor is a
 /// program its config names, so it never runs from here.
@@ -95,55 +98,156 @@ fn parse(status: &str, prefix: &str) -> Value {
     json!({ "changes": changes, "upstream": upstream, "ahead": ahead, "behind": behind })
 }
 
-fn changes(dir: &Path) -> Result<Value, String> {
+/// `git diff --numstat -z`: "added TAB removed TAB path", and for a rename an empty path followed by the old and the
+/// new one. A binary file has "-" for both counts. Keyed by the path as it is now.
+fn numstat(dir: &Path, args: &[&str]) -> Result<HashMap<String, Value>, String> {
+    let out = git(dir, &[&["diff", "--no-ext-diff", "--no-textconv", "--relative", "-M", "--numstat", "-z"], args].concat(), None)?;
+    let out = String::from_utf8_lossy(&out);
+    let (mut found, mut parts) = (HashMap::new(), out.split('\0'));
+    while let Some(row) = parts.next() {
+        let f: Vec<&str> = row.splitn(3, '\t').collect();
+        let [added, removed, mut path] = f[..] else { continue };
+        if path.is_empty() {
+            parts.next();
+            path = parts.next().unwrap_or_default();
+        }
+        let n = |s: &str| s.parse::<u64>().unwrap_or(0);
+        found.insert(path.into(), if added == "-" { json!({ "binary": true }) } else { json!({ "added": n(added), "removed": n(removed) }) });
+    }
+    Ok(found)
+}
+
+fn count(change: &mut Value, counts: Option<&Value>) {
+    for (k, v) in counts.and_then(Value::as_object).into_iter().flatten() {
+        change[k] = v.clone();
+    }
+}
+
+/// The default branch (main, else master) and the commit this branch left it at.
+fn branch_point(dir: &Path) -> Option<(String, &'static str)> {
+    let name = ["main", "master"].into_iter().find(|n| git(dir, &["show-ref", "--verify", "--quiet", &format!("refs/heads/{n}")], None).is_ok())?;
+    line(dir, &["merge-base", "HEAD", name]).ok().map(|base| (base, name))
+}
+
+/// Everything on this branch since it left the default one, uncommitted changes included.
+fn since_branch_point(dir: &Path) -> Result<Value, String> {
+    let Some((base, name)) = branch_point(dir) else { return Ok(json!({ "note": "There is no main or master branch to compare with." })) };
+    let out = git(dir, &["diff", "--no-ext-diff", "--no-textconv", "--relative", "-M", "--name-status", "-z", &base], None)?;
+    let out = String::from_utf8_lossy(&out);
+    let counts = numstat(dir, &[&base])?;
+    let (mut changes, mut parts) = (vec![], out.split('\0'));
+    while let (Some(code), Some(first)) = (parts.next().and_then(|c| c.chars().next()), parts.next()) {
+        let (path, old) = if matches!(code, 'R' | 'C') { (parts.next().unwrap_or_default(), Some(first)) } else { (first, None) };
+        let mut change = json!({ "group": "branch", "path": path, "letter": if old.is_some() { 'R' } else { code }.to_string(), "old": old });
+        count(&mut change, counts.get(path));
+        changes.push(change);
+    }
+    Ok(json!({ "changes": changes, "base": name }))
+}
+
+/// Where a branch without an upstream is pushed to: the only remote, or origin.
+fn publish_to(dir: &Path) -> Option<String> {
+    if line(dir, &["rev-parse", "--abbrev-ref", "@{upstream}"]).is_ok() || line(dir, &["symbolic-ref", "-q", "HEAD"]).is_err() {
+        return None;
+    }
+    let remotes = line(dir, &["remote"]).ok()?;
+    let remotes: Vec<&str> = remotes.lines().filter(|r| !r.starts_with('-')).collect();
+    let one = if remotes.len() == 1 { Some(remotes[0]) } else { remotes.into_iter().find(|r| *r == "origin") };
+    one.map(Into::into)
+}
+
+fn sync(dir: &Path, what: &str) -> Result<(), String> {
+    let remote = if what == "push" { publish_to(dir) } else { None };
+    let args: Vec<&str> = match (what, &remote) {
+        ("fetch", _) => vec!["fetch"],
+        ("pull", _) => vec!["pull", "--ff-only"],
+        ("push", None) => vec!["push"],
+        ("push", Some(remote)) => vec!["push", "-u", remote, "HEAD"],
+        _ => return Err(format!("{what} is not something git does here.")),
+    };
+    git(dir, &args, None).map(drop)
+}
+
+fn changes(dir: &Path, branch: bool) -> Result<Value, String> {
     let prefix = match git(dir, &["rev-parse", "--show-prefix"], None) {
         Ok(out) => String::from_utf8_lossy(&out).trim_end_matches(['\r', '\n']).to_string(),
         Err(e) if e.contains("not a git repository") => return Ok(json!({ "note": "Not a git repository." })),
         Err(e) => return Err(e),
     };
+    if branch {
+        return since_branch_point(dir);
+    }
     let status = git(dir, &["status", "--porcelain=v2", "--branch", "-z", "-uall"], None)?;
-    Ok(parse(&String::from_utf8_lossy(&status), &prefix))
+    let mut all = parse(&String::from_utf8_lossy(&status), &prefix);
+    let (staged, unstaged) = (numstat(dir, &["--cached"])?, numstat(dir, &[])?);
+    let mut untracked = 0;
+    for change in all["changes"].as_array_mut().into_iter().flatten() {
+        let path = text(change, "path").to_string();
+        match text(change, "group") {
+            "staged" => count(change, staged.get(&path)),
+            "unstaged" => count(change, unstaged.get(&path)),
+            // Git has no count for what it does not track: count the lines of the first 100, up to 256 KB each.
+            _ => {
+                untracked += 1;
+                let file = dir.join(&path);
+                if untracked <= 100 && file.symlink_metadata().is_ok_and(|m| m.is_file() && m.len() <= 256_000) {
+                    match fs::read(file).ok().map(text_of) {
+                        Some(Ok(t)) => count(change, Some(&json!({ "added": t.lines().count(), "removed": 0 }))),
+                        Some(Err(_)) => change["binary"] = true.into(),
+                        None => {}
+                    }
+                }
+            }
+        }
+    }
+    if let Some(remote) = publish_to(dir) {
+        all["publish"] = remote.into();
+    }
+    Ok(all)
 }
 
 /// One side of a diff: its text, or why there is none to show.
-fn text_of(data: Vec<u8>) -> Result<String, &'static str> {
+fn text_of(data: Vec<u8>) -> Result<String, String> {
     match String::from_utf8(data) {
         Ok(t) if !t.contains('\0') => Ok(t.replace("\r\n", "\n")), // git may keep LF where the file has CRLF
-        _ => Err("Binary file: there is no diff to show."),
+        _ => Err("Binary file: there is no diff to show.".into()),
     }
 }
 
-const TOO_LARGE: &str = "Too large to show (over 2 MB).";
+fn check_size(size: u64) -> Result<(), String> {
+    let mb = limit_mb();
+    if size > mb * 1_000_000 { Err(format!("Too large to show (over {mb} MB).")) } else { Ok(()) }
+}
 
-/// The file as git has it: `rev` is "HEAD", or "" for the index. Empty when git has none.
-fn blob(dir: &Path, rev: &str, path: &str) -> Result<String, &'static str> {
+/// The file as git has it: `rev` is a commit, or "" for the index. Empty when git has none.
+fn blob(dir: &Path, rev: &str, path: &str) -> Result<String, String> {
     let spec = format!("{rev}:./{path}");
     let Ok(size) = line(dir, &["cat-file", "-s", &spec]) else { return Ok(String::new()) };
-    if size.parse::<u64>().unwrap_or(0) > MAX {
-        return Err(TOO_LARGE);
-    }
+    check_size(size.parse().unwrap_or(0))?;
     git(dir, &["cat-file", "blob", &spec], None).map_or(Ok(String::new()), text_of)
 }
 
-fn on_disk(file: &Path) -> Result<String, &'static str> {
+fn on_disk(file: &Path) -> Result<String, String> {
     let Ok(meta) = file.symlink_metadata() else { return Ok(String::new()) };
     if meta.is_symlink() {
         return Ok(fs::read_link(file).map_or(String::new(), |to| to.to_string_lossy().into_owned()));
     }
     if meta.is_dir() {
-        return Err("A folder with a repository of its own: there is no diff to show.");
+        return Err("A folder with a repository of its own: there is no diff to show.".into());
     }
-    if meta.len() > MAX {
-        return Err(TOO_LARGE);
-    }
-    fs::read(file).map_or(Err("The file could not be read."), text_of)
+    check_size(meta.len())?;
+    fs::read(file).map_or(Err("The file could not be read.".into()), text_of)
 }
 
 /// Both sides of a change's diff, or a notice.
 fn diff(dir: &Path, group: &str, path: &str, old: Option<&str>) -> Result<Value, String> {
     let file = checked(dir, path)?;
-    let sides = || -> Result<(String, String), &'static str> {
+    let sides = || -> Result<(String, String), String> {
         Ok(match group {
+            "branch" => {
+                let base = branch_point(dir).ok_or("There is no main or master branch to compare with.")?.0;
+                (blob(dir, &base, old.unwrap_or(path))?, on_disk(&file)?)
+            }
             "staged" => (blob(dir, "HEAD", old.unwrap_or(path))?, blob(dir, "", path)?),
             "untracked" => (String::new(), on_disk(&file)?),
             _ => {
@@ -154,9 +258,72 @@ fn diff(dir: &Path, group: &str, path: &str, old: Option<&str>) -> Result<Value,
         })
     };
     Ok(match sides() {
-        Ok((old, new)) => json!({ "old": old, "new": new }),
+        Ok((old, new)) => {
+            // Where each hunk is in the new text, for the buttons that stage or revert one.
+            let hunks: Vec<Value> = if matches!(group, "staged" | "unstaged") {
+                hunks(dir, group == "staged", path)?.1.iter().filter_map(|h| new_span(h)).collect()
+            } else {
+                vec![]
+            };
+            json!({ "old": old, "new": new, "hunks": hunks })
+        }
         Err(notice) => json!({ "notice": notice }),
     })
+}
+
+// MARK: hunks
+
+/// The diff of one file as git applies it: the lines before the first `@@`, and each hunk with its own lines, byte for
+/// byte, so that CRLF endings and a missing last newline stay as they are.
+fn hunks(dir: &Path, staged: bool, path: &str) -> Result<(Vec<u8>, Vec<Vec<u8>>), String> {
+    let mut args = vec!["--literal-pathspecs", "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-relative", "--src-prefix=a/", "--dst-prefix=b/", "-U3"];
+    if staged {
+        args.push("--cached");
+    }
+    args.extend(["--", path]);
+    let (mut header, mut found) = (vec![], Vec::<Vec<u8>>::new());
+    for row in git(dir, &args, None)?.split_inclusive(|b| *b == b'\n') {
+        if row.starts_with(b"@@ ") {
+            found.push(row.to_vec());
+        } else {
+            found.last_mut().unwrap_or(&mut header).extend_from_slice(row);
+        }
+    }
+    Ok((header, found))
+}
+
+/// [start, count] of the new side, from "@@ -a,b +c,d @@"; no count means 1.
+fn new_span(hunk: &[u8]) -> Option<Value> {
+    let head = String::from_utf8_lossy(hunk.split(|b| *b == b'\n').next()?);
+    let span = head.split(' ').nth(2)?.strip_prefix('+')?;
+    let (start, count) = span.split_once(',').unwrap_or((span, "1"));
+    Some(json!([start.parse::<u32>().ok()?, count.parse::<u32>().ok()?]))
+}
+
+/// Stages hunk `i` of an unstaged file, unstages one of a staged file, or with `revert` takes it out of the file itself.
+/// `seen` is the diff the window drew: nothing happens when it is no longer the file's.
+fn apply_hunk(dir: &Path, group: &str, path: &str, i: usize, revert: bool, seen: (&str, &str)) -> Result<(), String> {
+    let staged = match group {
+        "staged" if !revert => true,
+        "unstaged" => false,
+        _ => return Err("That can't be done with this change.".into()),
+    };
+    let now = diff(dir, group, path, None)?;
+    let changed = format!("{path} has changed since the diff was drawn. Nothing was done.");
+    if (text(&now, "old"), text(&now, "new")) != seen {
+        return Err(changed);
+    }
+    let (mut patch, found) = hunks(dir, staged, path)?;
+    patch.extend_from_slice(found.get(i).ok_or(changed)?);
+    let mut args = vec!["apply", "--whitespace=nowarn"];
+    if !revert {
+        args.push("--cached");
+    }
+    if staged || revert {
+        args.push("--reverse");
+    }
+    // The paths in a patch are from the top of the repository.
+    git(&own_top(dir)?, &args, Some(&patch)).map(drop)
 }
 
 fn stage(dir: &Path, paths: &[String], on: bool) -> Result<(), String> {
@@ -322,8 +489,13 @@ pub fn git_state(store: State<Shared>, id: String) -> Result<Value, String> {
 }
 
 #[tauri::command(async)]
-pub fn git_changes(store: State<Shared>, id: String) -> Result<Value, String> {
-    changes(&crate::folder_of(&store, &id)?)
+pub fn git_changes(store: State<Shared>, id: String, branch: bool) -> Result<Value, String> {
+    changes(&crate::folder_of(&store, &id)?, branch)
+}
+
+#[tauri::command(async)]
+pub fn git_hunk(store: State<Shared>, id: String, group: String, path: String, index: usize, revert: bool, old: String, new: String) -> Result<(), String> {
+    apply_hunk(&crate::folder_of(&store, &id)?, &group, &path, index, revert, (&old, &new))
 }
 
 #[tauri::command(async)]
@@ -351,13 +523,7 @@ pub fn git_commit(store: State<Shared>, id: String, message: String) -> Result<(
 
 #[tauri::command(async)]
 pub fn git_sync(store: State<Shared>, id: String, what: String) -> Result<(), String> {
-    let args: &[&str] = match what.as_str() {
-        "fetch" => &["fetch"],
-        "pull" => &["pull", "--ff-only"],
-        "push" => &["push"],
-        _ => return Err(format!("{what} is not something git does here.")),
-    };
-    git(&crate::folder_of(&store, &id)?, args, None).map(drop)
+    sync(&crate::folder_of(&store, &id)?, &what)
 }
 
 #[tauri::command(async)]
@@ -412,7 +578,7 @@ mod tests {
     }
 
     fn list(dir: &Path) -> Vec<String> {
-        let all = changes(dir).unwrap();
+        let all = changes(dir, false).unwrap();
         let mut rows: Vec<String> = all["changes"].as_array().unwrap().iter()
             .map(|c| format!("{} {} {}{}", text(c, "group"), text(c, "letter"), c["old"].as_str().map(|o| format!("{o} > ")).unwrap_or_default(), text(c, "path")))
             .collect();
@@ -459,8 +625,9 @@ mod tests {
         fs::write(dir.join("a.txt"), "two\r\n").unwrap();
         stage(&dir, &["[a].txt".into()], true).unwrap();
         assert_eq!(list(&dir).iter().filter(|r| r.starts_with("staged")).count(), 1);
-        assert_eq!(diff(&dir, "unstaged", "a.txt", None).unwrap(), json!({ "old": "one\n", "new": "two\n" }));
-        assert_eq!(diff(&dir, "staged", "[a].txt", None).unwrap(), json!({ "old": "", "new": "x\n" }));
+        let shown = diff(&dir, "unstaged", "a.txt", None).unwrap();
+        assert_eq!((&shown["old"], &shown["new"]), (&json!("one\n"), &json!("two\n")));
+        assert_eq!(diff(&dir, "staged", "[a].txt", None).unwrap()["new"], "x\n");
         commit(&dir, "-title\n\n\"body\"").unwrap();
         assert_eq!(line(&dir, &["log", "-1", "--format=%B"]).unwrap(), "-title\n\n\"body\"");
         assert!(list(&dir).contains(&"unstaged M a.txt".to_string()), "only what was staged is committed");
@@ -499,7 +666,7 @@ mod tests {
     fn lists_adds_and_removes_worktrees() {
         let (home, dir) = repo();
         assert!(state(&home, &home).is_null());
-        assert_eq!(changes(&home).unwrap()["note"], "Not a git repository.");
+        assert_eq!(changes(&home, false).unwrap()["note"], "Not a git repository.");
         assert!(add_worktree(&dir, "-x").is_err());
         let path = add_worktree(&dir, "feat/one").unwrap();
         assert!(Path::new(&path).ends_with(Path::new("repo.worktrees").join("feat-one")));
@@ -519,6 +686,69 @@ mod tests {
         switch(&dir, "other", true).unwrap();
         fs::write(dir.join("a.txt"), "two\n").unwrap();
         assert!(switch(&dir, "main", false).unwrap_err().contains("uncommitted"));
+        fs::remove_dir_all(home).unwrap();
+    }
+
+    fn hunk(dir: &Path, group: &str, path: &str, i: usize, revert: bool) -> Result<(), String> {
+        let seen = diff(dir, group, path, None).unwrap();
+        apply_hunk(dir, group, path, i, revert, (text(&seen, "old"), text(&seen, "new")))
+    }
+
+    #[test]
+    fn stages_unstages_and_reverts_one_hunk() {
+        // LF, CRLF kept by git, CRLF that git converts, and no newline at the end; from a folder inside the repository.
+        for (eol, autocrlf, last) in [("\n", "false", "\n"), ("\r\n", "false", "\r\n"), ("\r\n", "true", "\r\n"), ("\n", "false", "")] {
+            let (home, top) = repo();
+            run(&top, &["config", "core.autocrlf", autocrlf]);
+            run(&top, &["config", "diff.noprefix", "true"]);
+            let dir = top.join("sub");
+            fs::create_dir(&dir).unwrap();
+            let file = |first: &str, end: &str| {
+                let mut rows: Vec<String> = (1..=20).map(|i| i.to_string()).collect();
+                (rows[0], rows[19]) = (first.into(), end.into());
+                rows.join(eol) + last
+            };
+            fs::write(dir.join("f"), file("1", "20")).unwrap();
+            run(&top, &["add", "-A"]);
+            run(&top, &["commit", "-qm", "f"]);
+            fs::write(dir.join("f"), file("first", "end")).unwrap();
+            let staged = |want: &str| assert_eq!(diff(&dir, "staged", "f", None).unwrap()["new"], want.replace("\r\n", "\n"), "{eol:?} {autocrlf} {last:?}");
+            assert_eq!(diff(&dir, "unstaged", "f", None).unwrap()["hunks"].as_array().unwrap().len(), 2);
+            hunk(&dir, "unstaged", "f", 1, false).unwrap();
+            staged(&file("1", "end"));
+            hunk(&dir, "staged", "f", 0, false).unwrap();
+            staged(&file("1", "20"));
+            assert!(apply_hunk(&dir, "unstaged", "f", 0, true, ("", "")).is_err(), "not the diff that was drawn");
+            hunk(&dir, "unstaged", "f", 0, true).unwrap();
+            assert_eq!(fs::read(dir.join("f")).unwrap(), file("1", "end").into_bytes(), "{eol:?} {autocrlf} {last:?}");
+            fs::remove_dir_all(home).unwrap();
+        }
+    }
+
+    #[test]
+    fn compares_with_the_branch_point_and_publishes() {
+        let (home, dir) = repo();
+        let bare = home.join("bare.git");
+        fs::create_dir(&bare).unwrap();
+        run(&bare, &["init", "-q", "--bare"]);
+        run(&dir, &["remote", "add", "elsewhere", bare.to_str().unwrap()]);
+        switch(&dir, "work", true).unwrap();
+        fs::write(dir.join("a.txt"), "one\ntwo\n").unwrap();
+        run(&dir, &["commit", "-qam", "two"]);
+        fs::write(dir.join("new"), "x\ny").unwrap();
+
+        let since = changes(&dir, true).unwrap();
+        assert_eq!(since["base"], "main");
+        assert_eq!(since["changes"], json!([{ "group": "branch", "path": "a.txt", "letter": "M", "old": null, "added": 1, "removed": 0 }]));
+        assert_eq!(diff(&dir, "branch", "a.txt", None).unwrap()["old"], "one\n");
+
+        let all = changes(&dir, false).unwrap();
+        assert_eq!((&all["publish"], &all["changes"][0]["added"]), (&json!("elsewhere"), &json!(2)));
+        sync(&dir, "push").unwrap();
+        assert_eq!(line(&bare, &["log", "-1", "--format=%s", "work"]).unwrap(), "two");
+        let all = changes(&dir, false).unwrap();
+        assert!(all["publish"].is_null() && all["upstream"] == true);
+        sync(&dir, "push").unwrap();
         fs::remove_dir_all(home).unwrap();
     }
 }
