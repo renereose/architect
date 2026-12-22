@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { type Tab, type View, app } from "./app";
 import { type Project, type Task, blockers, isOpen, ref } from "./model";
+import { openPanel, panelsOf } from "./plugins";
 import { type Scan, isClaude, openPort, poller, replace, scan } from "./runtime";
 import * as terminals from "./terminals";
 import { button, count, element } from "./ui";
@@ -179,6 +180,8 @@ function cards(p: Project, now: Now | undefined) {
       : []),
     ...(activity.length ? [card("Recent activity", 0, "Tasks", activity)] : []),
     card("Project", 0, null, facts),
+    ...panelsOf(p, "overview").map(({ plugin, panel }) =>
+      card(panel.title, 0, null, [row({ key: `panel-${plugin.name}-${panel.id}`, title: "Open panel", note: plugin.title, open: () => openPanel(plugin, panel, p) })])),
   ];
 }
 

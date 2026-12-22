@@ -73,4 +73,28 @@ assert.equal(color({ ...readTheme(`<?xml?><plist>${dict("Background Color", 1)}$
 assert.throws(() => readTheme("hello", "h"));
 assert.throws(() => readTheme('{"id":"x","name":"y","dark":true,"colors":{"bg":"url(x)"}}', "h"));
 
+// Plugins' languages: the sample's, and what else a Monarch tokenizer may hold
+const { tokenizer } = await import("../src/plugins-editor.ts");
+const { readFileSync } = await import("node:fs");
+const read = (monarch, line, t = tokenizer(monarch), state = t.startState()) => {
+  const stream = { string: line, pos: 0, next() { return this.string[this.pos++]; } }, out = [];
+  for (let from = 0; stream.pos < line.length; from = stream.pos) {
+    const name = t.token(stream, state);
+    assert(stream.pos > from, "it always moves on");
+    if (name) out.push([line.slice(from, stream.pos), name]);
+  }
+  return out;
+};
+const dotenv = JSON.parse(readFileSync(new URL("../../plugins/example-plugin/languages/dotenv.json", import.meta.url), "utf8")).monarch;
+assert.deepEqual(read(dotenv, "export A=1 # x"), [["export", "keyword"], ["A", "attributeName"], ["1", "number"], [" # x", "comment"]]);
+const other = {
+  words: ["if"], id: "[a-z]+",
+  tokenizer: {
+    root: [{ include: "@space" }, ["@id", { cases: { "@words": "keyword", "@default": "type" } }], ['"', { token: "string", next: "@text" }], ["(?=!)", { token: "", next: "@bang" }]],
+    space: [["\\s+", ""], { include: "root" }], text: [['"', "string", "@pop"], ['[^"]+', "string"]], bang: [["!", "number", "@pop"]],
+  },
+};
+assert.deepEqual(read(other, 'if b "c d" !'), [["if", "keyword"], ["b", "typeName"], ['"', "string"], ["c d", "string"], ['"', "string"], ["!", "number"]]);
+assert.deepEqual(read({ tokenizer: { root: [["", "x", "root"]] } }, "ab"), []);
+
 console.log("All window tests pass.");

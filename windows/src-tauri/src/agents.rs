@@ -34,7 +34,7 @@ pub fn handle(store: &mut Store, message: &Value) -> Option<String> {
 }
 
 /// The project whose folder holds `cwd`, the deepest one. A git worktree elsewhere belongs to its main checkout.
-fn project_for(store: &Store, cwd: &str) -> Option<String> {
+pub fn project_for(store: &Store, cwd: &str) -> Option<String> {
     let find = |dir: &Path| {
         let dir = dir.canonicalize().ok()?;
         store.projects().iter()

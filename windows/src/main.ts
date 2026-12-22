@@ -13,6 +13,8 @@ import { decisions } from "./decisions";
 import { type Project, type Task, blockers, isOpen, ref } from "./model";
 import { overview } from "./overview";
 import { openPalette, runCommand } from "./palette";
+import { loadPlugins, onPlugins, openPanel, panelView, pluginTabs, projectsChanged, setupPlugins } from "./plugins";
+import { exportSetup } from "./plugins-settings";
 import { runs } from "./runs";
 import { runtime } from "./runtime";
 import { loadSettings, onSettings, setting } from "./settings";
@@ -26,7 +28,7 @@ import * as terminals from "./terminals";
 import { select as selectTheme, themes } from "./theme";
 import { button, confirm, count, element, fail, find, run } from "./ui";
 
-const views: Record<Tab, View> = {
+const views: Record<(typeof tabNames)[number], View> = {
   Overview: overview,
   Tasks: tasks,
   Sessions: { show: (p) => terminals.render(p, render), hide: () => terminals.render(null, render), badge: (p) => terminals.all(p.id).length },
@@ -47,7 +49,13 @@ const hosts = Object.fromEntries(
     if (!host.isConnected) find("main").append(host);
     return [name, host];
   }),
-) as Record<Tab, HTMLElement>;
+) as Record<string, HTMLElement>;
+/** The tabs of plugins share a host. */
+const panelHost = element("section", "", "host");
+panelHost.hidden = true;
+find("main").append(panelHost);
+const viewOf = (t: Tab): View => views[t as keyof typeof views] ?? panelView(t);
+const hostOf = (t: Tab) => hosts[t] ?? panelHost;
 
 const header = find("#header");
 const page = find("#page");
@@ -67,7 +75,7 @@ const current = () => projects.find((p) => p.id === selected);
 function opening(id: string | null): Tab {
   const always = tabNames[tabIds.indexOf(setting("general.startupTab", "last"))];
   const last = JSON.parse(localStorage.getItem("tabs") ?? "{}")[id ?? ""];
-  return always ?? (tabNames.includes(last) ? last : "Tasks");
+  return always ?? (tabNames.includes(last) || String(last).startsWith("plugin:") ? last : "Tasks");
 }
 
 function select(id: string, to: Tab = id === selected ? tab : opening(id)) {
@@ -91,11 +99,13 @@ function render() {
   }
   if (!connected.has(p.id)) checkConnected(p.id);
   heading(p);
-  if (shown !== tab) leave();
-  shown = tab;
+  // Not for good: at the start the plugins are not read yet.
+  const now = tab.startsWith("plugin:") && !pluginTabs(p).some((x) => x.tab === tab) ? "Overview" : tab;
+  if (shown !== now) leave();
+  shown = now;
   localStorage.setItem("tabs", JSON.stringify({ ...JSON.parse(localStorage.getItem("tabs") ?? "{}"), [p.id]: tab }));
-  hosts[tab].hidden = false;
-  views[tab].show(p, hosts[tab]);
+  hostOf(now).hidden = false;
+  viewOf(now).show(p, hostOf(now));
   const active = document.activeElement;
   if (focused && (!active || active === document.body)) document.querySelector<HTMLElement>(`[data-key="${CSS.escape(focused)}"]`)?.focus();
 }
@@ -103,8 +113,8 @@ function render() {
 /** Hides the tab that is shown. */
 function leave() {
   if (!shown) return;
-  views[shown].hide?.();
-  hosts[shown].hidden = true;
+  viewOf(shown).hide?.();
+  hostOf(shown).hidden = true;
   shown = null;
 }
 
@@ -165,7 +175,14 @@ function heading(p: Project) {
 }
 
 function drawTabs(p: Project) {
-  tabBar(header.querySelector<HTMLElement>(".tabbar")!, tab, (name) => views[name].badge?.(p) ?? 0, (name) => select(p.id, name), openSettings);
+  const own = pluginTabs(p);
+  const pick = (name: Tab) => {
+    select(p.id, name);
+    const found = own.find((x) => x.tab === name);
+    if (found) openPanel(found.plugin, found.panel, p);
+  };
+  const at = tab.startsWith("plugin:") && !own.some((x) => x.tab === tab) ? "Overview" : tab;
+  tabBar(header.querySelector<HTMLElement>(".tabbar")!, at, own.map((x) => ({ tab: x.tab, title: x.panel.title })), (name) => viewOf(name).badge?.(p) ?? 0, pick, openSettings);
 }
 
 new ResizeObserver(() => {
@@ -178,6 +195,7 @@ new ResizeObserver(() => {
 async function reload() {
   projects = await invoke<Project[]>("projects");
   render();
+  projectsChanged(projects);
 }
 
 /** Runs a command that changes the projects, and shows what they are now. Undefined when it failed. */
@@ -198,9 +216,9 @@ Object.assign(app, {
     select(p.id, "Code");
     openFile(p.id, path, line);
   },
-  async runInTerminal(p, name, line) {
+  async runInTerminal(p, name, line, place) {
     select(p.id, "Sessions");
-    const t = await terminals.open(p, name);
+    const t = await terminals.open(p, name, undefined, place);
     if (t) await invoke("write_terminal", { id: t.id, data: `${line}\r` });
     render();
   },
@@ -313,6 +331,8 @@ addCommands(
     { id: "terminal.new", title: "New Terminal", keys: "ctrl+shift+t", when: has, run: () => newTerminal(current()!) },
     { id: "project.next", title: "Next Project", keys: "ctrl+alt+down", when: has, run: () => step(1) },
     { id: "project.previous", title: "Previous Project", keys: "ctrl+alt+up", when: has, run: () => step(-1) },
+    { id: "plugins.reload", title: "Reload Plugins", run: loadPlugins },
+    { id: "plugins.export", title: "Export My Setup as a Plugin…", run: exportSetup },
     { id: "project.add", title: "Add Project Folder…", run: () => add.click() },
     ...tabNames.map((name, i) => ({ id: `tab.${tabIds[i]}`, title: name, keys: i < 9 ? `ctrl+${i + 1}` : undefined, when: has, run: () => select(current()!.id, name) })),
   ].filter((c) => !known.has(c.id)), // a tab's own module knows better
@@ -396,6 +416,9 @@ try {
   projects = await invoke<Project[]>("projects");
   tab = opening(selected ?? projects[0]?.id ?? null);
   render();
+  onPlugins(render);
+  setupPlugins().catch(fail);
+  projectsChanged(projects);
   checkForUpdates().catch(console.warn); // offline is fine
   terminals.onChange(() => isDragging() || render());
   await terminals.restore(projects).catch(fail);

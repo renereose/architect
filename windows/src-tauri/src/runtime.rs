@@ -227,7 +227,7 @@ pub fn runtime_stop(store: State<crate::Shared>, id: String, pid: u32, name: Str
 
 /// What the window may show: web pages, but none of the app's own, which would run with the app's rights.
 fn page(url: &Url) -> bool {
-    let own = matches!(url.host_str(), Some("tauri.localhost" | "ipc.localhost" | "asset.localhost"));
+    let own = matches!(url.host_str(), Some("tauri.localhost" | "ipc.localhost" | "asset.localhost" | "architect-plugin.localhost"));
     let dev = tauri::is_dev() && url.port() == Some(1420);
     url.as_str() == "about:blank" || (matches!(url.scheme(), "http" | "https") && !own && !dev)
 }

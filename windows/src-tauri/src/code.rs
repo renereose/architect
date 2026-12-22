@@ -293,8 +293,10 @@ pub fn code_stamps(store: State<crate::Shared>, project: String, paths: Vec<Stri
 }
 
 #[tauri::command(async)]
-pub fn code_save(store: State<crate::Shared>, project: String, path: String, text: String, base: Option<String>) -> Result<Value, String> {
-    save(&crate::folder_of(&store, &project)?, &path, &text, base.as_deref())
+pub fn code_save(app: tauri::AppHandle, store: State<crate::Shared>, project: String, path: String, text: String, base: Option<String>) -> Result<Value, String> {
+    let said = save(&crate::folder_of(&store, &project)?, &path, &text, base.as_deref())?;
+    if said["kind"] != "conflict" { crate::plugins::panels::saved(&app, &project, &path) }
+    Ok(said)
 }
 
 #[tauri::command(async)]

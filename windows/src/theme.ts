@@ -8,7 +8,14 @@ export const custom = (): Palette[] => {
   const own = stored("customThemes");
   return Array.isArray(own) ? own.filter(isPalette) : [];
 };
-export const themes = () => [...builtIn, ...custom()];
+let plugged: Palette[] = [];
+export const themes = () => [...builtIn, ...plugged, ...custom()];
+/** The themes of the plugins that are on. */
+export function plugThemes(list: Palette[]) {
+  const now = JSON.stringify(list) !== JSON.stringify(plugged);
+  plugged = list.filter(isPalette);
+  if (now) apply();
+}
 /** The chosen theme's id, or "system": Architect Dark or Light, as Windows is set. */
 export const chosen = () => (themes().some((p) => p.id === setting("theme", "")) ? setting("theme", "") : "system");
 export const current = (): Palette => themes().find((p) => p.id === chosen()) ?? builtIn[system.matches ? 0 : 1];

@@ -155,6 +155,16 @@ The page is served from `architect-plugin://<plugin name>/<page>`, and relative 
 
 Events: `taskChanged` (`tasks:read`: a task added or changed, or `{ id, removed: true }`), `fileSaved` (`files:read`: `{ path }`), `agentStopped` (nothing needed: a Claude session in the project finished its turn) and `theme` (nothing needed). An event the plugin may not hear is not sent. Changes a panel makes to tasks are recorded in their activity as `plugin · <title>`.
 
+## On Windows
+
+The Windows app reads the same plugins, with these differences:
+
+- A command's line, and a line a panel runs, is typed into PowerShell, so a line for `zsh` may not work there.
+- A plugin is installed from an `https://` address only. A repository that holds symbolic links or submodules, takes more than 3 minutes or is larger than 200 MB is refused. An update is downloaded and reviewed in full, and the version it replaces goes to the Recycle Bin.
+- Each panel opens in a window of its own: from its tab, its card in the Overview, or the command palette ("Open Panel: title", also for `terminal` panels).
+- File icons are left out, as they are SF Symbols. Of a Monarch tokenizer, embedded languages are not read.
+- `minAppVersion` counts in the versions of the Mac app.
+
 ## The security model
 
 - **No code runs when you install, update, trust, load or turn on a plugin.** Only a command line you allowed runs, when you pick it, and only as you saw it. A command runs as you, in the project's active folder (its chosen Git worktree, else the project folder), with your files and network; a line such as `./scripts/build.sh` runs whatever that script holds at the time.

@@ -13,6 +13,7 @@ import {
   highlightTrailingWhitespace, highlightWhitespace, keymap, lineNumbers, rectangularSelection,
 } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
+import { pluginSnippets } from "./plugins-editor";
 import { setting } from "./settings";
 
 export const settingsPart = new Compartment();
@@ -143,7 +144,7 @@ export function newState(text: string, i: { spaces: boolean; size: number }, mor
       numbersPart.of([]),
       changeGutter, diffPart.of([]), highlightActiveLineGutter(), highlightSpecialChars(), history(), foldGutter(), drawSelection(), dropCursor(),
       EditorState.allowMultipleSelections.of(true), indentOnInput(), syntaxHighlighting(colors), bracketMatching(),
-      closeBrackets(), autocompletion(), EditorState.languageData.of(() => [{ autocomplete: completeAnyWord }]),
+      closeBrackets(), autocompletion(), EditorState.languageData.of(() => [{ autocomplete: completeAnyWord }, { autocomplete: pluginSnippets }]),
       rectangularSelection(), crosshairCursor(), highlightActiveLine(), highlightSelectionMatches(), search({ top: true }),
       EditorView.contentAttributes.of({ "aria-label": "File text" }),
       keymap.of([

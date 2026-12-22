@@ -4,8 +4,8 @@ A separate app from the Mac one, made with [Tauri 2](https://tauri.app): Rust in
 It shares the format of `projects.json`, the hook payloads and the MCP tools with the Mac app, not its code.
 
 It has the Mac app's tabs: Overview, Tasks, Sessions, Code, Browser, Agent runs, Skills & agents, Decisions, Runtime,
-Architecture and Disk, with settings, themes, a command palette and shortcuts.
-Different from the Mac app: web pages open in a window of their own, without the console panel; there are no settings per
+Architecture and Disk, with settings, themes, a command palette, shortcuts and plugins.
+Different from the Mac app: web pages and panels of plugins open in windows of their own, without the console panel; there are no settings per
 project, no welcome wizard, and terminals are not reopened after a restart of the computer.
 
 ## How it fits together
@@ -19,6 +19,9 @@ project, no welcome wizard, and terminals are not reopened after a restart of th
 - `link.rs`: Claude Code starts `architect.exe --hook` and `architect.exe --mcp`, which pass one JSON message on to the
   running app over `hooks.sock` in the data folder. `agents.rs` answers it; `work.rs` follows what Claude does.
 - `connect.rs` sets a project up for Claude Code, only after the owner agreed, and takes it out again.
+- `plugins.rs` reads plugins ([docs/PLUGINS.md](../docs/PLUGINS.md)) and keeps what the owner allowed;
+  `plugins/install.rs` downloads them, `plugins/panels.rs` shows their pages. A page of a plugin or of the browser is
+  never framed in the main window, and `only_main` in `main.rs` refuses every command to any other window.
 - Send to Dev passes only the task's id to Claude, which reads the task through `get_task`. Text written by agents
   never gets into a command line.
 - `code.rs` and `git.rs`: paths from the window go through `system::inside`, which refuses what is outside the project.
