@@ -288,6 +288,8 @@ fn main() {
             // code
 
             // git
+            git::git_state, git::git_changes, git::git_diff, git::git_stage, git::git_discard, git::git_commit, git::git_sync,
+            git::git_switch, git::git_use_worktree, git::git_add_worktree, git::git_remove_worktree,
 
             // storage
 
