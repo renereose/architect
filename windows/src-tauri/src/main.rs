@@ -97,26 +97,41 @@ fn set_connected(store: State<Shared>, id: String, on: bool) -> Result<(), Strin
 
 // MARK: the board
 
+/// The last delete or bulk change, for its Undo.
+#[derive(Default)]
+struct LastChange(Mutex<Option<(String, board::Undo)>>);
+
+/// Changes a project and keeps how its tasks were, for Undo.
+fn undoable(store: &Shared, last: &LastChange, project: &str, f: impl FnOnce(&mut Value) -> Result<(), String>) -> Result<(), String> {
+    with(store, |s| {
+        let old = s.project(project)?.clone();
+        s.edit(project, "you", f)?;
+        *last.0.lock().unwrap() = Some((project.into(), board::Undo::between(&old, s.project(project)?)));
+        Ok(())
+    })
+}
+
 #[tauri::command]
-fn add_task(store: State<Shared>, project: String, fields: Map<String, Value>) -> Result<(), String> {
+fn add_task(store: State<Shared>, project: String, fields: Map<String, Value>) -> Result<String, String> {
     with(&store, |s| {
         s.edit(&project, "you", |p| {
-            let mut task = board::new_task(fields["title"].as_str().unwrap_or_default(), "ready", "Added by you", "");
-            board::edit(&mut task, &fields)?;
+            let task = board::new_task(fields["title"].as_str().unwrap_or_default(), "backlog", "Added by you", "");
+            let id = text(&task, "id").to_string();
             board::list_mut(p, "tasks").push(task);
-            Ok(())
+            board::set_fields(p, std::slice::from_ref(&id), &fields)?;
+            Ok(id)
         })
     })
 }
 
 #[tauri::command]
-fn edit_task(store: State<Shared>, project: String, id: String, fields: Map<String, Value>) -> Result<(), String> {
-    with(&store, |s| s.edit(&project, "you", |p| board::edit(board::task_mut(p, &id)?, &fields)))
+fn edit_tasks(store: State<Shared>, last: State<LastChange>, project: String, ids: Vec<String>, fields: Map<String, Value>) -> Result<(), String> {
+    undoable(&store, &last, &project, |p| board::set_fields(p, &ids, &fields))
 }
 
 #[tauri::command]
-fn place_task(store: State<Shared>, project: String, id: String, status: String, before: Option<String>) -> Result<(), String> {
-    with(&store, |s| s.edit(&project, "you", |p| board::place(p, &id, &status, before.as_deref())))
+fn place_tasks(store: State<Shared>, last: State<LastChange>, project: String, ids: Vec<String>, status: String, before: Option<String>) -> Result<(), String> {
+    undoable(&store, &last, &project, |p| ids.iter().try_for_each(|id| board::place(p, id, &status, before.as_deref())))
 }
 
 #[tauri::command]
@@ -125,8 +140,59 @@ fn comment_task(store: State<Shared>, project: String, id: String, comment: Stri
 }
 
 #[tauri::command]
-fn delete_task(store: State<Shared>, project: String, id: String) -> Result<(), String> {
-    with(&store, |s| s.edit(&project, "you", |p| Ok(board::delete(p, &id))))
+fn delete_tasks(store: State<Shared>, last: State<LastChange>, project: String, ids: Vec<String>) -> Result<(), String> {
+    undoable(&store, &last, &project, |p| Ok(ids.iter().for_each(|id| board::delete(p, id))))
+}
+
+#[tauri::command]
+fn undo_tasks(store: State<Shared>, last: State<LastChange>, project: String) -> Result<(), String> {
+    let Some((of, undo)) = last.0.lock().unwrap().take().filter(|l| l.0 == project) else { return Err("There is nothing to undo.".into()) };
+    with(&store, |s| s.edit(&of, "you", |p| undo.apply(p)))
+}
+
+#[tauri::command]
+fn link_task(store: State<Shared>, project: String, id: String, other: String, kind: String) -> Result<(), String> {
+    with(&store, |s| s.edit(&project, "you", |p| board::link(p, &id, &other, &kind)))
+}
+
+#[tauri::command]
+fn set_board(store: State<Shared>, project: String, board: Value) -> Result<(), String> {
+    with(&store, |s| s.edit(&project, "you", |p| Ok(board::set_board(p, &board))))
+}
+
+#[tauri::command]
+fn set_task_views(store: State<Shared>, project: String, views: Vec<Value>) -> Result<(), String> {
+    with(&store, |s| s.edit(&project, "you", |p| board::set_views(p, &views)))
+}
+
+/// `kind` is "cycle" or "milestone"; without an id one is added.
+#[tauri::command]
+fn edit_group(store: State<Shared>, project: String, kind: String, id: Option<String>, fields: Map<String, Value>) -> Result<(), String> {
+    with(&store, |s| s.edit(&project, "you", |p| board::edit_group(p, &kind, id.as_deref(), &fields)))
+}
+
+#[tauri::command]
+fn move_cycle(store: State<Shared>, project: String, id: String, step: isize) -> Result<(), String> {
+    with(&store, |s| s.edit(&project, "you", |p| Ok(board::move_cycle(p, &id, step))))
+}
+
+#[tauri::command]
+fn delete_group(store: State<Shared>, project: String, kind: String, id: String) -> Result<(), String> {
+    if kind != "cycle" && kind != "milestone" {
+        return Err(format!("There is no {kind}."));
+    }
+    with(&store, |s| s.edit(&project, "you", |p| Ok(board::delete_group(p, &kind, &id))))
+}
+
+#[tauri::command]
+fn set_cycle_settings(store: State<Shared>, project: String, fields: Map<String, Value>) -> Result<(), String> {
+    with(&store, |s| s.edit(&project, "you", |p| board::set_cycle_settings(p, &fields)))
+}
+
+/// Ends dated cycles whose last day has passed and makes the upcoming ones.
+#[tauri::command]
+fn roll_cycles(store: State<Shared>, project: String) -> Result<(), String> {
+    with(&store, |s| s.edit(&project, "you", |p| Ok(board::apply_cycles(p, chrono::Utc::now(), &chrono::Local))))
 }
 
 #[tauri::command]
@@ -270,6 +336,7 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(Terminals::default())
+        .manage(LastChange::default())
         .setup(|app| {
             app.manage(start(app.handle(), &home()));
             #[cfg(debug_assertions)]
@@ -278,7 +345,10 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             projects, set_aside, add_project, rename_project, move_project, remove_project, is_connected, set_connected,
-            drive_say, add_task, edit_task, place_task, comment_task, delete_task, decide,
+            drive_say, decide,
+            // board
+            add_task, edit_tasks, place_tasks, comment_task, delete_tasks, undo_tasks, link_task, set_board,
+            set_task_views, edit_group, move_cycle, delete_group, set_cycle_settings, roll_cycles,
             // terminals
             open_terminal, write_terminal, resize_terminal, close_terminal,
 
