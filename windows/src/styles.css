@@ -35,7 +35,7 @@ main { margin: 8px 8px 8px 0; background: var(--bg); border: 1px solid var(--lin
 .name { min-width: 0; }
 .name small { display: block; overflow-wrap: anywhere; }
 .space { flex: 1; }
-#page { flex: 1; min-height: 0; padding: 16px; overflow: auto; }
+#page, .host { flex: 1; min-height: 0; padding: 16px; overflow: auto; }
 
 .row { display: flex; flex-wrap: wrap; gap: 8px; }
 .tabs { display: flex; flex-wrap: wrap; gap: 4px; }
@@ -46,7 +46,7 @@ main { margin: 8px 8px 8px 0; background: var(--bg); border: 1px solid var(--lin
 .menu div { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; display: grid; width: max-content; padding: 4px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgb(0 0 0 / 0.25); }
 .menu div button { border-color: transparent; background: none; text-align: left; }
 
-#page:has(.board) { padding: 0; }
+.host:has(> .board) { padding: 0; }
 .board { display: flex; gap: 8px; height: 100%; padding: 12px; overflow-x: auto; }
 .column { flex: 1 0 210px; max-width: 340px; padding: 8px; display: flex; flex-direction: column; gap: 6px; background: var(--card); border: 1px solid transparent; border-radius: 8px; overflow-y: auto; }
 .column.over { border-color: var(--accent); }

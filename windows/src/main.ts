@@ -2,12 +2,44 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { message, open } from "@tauri-apps/plugin-dialog";
-import { type Actions, board, editTask, isDragging } from "./board";
+import { type App, type Tab, type View, app, tabNames } from "./app";
+import { architecture } from "./architecture";
+import { editTask, isDragging, tasks } from "./board";
+import { browser } from "./browser";
+import { code, openFile } from "./code";
+import { decisions } from "./decisions";
 import { type Project, type Task, blockers, isOpen, ref } from "./model";
+import { overview } from "./overview";
+import { runs } from "./runs";
+import { runtime } from "./runtime";
+import { loadSettings } from "./settings";
+import { skills } from "./skills";
+import { storage } from "./storage";
 import * as terminals from "./terminals";
 import { button, confirm, count, element, fail, find, run } from "./ui";
 
-type Tab = "Board" | "Terminals" | "Decisions";
+const views: Record<Tab, View> = {
+  Overview: overview,
+  Tasks: tasks,
+  Sessions: { show: (p) => terminals.render(p, render), hide: () => terminals.render(null, render), badge: (p) => terminals.all(p.id).length },
+  Code: code,
+  Browser: browser,
+  "Agent runs": runs,
+  "Skills & agents": skills,
+  Decisions: decisions,
+  Runtime: runtime,
+  Architecture: architecture,
+  Disk: storage,
+};
+const hosts = Object.fromEntries(
+  tabNames.map((name) => {
+    const host = name === "Sessions" ? find("#terminals") : element("section", "", "host");
+    host.dataset.tab = name;
+    host.hidden = true;
+    if (!host.isConnected) find("main").append(host);
+    return [name, host];
+  }),
+) as Record<Tab, HTMLElement>;
 
 const header = find("#header");
 const page = find("#page");
@@ -16,7 +48,8 @@ const rename = find<HTMLDialogElement>("#rename");
 
 let projects: Project[] = [];
 let selected = localStorage.getItem("selected");
-let tab: Tab = "Board";
+let tab: Tab = "Tasks";
+let shown: Tab | null = null;
 /** Whether Claude Code reports to Architect in a project's folder, once known. */
 const connected = new Map<string, boolean>();
 
@@ -34,24 +67,29 @@ function render() {
   selected = p?.id ?? null; // so moving the first project does not select another one
   const focused = (document.activeElement as HTMLElement | null)?.dataset.key;
   sidebar(p);
+  page.hidden = !!p;
   if (!p) {
     header.replaceChildren();
-    terminals.render(null, render);
-    page.hidden = false;
+    leave();
     page.replaceChildren(element("h2", "No projects yet"), element("p", "Add a folder to start."));
     return;
   }
   if (!connected.has(p.id)) checkConnected(p.id);
   heading(p);
-  page.hidden = tab === "Terminals";
-  if (tab === "Board") {
-    const left = page.querySelector(".board")?.scrollLeft ?? 0;
-    page.replaceChildren(board(p, actions));
-    page.querySelector(".board")!.scrollLeft = left;
-  }
-  if (tab === "Decisions") page.replaceChildren(...decisions(p));
-  terminals.render(tab === "Terminals" ? p : null, render);
-  if (focused) document.querySelector<HTMLElement>(`[data-key="${CSS.escape(focused)}"]`)?.focus();
+  if (shown !== tab) leave();
+  shown = tab;
+  hosts[tab].hidden = false;
+  views[tab].show(p, hosts[tab]);
+  const active = document.activeElement;
+  if (focused && (!active || active === document.body)) document.querySelector<HTMLElement>(`[data-key="${CSS.escape(focused)}"]`)?.focus();
+}
+
+/** Hides the tab that is shown. */
+function leave() {
+  if (!shown) return;
+  views[shown].hide?.();
+  hosts[shown].hidden = true;
+  shown = null;
 }
 
 function sidebar(shown?: Project) {
@@ -66,7 +104,7 @@ function sidebar(shown?: Project) {
       const item = element("li");
       item.append(row);
       for (const t of terminals.all(p.id)) {
-        const line = button(t.name, () => (terminals.show(t), select(p.id, "Terminals")), "terminal");
+        const line = button(t.name, () => (terminals.show(t), select(p.id, "Sessions")), "terminal");
         line.dataset.key = t.id;
         item.append(line);
       }
@@ -76,10 +114,9 @@ function sidebar(shown?: Project) {
 }
 
 function heading(p: Project) {
-  const proposed = p.decisions.filter((d) => d.status === "proposed").length;
-  const labels: Record<Tab, number> = { Board: 0, Terminals: terminals.all(p.id).length, Decisions: proposed };
   const tabs = element("div", "", "tabs");
-  for (const [name, n] of Object.entries(labels) as [Tab, number][]) {
+  for (const name of tabNames) {
+    const n = views[name].badge?.(p) ?? 0;
     const b = button(n ? `${name} ${n}` : name, () => select(p.id, name));
     b.dataset.key = `tab-${name}`;
     if (name === tab) b.setAttribute("aria-current", "true");
@@ -105,24 +142,7 @@ function heading(p: Project) {
   title.append(element("h2", p.name), element("small", p.worktree ?? p.path));
   header.replaceChildren(title, tabs, element("span", "", "space"));
   if (connected.get(p.id) === false) header.append(button("Connect Claude Code…", () => askConnect(p)));
-  header.append(button("New task", () => editTask(p, null, actions), "primary"), menu);
-}
-
-function decisions(p: Project): HTMLElement[] {
-  if (!p.decisions.length) return [element("p", "No decisions yet. Agents propose them here, for you to accept or reject.")];
-  const proposedFirst = [...p.decisions].sort((a, b) => Number(b.status === "proposed") - Number(a.status === "proposed"));
-  return proposedFirst.map((d) => {
-    const box = element("article", "", "decision");
-    box.append(element("h3", d.title), element("small", `${d.status ?? "proposed"} · ${d.source ?? "Added by you"}`));
-    if (d.rationale) box.append(element("p", d.rationale));
-    if (d.status === "proposed") {
-      const decide = (accept: boolean) => change("decide", { project: p.id, id: d.id, accept });
-      const row = element("div", "", "row");
-      row.append(button("Accept", () => decide(true), "primary"), button("Reject", () => decide(false)));
-      box.append(row);
-    }
-    return box;
-  });
+  header.append(button("New task", () => editTask(p, null, app), "primary"), menu);
 }
 
 // MARK: changes
@@ -139,17 +159,31 @@ async function change<T>(command: string, args: Record<string, unknown>) {
   return result;
 }
 
-const actions: Actions = {
+Object.assign(app, {
+  projects: () => projects,
+  current,
+  select,
+  redraw: render,
   change,
   send,
+  openFile(p, path, line) {
+    select(p.id, "Code");
+    openFile(p.id, path, line);
+  },
+  async runInTerminal(p, name, line) {
+    select(p.id, "Sessions");
+    const t = await terminals.open(p, name);
+    if (t) await invoke("write_terminal", { id: t.id, data: `${line}\r` });
+    render();
+  },
   hasTerminal: (id) => !!terminals.get(id),
   showTerminal(id) {
     const t = terminals.get(id);
     if (!t) return;
     terminals.show(t);
-    select(t.project, "Terminals");
+    select(t.project, "Sessions");
   },
-};
+} satisfies App);
 
 /** Starts Claude on a task in a terminal of its own. */
 async function send(p: Project, t: Task) {
@@ -158,7 +192,7 @@ async function send(p: Project, t: Task) {
   if (open.length && !(await confirm(`Send ${ref(p, t)} to dev?`, blocked, "Send anyway"))) return;
   // Claude reads the task from the board, so it has to be able to.
   if (!(await invoke<boolean>("is_connected", { id: p.id })) && !(await askConnect(p))) return;
-  select(p.id, "Terminals");
+  select(p.id, "Sessions");
   await terminals.open(p, `${ref(p, t)} ${t.title}`, t.id);
   await reload();
 }
@@ -221,7 +255,7 @@ add.onclick = async () => {
   const known = projects.length;
   const id = await change<string>("add_project", { path });
   if (!id) return;
-  select(id, "Board");
+  select(id, "Tasks");
   const p = current()!;
   if (projects.length > known && !(await invoke<boolean>("is_connected", { id }))) await askConnect(p);
 };
@@ -251,6 +285,7 @@ getCurrentWindow().onCloseRequested(async (event) => {
 });
 
 try {
+  await loadSettings();
   await reload();
   await listen<string>("terminal-ended", (e) => (terminals.ended(e.payload), render()));
   // An agent changed something. Not while a card is dragged: that would take it out of the owner's hand.

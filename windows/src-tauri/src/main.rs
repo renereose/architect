@@ -3,9 +3,16 @@
 
 mod agents;
 mod board;
+mod code;
 mod connect;
+mod git;
 mod link;
+mod runtime;
+mod scans;
+mod settings;
+mod storage;
 mod store;
+mod system;
 mod terminals;
 
 use board::{list, text};
@@ -27,6 +34,12 @@ fn with<T>(store: &Shared, f: impl FnOnce(&mut Store) -> Result<T, String>) -> R
 /// Where its terminals open and Claude Code works.
 fn folder(project: &Value) -> PathBuf {
     project["worktree"].as_str().unwrap_or(text(project, "path")).into()
+}
+
+/// The folder of the project with this id.
+#[allow(dead_code)]
+fn folder_of(store: &Shared, id: &str) -> Result<PathBuf, String> {
+    with(store, |s| s.project(id).map(folder))
 }
 
 fn exe() -> Result<PathBuf, String> {
@@ -228,6 +241,26 @@ fn start(app: &AppHandle, home: &Path) -> Shared {
     store
 }
 
+/// For checking the window by script while developing: runs the file ARCHITECT_DRIVE names in it, once it has started.
+#[cfg(debug_assertions)]
+fn drive(app: &AppHandle) {
+    let Some(script) = std::env::var_os("ARCHITECT_DRIVE").and_then(|f| std::fs::read_to_string(f).ok()) else { return };
+    let window = app.get_webview_window("main").unwrap();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(2));
+        let _ = window.eval(script);
+    });
+}
+
+/// Prints what an ARCHITECT_DRIVE script says; "quit" ends the app.
+#[tauri::command]
+fn drive_say(app: AppHandle, text: String) {
+    if cfg!(debug_assertions) {
+        println!("{text}");
+        if text == "quit" { app.exit(0) }
+    }
+}
+
 fn main() {
     match std::env::args().nth(1).as_deref() {
         Some("--hook") => return link::hook(&home()),
@@ -239,12 +272,28 @@ fn main() {
         .manage(Terminals::default())
         .setup(|app| {
             app.manage(start(app.handle(), &home()));
+            #[cfg(debug_assertions)]
+            drive(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             projects, set_aside, add_project, rename_project, move_project, remove_project, is_connected, set_connected,
-            add_task, edit_task, place_task, comment_task, delete_task, decide,
-            open_terminal, write_terminal, resize_terminal, close_terminal
+            drive_say, add_task, edit_task, place_task, comment_task, delete_task, decide,
+            // terminals
+            open_terminal, write_terminal, resize_terminal, close_terminal,
+
+            // settings, system
+            settings::settings, settings::set_setting, system::open_url, system::reveal,
+
+            // code
+
+            // git
+
+            // storage
+
+            // scans
+
+            // runtime
         ])
         .run(tauri::generate_context!())
         .expect("could not start Architect");

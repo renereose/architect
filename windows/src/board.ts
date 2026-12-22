@@ -1,17 +1,21 @@
+import { type App, type View, app } from "./app";
 import { type Project, type Task, blockers, canSend, isOpen, priorities, ref, statuses } from "./model";
 import { button, confirm, count, element, find } from "./ui";
 
-export interface Actions {
-  change(command: string, args: Record<string, unknown>): Promise<unknown>;
-  send(p: Project, t: Task): unknown;
-  showTerminal(id: string): unknown;
-  hasTerminal(id: string): boolean;
-}
+type Actions = Pick<App, "change" | "send" | "showTerminal" | "hasTerminal">;
+
+export const tasks: View = {
+  show(p, host) {
+    const left = host.querySelector(".board")?.scrollLeft ?? 0;
+    host.replaceChildren(board(p, app));
+    host.querySelector(".board")!.scrollLeft = left;
+  },
+};
 
 let dragged: string | null = null;
 export const isDragging = () => dragged !== null;
 
-export function board(p: Project, actions: Actions): HTMLElement {
+function board(p: Project, actions: Actions): HTMLElement {
   const columns = element("div", "", "board");
   for (const [status, title] of statuses) {
     const tasks = p.tasks.filter((t) => t.status === status);
