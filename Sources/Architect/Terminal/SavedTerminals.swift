@@ -17,14 +17,15 @@ struct SavedTerminals: Codable, Equatable {
     /// As `Terminals.panes`.
     var panes: [String: PaneNode] = [:]
 
-    private static var file: URL { supportDir.appendingPathComponent("terminals.json") }
+    /// `of`: which computer's, "" for this Mac's.
+    private static func file(_ of: String) -> URL { supportDir.appendingPathComponent("terminals\(of).json") }
 
-    static func load() -> SavedTerminals {
-        (try? JSONDecoder().decode(SavedTerminals.self, from: Data(contentsOf: file))) ?? SavedTerminals()
+    static func load(_ of: String = "") -> SavedTerminals {
+        (try? JSONDecoder().decode(SavedTerminals.self, from: Data(contentsOf: file(of)))) ?? SavedTerminals()
     }
 
-    func save() {
+    func save(_ of: String = "") {
         guard let data = try? JSONEncoder().encode(self) else { return }
-        try? data.write(to: Self.file, options: .atomic)
+        try? data.write(to: Self.file(of), options: .atomic)
     }
 }

@@ -28,7 +28,7 @@ struct SkillCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(Space.l)
         .background(Theme.card, in: RoundedRectangle(cornerRadius: Radius.l))
-        .contextMenu { Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: item.file)]) } }
+        .contextMenu { if Far.at(item.file) == nil { Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: item.file)]) } } }
     }
 
     private func line(_ s: String) -> some View { Text(s).font(.ui(.body)).foregroundStyle(Theme.blue) }

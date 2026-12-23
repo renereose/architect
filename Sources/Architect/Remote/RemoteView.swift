@@ -1,64 +1,74 @@
 import SwiftUI
-import WebKit
 
-/// A project of another computer: Architect's own page from there, with this Mac's browser over its Browser tab.
+/// A project of a paired computer, in the same tabs as one of this Mac; or the computer itself while there is none to show.
 struct RemoteView: View {
     let computer: RemoteComputer
+    /// Its id here; nil when no project is selected.
+    let project: UUID?
+    @Binding var tab: ProjectTab
+    @ObservedObject var store: Store
     @AppStorage("sidebar") private var sidebar = true
 
-    var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: Space.m) {
-                if !sidebar {
-                    IconButton("sidebar.left", "Show sidebar (⌘B)") { sidebar = true }.padding(.leading, Theme.trafficLights)
-                }
-                RemoteStatus(computer: computer)
-                Spacer()
-            }
-            .padding(.horizontal, Space.m).frame(height: Theme.barHeight).padding(.bottom, Space.xs)
-            .background(WindowDragArea())
-            ZStack(alignment: .top) {
-                Page(view: computer.page.view)
-                if let b = computer.browser, computer.state == .online {
-                    RemoteBrowser(computer: computer, shown: b).padding(.top, b.top).background(alignment: .bottom) { Theme.window.padding(.top, b.top) }
-                }
-                if computer.state != .online { cover }
-            }
-            .panel()
-            .padding(.trailing, Space.m).padding(.bottom, Space.m).padding(.leading, sidebar ? 0 : 8)
-        }
-        .buttonStyle(ArchButton())
+    init(computer: RemoteComputer, project: UUID?, tab: Binding<ProjectTab>) {
+        self.computer = computer
+        self.project = project
+        _tab = tab
+        store = computer.store
     }
 
-    /// Over the page while there is no connection. What was typed there stays, and stays readable.
-    private var cover: some View {
+    var body: some View {
+        Group {
+            if let id = project, store.projects.contains(where: { $0.id == id }) {
+                ProjectView(project: Binding(
+                    get: { store.projects.first { $0.id == id } ?? Project(name: "", path: "") },
+                    set: { new in if let i = store.projects.firstIndex(where: { $0.id == id }) { store.projects[i] = new } }
+                ), tab: $tab)
+                .id(id)
+                .overlay { if computer.state != .online { words.background(Theme.window.opacity(0.88)) } }  // what is open stays
+            } else {
+                VStack(spacing: 0) {
+                    HStack(spacing: Space.m) {
+                        if !sidebar { IconButton("sidebar.left", "Show sidebar (⌘B)") { sidebar = true }.padding(.leading, Theme.trafficLights) }
+                        RemoteStatus(computer: computer)
+                        Spacer()
+                    }
+                    .padding(.horizontal, Space.m).frame(height: Theme.barHeight).padding(.bottom, Space.xs)
+                    .background(WindowDragArea())
+                    words.panel().padding(.trailing, Space.m).padding(.bottom, Space.m).padding(.leading, sidebar ? 0 : 8)
+                }
+                .buttonStyle(ArchButton())
+            }
+        }
+        .environmentObject(store).environmentObject(computer.terminals)
+    }
+
+    private var words: some View {
         VStack(spacing: Space.m) {
-            if case .offline(let why) = computer.state {
+            switch computer.state {
+            case .online:
+                Text(store.projects.isEmpty ? "No projects on \(computer.name) yet" : "Pick a project of \(computer.name) in the sidebar").foregroundStyle(Theme.secondary)
+                Button("Add Project…") { computer.chooseProject() }
+            case .connecting:
+                ProgressView().controlSize(.small)
+                Text("Connecting to \(computer.name)…").foregroundStyle(Theme.secondary)
+            case .outdated:
+                Text("Update Architect on \(computer.name)").font(.ui(.large, .semibold)).foregroundStyle(Theme.primary)
+                Text("The version there is too old to show its projects on this Mac. After the update it connects by itself.").foregroundStyle(Theme.secondary)
+                Button("Try Now") { computer.connect() }
+            case .offline(let why):
                 Text("\(computer.name) can't be reached").font(.ui(.large, .semibold)).foregroundStyle(Theme.primary)
                 Text("Is it on, and are you signed in there? Architect keeps trying.").foregroundStyle(Theme.secondary)
                 Text(why).font(.ui(.caption)).foregroundStyle(Theme.secondary)
                 Button("Try Now") { computer.connect() }
-            } else {
-                ProgressView().controlSize(.small)
-                Text("Connecting to \(computer.name)…").foregroundStyle(Theme.secondary)
             }
         }
         .font(.ui(.body)).multilineTextAlignment(.center).padding(Space.xxl)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Theme.bg.opacity(0.88))
     }
+}
 
-    private struct Page: NSViewRepresentable {
-        let view: WKWebView
-        func makeNSView(context: Context) -> NSView {
-            let host = NSView()
-            view.removeFromSuperview()
-            view.frame = host.bounds
-            view.autoresizingMask = [.width, .height]
-            host.addSubview(view)
-            DispatchQueue.main.async { view.window?.makeFirstResponder(view) }  // so its shortcuts work at once
-            return host
-        }
-        func updateNSView(_ v: NSView, context: Context) {}
+extension RemoteComputer {
+    func chooseProject() {
+        choosing = FolderChoice(title: "Add a project on \(name)", button: "Add This Folder") { [weak self] in try await self?.add($0) }
     }
 }

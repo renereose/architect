@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// A paired computer in the sidebar, with its projects.
+/// A paired computer in the sidebar, with its projects as this Mac's own.
 struct RemoteSection: View {
-    let computer: RemoteComputer
+    @Bindable var computer: RemoteComputer
+    @Binding var tab: ProjectTab
     @AppStorage("selectedProject") private var selectedProject = ""
     @State private var removing = false
 
@@ -13,29 +14,25 @@ struct RemoteSection: View {
                 .hoverRow(selected: selectedProject == RemoteKey(computer.id).text)
                 .keyRow { selectedProject = RemoteKey(computer.id).text }
                 .contextMenu {
-                    Button("Add Project…") { computer.addProject() }.disabled(computer.state != .online)
+                    Button("Add Project…") { computer.chooseProject() }.disabled(computer.state != .online)
                     Button("Reconnect") { computer.connect() }.disabled(computer.state == .online)
                     Divider()
                     Button("Remove \(computer.name)…", role: .destructive) { removing = true }
                 }
-            ForEach(computer.projects) { row($0) }
+            SidebarProjects(selection: selection, tab: $tab, computer: computer)
+                .environmentObject(computer.store).environmentObject(computer.terminals)
+                .disabled(computer.state != .online)
         }
         .opacity(computer.state == .online ? 1 : 0.6)
         .confirmRemoval(of: computer, isPresented: $removing)
+        .sheet(item: $computer.choosing) { FolderPicker(computer: computer, choice: $0) }
     }
 
-    private func row(_ p: RemoteProject) -> some View {
-        let key = RemoteKey(computer.id, p.id).text, current = selectedProject == key
-        return HStack(spacing: Space.s) {
-            Text(p.name).font(.ui(.body, .semibold)).foregroundStyle(current ? Theme.primary : Theme.secondary)
-            if let work = p.work { WorkStatusMark(mark: work) }
-            Spacer(minLength: 0)
-            if p.open > 0 { Text("\(p.open)").font(.ui(.caption, .semibold)).foregroundStyle(Theme.accent).help("\(p.open) open tasks") }
-        }
-        .lineLimit(1).padding(.leading, Space.xl).padding(.trailing, Space.m).frame(height: Height.control)
-        .hoverRow(selected: current)
-        .keyRow { selectedProject = key }
-        .help(p.path)
+    private var selection: Binding<Project.ID?> {
+        Binding(get: { RemoteKey(text: selectedProject).flatMap { $0.computer == computer.id ? $0.uuid : nil } }, set: { id in
+            selectedProject = (id.flatMap(computer.key) ?? RemoteKey(computer.id)).text
+            if let t = ProjectTab.startup(Preferences.shared[.generalStartupTab]) { tab = t }
+        })
     }
 }
 

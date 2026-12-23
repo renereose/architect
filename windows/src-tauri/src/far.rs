@@ -17,6 +17,7 @@ use serde_json::{Map, Value, json};
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::path::PathBuf;
+use std::sync::Mutex;
 use std::time::SystemTime;
 use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::{AppHandle, Emitter, State};
@@ -138,12 +139,13 @@ pub fn far_stat(paths: Vec<String>) -> Vec<Value> {
 }
 
 /// Shows the terminal with this id; one that does not run is opened in `folder`, with `claude` started on these
-/// arguments if they are given. Without a folder it is not.
+/// arguments if they are given. Without a folder it is not. `connect`: Claude is to know the project's board, so a
+/// project that is not connected to Claude Code is first.
 #[tauri::command(async)]
 #[allow(clippy::too_many_arguments)]
 pub fn far_terminal(
     app: AppHandle, store: State<Shared>, all: State<terminals::Terminals>, id: String, project: String, name: String, folder: Option<String>,
-    claude: Option<Vec<String>>, cols: u16, rows: u16, output: Channel<InvokeResponseBody>,
+    claude: Option<Vec<String>>, connect: bool, cols: u16, rows: u16, output: Channel<InvokeResponseBody>,
 ) -> Result<(), String> {
     uuid::Uuid::try_parse(&id).map_err(|_| "That is not the id of a terminal.")?;
     let (channel, print, ended) = crate::to_window(&app, &id, output);
@@ -153,6 +155,11 @@ pub fn far_terminal(
     let folder = folder.map(|f| path(&f)).ok_or("That terminal has ended.")?;
     let own = with(&store, |s| s.project(&project).map(crate::folder))?;
     let folder = if folder.is_dir() { folder } else { own };
+    if claude.is_some() && connect {
+        static ONE: Mutex<()> = Mutex::new(()); // several may start at once
+        let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+        if !crate::connect::is_connected(&folder, &crate::exe()?) { crate::connect::connect(&folder, &crate::exe()?)? }
+    }
     let run = claude.map(|args| crate::connect::find_claude().map(|c| (c, args))).transpose()?;
     let new = terminals::New {
         id: &id, project: &project, name: &name, task: None, folder: &folder,

@@ -12,6 +12,10 @@ struct DiskView: View {
 
     private func sorted(_ items: [DiskItem]) -> [DiskItem] { items.sorted { $0.bytes > $1.bytes } }
 
+    private var isFar: Bool { Far.at(project.path) != nil }
+    /// Docker's data is divided over all of this Mac's projects; a paired computer measures one at a time.
+    private func scan() { disk.scan(projects: isFar ? [project] : store.projects) }
+
     var body: some View {
         let report = disk.reports[project.id]
         let roots = store.projects.map(\.path)
@@ -28,7 +32,10 @@ struct DiskView: View {
         .overlay { if report == nil { EmptyState("internaldrive", "Measuring this project's folders…", loading: true) } }
         .background(Theme.bg)
         .task(id: project.id) {
-            if report.map({ Date().timeIntervalSince($0.scanned) > 600 }) ?? true { disk.scan(projects: store.projects) }
+            repeat {
+                if disk.reports[project.id].map({ Date().timeIntervalSince($0.scanned) > 600 }) ?? true { scan() }
+                await pollPause(10)
+            } while isFar && !Task.isCancelled  // it may have been out of reach
         }
     }
 
@@ -42,10 +49,10 @@ struct DiskView: View {
                 Text("Scanning…").font(.ui(.title)).foregroundStyle(Theme.secondary)
             }
             Spacer()
-            if let note = disk.dockerNote { Text(note).font(.ui(.body)).foregroundStyle(Theme.accent) }
+            if let note = disk.dockerNote, !isFar { Text(note).font(.ui(.body)).foregroundStyle(Theme.accent) }
             if disk.scanning { ProgressView().controlSize(.small) }
             Button("Clean build data…") { confirmingClean = true }.disabled(buildRows.isEmpty)
-            Button("Rescan") { disk.scan(projects: store.projects) }.disabled(disk.scanning)
+            Button("Rescan", action: scan).disabled(disk.scanning)
         }
         .padding(.horizontal, Space.xxl).padding(.vertical, Space.xl)
         .confirmationDialog("Move \(buildRows.count) folders (\(ByteCountFormatter.string(fromByteCount: buildRows.reduce(0) { $0 + $1.bytes }, countStyle: .file))) to the Trash?", isPresented: $confirmingClean) {

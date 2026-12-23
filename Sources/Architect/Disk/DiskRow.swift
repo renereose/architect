@@ -88,7 +88,7 @@ struct DiskRow: View {
     }
 
     @ViewBuilder private var actions: some View {
-        if let p = item.path {
+        if let p = item.path, Far.at(p) == nil {
             Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: p)]) }
         }
         if item.removal != .none {

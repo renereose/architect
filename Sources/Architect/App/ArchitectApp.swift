@@ -10,7 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Quitting with unsaved files asks first.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard let code, !code.dirty.isEmpty else { return remoteAllowsQuit(sender) }
+        guard let code, !code.dirty.isEmpty else { return .terminateNow }
         let names = code.dirty.map { ($0 as NSString).lastPathComponent }.sorted()
         let alert = NSAlert()
         alert.messageText = names.count == 1 ? "Save your changes to \(names[0])?" : "Save your changes to \(names.count) files?"
@@ -19,7 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.addButton(withTitle: "Cancel")
         alert.addButton(withTitle: "Quit Without Saving").hasDestructiveAction = true
         switch alert.runModal() {
-        case .alertThirdButtonReturn: return remoteAllowsQuit(sender)
+        case .alertThirdButtonReturn: return .terminateNow
         case .alertFirstButtonReturn:
             // Quits again once everything is written; a file that could not be saved keeps the app open.
             Task { if await code.saveAll() { sender.terminate(nil) } else { stopTerminals = false; code.reportUnsaved() } }
@@ -30,27 +30,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// The files open on other computers are in their pages, which have to be asked.
-    private func remoteAllowsQuit(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard !Remote.shared.computers.isEmpty else { return .terminateNow }
-        Task {
-            let files = await Remote.shared.unsaved()
-            var quit = files.isEmpty
-            if !quit {
-                let alert = NSAlert()
-                alert.messageText = "Quit without saving?"
-                alert.informativeText = "Your changes to \(files.joined(separator: ", ")) are lost."
-                alert.addButton(withTitle: "Cancel")
-                alert.addButton(withTitle: "Quit Without Saving").hasDestructiveAction = true
-                quit = alert.runModal() == .alertSecondButtonReturn
-            }
-            if !quit { stopTerminals = false }
-            sender.reply(toApplicationShouldTerminate: quit)
-        }
-        return .terminateLater
-    }
-
     func applicationWillTerminate(_ notification: Notification) {
+        Remote.shared.computers.forEach { $0.store.there?.flush() }
         // Also the Chromium browsers the app started. A plain quit ends the terminals too when the owner chose that.
         if stopTerminals || !Preferences.shared[.generalQuitKeepsTerminals] { DaemonClient.quit(); browser?.stopAll() }
     }
@@ -81,7 +62,10 @@ struct ArchitectApp: App {
     @AppStorage("tab") private var tab: ProjectTab = .tasks
     @AppStorage("sidebar") private var sidebar = true
     @AppStorage("selectedProject") private var selectedProject = ""
-    private var project: Project? { store.projects.first { $0.id.uuidString == selectedProject } }
+    private var project: Project? {
+        let id = Remote.project
+        return (Remote.shared.shown?.store ?? store).projects.first { $0.id == id }
+    }
 
     init() {
         ShortcutOverrides.follow()  // before the menu bar is first built, so it has the saved shortcuts
@@ -144,7 +128,7 @@ struct ArchitectApp: App {
             let keys = registry.shortcut(for: c)
             // Looked up again when pressed: the command registered at launch has no action yet (see CommandRegistry.shared).
             // A new identity when the shortcut changes: SwiftUI does not apply a changed shortcut to an existing item.
-            Button(c.title()) { if !Remote.shared.takes(id) { registry.command(id).map(registry.run) } }
+            Button(c.title()) { registry.command(id).map(registry.run) }
                 .keyboardShortcut(keys?.keyboardShortcut).id(id + " " + (keys?.text ?? ""))
         }
     }
@@ -203,7 +187,7 @@ struct ArchitectApp: App {
     private func newTerminal(_ place: Terminals.Place) {
         guard let project else { return }
         tab = .sessions
-        terminals.newTerminal(in: project.id, place == .here ? nil : place)  // nil: where the placement setting says
+        terminals.front.newTerminal(in: project.id, place == .here ? nil : place)  // nil: where the placement setting says
     }
 
     /// Quits the app and the daemon, after asking if that ends any terminal.
@@ -225,11 +209,10 @@ struct ArchitectApp: App {
     private func close() {
         // A sheet, the color picker or the Settings window closes itself, never a file or pane in the window behind it.
         if let w = NSApp.keyWindow, w.isSheet || w is NSPanel || w.identifier?.rawValue.contains("Settings") == true { return w.performClose(nil) }
-        if Remote.shared.closeInnermost() { return }
         if let project {
             if let file = openFile { return code.close(file, in: project.activePath) }
             if tab == .browser, browser.closeActive(in: project.id) { return }
-            if tab == .sessions, let pane = terminals.focusedPane(project.id) { return terminals.hide(pane, in: project.id) }
+            if tab == .sessions, let pane = terminals.front.focusedPane(project.id) { return terminals.front.hide(pane, in: project.id) }
         }
         NSApp.keyWindow?.performClose(nil)
     }

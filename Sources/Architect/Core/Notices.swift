@@ -43,10 +43,6 @@ final class Notices: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
-    func post(_ text: String, for project: Project, sound: Bool = true) {
-        post(text, title: project.name, project: project.id.uuidString, sound: sound)
-    }
-
     /// `project` is what `selectedProject` holds for it, so it may be one of another computer.
     func post(_ text: String, title: String, project: String, sound: Bool) {
         guard let center else { NSApp.requestUserAttention(.informationalRequest); return }  // the Dock icon bounces instead
@@ -70,10 +66,8 @@ final class Notices: NSObject, UNUserNotificationCenterDelegate {
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         guard let id = response.notification.request.content.userInfo["project"] as? String else { return }
         await MainActor.run {
-            if let key = RemoteKey(text: id) { Remote.shared.computers.first { $0.id == key.computer }?.tab = ProjectTab.sessions.rawValue }
-            else { UserDefaults.standard.set(ProjectTab.sessions.rawValue, forKey: "tab") }
+            UserDefaults.standard.set(ProjectTab.sessions.rawValue, forKey: "tab")
             UserDefaults.standard.set(id, forKey: "selectedProject")
-            Remote.shared.shown?.show()  // also when it is the selected one already
             NSApp.activate(ignoringOtherApps: true)
         }
     }
@@ -81,12 +75,18 @@ final class Notices: NSObject, UNUserNotificationCenterDelegate {
 
 extension Store {
     func notify(_ payload: [String: Any]) {
-        guard let text = Notices.text(payload), let cwd = payload["cwd"] as? String, let i = project(forCwd: cwd) else { return }
-        let looking = NSApp.isActive && UserDefaults.standard.string(forKey: "selectedProject") == projects[i].id.uuidString
-            && UserDefaults.standard.string(forKey: "tab") == ProjectTab.sessions.rawValue
-        let prefs = Preferences.shared, path = projects[i].path
+        guard let cwd = payload["cwd"] as? String, let i = project(forCwd: cwd) else { return }
+        notify(payload, for: projects[i])
+    }
+
+    /// `computer`: the paired one the project is on.
+    func notify(_ payload: [String: Any], for p: Project, on computer: String? = nil) {
+        guard let text = Notices.text(payload) else { return }
+        let looking = NSApp.isActive && Remote.project == p.id && UserDefaults.standard.string(forKey: "tab") == ProjectTab.sessions.rawValue
+        let prefs = Preferences.shared, path = p.path
         guard !looking, Notices.wanted(payload, finished: prefs[.notificationsClaudeFinished, project: path],
                                        needsInput: prefs[.notificationsClaudeNeedsInput, project: path]) else { return }
-        Notices.shared.post(text, for: projects[i], sound: prefs[.notificationsSound, project: path])
+        let key = far.flatMap { f in f.project(p.id).map { RemoteKey(f.id, $0).text } } ?? p.id.uuidString
+        Notices.shared.post(text, title: p.name + (computer.map { " on \($0)" } ?? ""), project: key, sound: prefs[.notificationsSound, project: path])
     }
 }

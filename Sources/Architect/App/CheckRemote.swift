@@ -1,6 +1,6 @@
 import AppKit
+import SwiftTerm
 import SwiftUI
-import WebKit
 
 extension Check {
     /// A debug build of the Windows app (`windows/src-tauri/target/debug/architect`), to check against the real one:
@@ -12,15 +12,13 @@ extension Check {
         guard RemoteKey(text: key.text) == key, key.text == "pc:ab12/P/1", RemoteKey(text: "pc:ab12/")?.project == "", RemoteKey(text: "pc:/x") == nil,
               RemoteKey(text: UUID().uuidString) == nil, UUID(uuidString: key.text) == nil else { return "keys" }
         guard key.uuid == RemoteKey("ab12", "P/1").uuid, key.uuid != copied.uuid else { return "the browser's tabs of a project" }
-        guard let p = RemoteProject(["id": "1", "name": "Demo", "open": 3, "work": "needsInput"]), p.work == .needsInput, p.open == 3, RemoteProject(["id": "1"]) == nil else { return "projects from the page" }
-        guard RemotePage.quoted("a\"b\\\n</script>") == #""a\"b\\\n<\/script>""# else { return "quoting: \(RemotePage.quoted("a\"b\\\n</script>"))" }
+        if let e = farPaths() ?? farEdits() { return e }
         guard BrowserServer(name: "vite", port: 5173, here: 15173).label == "vite :5173, here :15173", BrowserServer(name: "vite", port: 5173, here: 5173).label == "vite :5173" else { return "server labels" }
         if let e = continuing(home) { return e }
-        guard LinkHelper.program != nil else { print("  architect-link is not built, so nothing was connected"); return nil }
+        guard LinkHelper.program != nil else { if pcApp != nil { return "architect-link is not built" }; print("  architect-link is not built, so nothing was connected"); return nil }
 
         let suite = "architect-check-" + UUID().uuidString
         Remote.defaults = UserDefaults(suiteName: suite)!
-        Remote.store = { _ in .nonPersistent() }
         var active = true
         Remote.isActive = { active }
         defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
@@ -30,14 +28,15 @@ extension Check {
 
         // The PC: the Windows app on data of its own, its owner starting to pair.
         let pc = URL(fileURLWithPath: (realpath(home, nil).map { String(cString: $0) } ?? home) + "/pc"), demo = pc.appendingPathComponent("Demo"), said = Lines()
-        try? FileManager.default.createDirectory(at: demo, withIntermediateDirectories: true)
-        try? #"[{"id":"P","name":"Demo","path":"\#(demo.path)","tasks":[{"id":"T","title":"One","status":"inbox"}],"decisions":[]}]"#.write(to: pc.appendingPathComponent("projects.json"), atomically: true, encoding: .utf8)
+        prepare(demo.path, pc.path)
+        try? #"[{"id":"P","name":"Demo","path":"\#(demo.path)","tasks":[{"id":"7A000000-0000-4000-8000-000000000001","title":"One","status":"inbox"}],"decisions":[],"later":7}]"#.write(to: pc.appendingPathComponent("projects.json"), atomically: true, encoding: .utf8)
         let drive = pc.appendingPathComponent("drive.js")
         try? #"(async () => { const i = window.__TAURI_INTERNALS__.invoke; await i("remote_pair"); i("drive_say", { text: JSON.stringify(await i("remote_state")) }); })()"#.write(to: drive, atomically: true, encoding: .utf8)
         func start(_ script: Bool) -> Process {
             let p = Process(), out = Pipe()
             p.executableURL = URL(fileURLWithPath: pcApp)
-            p.environment = ProcessInfo.processInfo.environment.merging(["ARCHITECT_HOME": pc.path, "ARCHITECT_LINK_LOCAL": "1"]) { $1 }
+            p.environment = ProcessInfo.processInfo.environment.merging(["ARCHITECT_HOME": pc.path, "ARCHITECT_LINK_LOCAL": "1", "CLAUDE_CONFIG_DIR": pc.path + "/claude",
+                                                                         "PATH": pc.path + "/bin:" + (ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin")]) { $1 }
             if script { p.environment?["ARCHITECT_DRIVE"] = drive.path }
             p.standardOutput = out
             out.fileHandleForReading.readabilityHandler = { said.add($0.availableData) }
@@ -46,7 +45,7 @@ extension Check {
         }
         var app = start(true)
         defer { app.terminate() }
-        guard until(20, { said.json["offer"] is [String: Any] }), let number = (said.json["offer"] as? [String: Any])?["number"] as? String else { return "the PC did not offer a number" }
+        guard until(20, { said.json["offer"] is [String: Any] }), let offer = said.json["offer"] as? [String: Any], let number = offer["number"] as? String, let long = offer["code"] as? String else { return "the PC did not offer a number" }
 
         // Found on the network and paired by the six digits.
         let began = Date()
@@ -55,59 +54,61 @@ extension Check {
                 let (first, stream) = try await LinkClient.open(["op": "look"])
                 var found = first["found"] as? [[String: Any]] ?? []
                 stream.waits(15)
-                while found.isEmpty {
+                while !found.contains(where: { long.hasPrefix($0["id"] as? String ?? "-") }) {  // another one may be around
                     guard let next = await Task.detached(operation: { stream.line() }).value else { return "not found on the network" }
                     found = next["found"] as? [[String: Any]] ?? []
                 }
-                try await LinkClient.ask(["op": "pair", "id": found[0]["id"] as? String ?? "", "typed": number, "name": "Check Mac"])
+                try await LinkClient.ask(["op": "pair", "id": found.compactMap { $0["id"] as? String }.first(where: long.hasPrefix) ?? "", "typed": number, "name": "Check Mac"])
                 await Remote.shared.refresh()
                 return ""
             } catch { return "\(error.localizedDescription)" }
         }
         guard paired == "" else { return "pairing: \(paired ?? "took too long")" }
         guard let c = Remote.shared.computers.first else { return "no computer after pairing: \(Remote.shared.problem ?? "")" }
-        guard until(20, { c.projects.map(\.name) == ["Demo"] }) else { return "the page did not tell its projects (\(c.state))" }
-        let time = Date().timeIntervalSince(began)
+        guard until(20, { c.store.projects.map(\.name) == ["Demo"] && c.state == .online }) else { return "its projects did not come (\(c.state))" }
+        let time = Date().timeIntervalSince(began), far = c.far, store = c.store, terminals = c.terminals, root = store.projects[0].path
+        guard root == "/pc:\(c.id)\(demo.path)", Remote.shared.computer(of: store.projects[0].id) === c else { return "its project here: \(root)" }
+        /// What a paired computer answers; its work waits, so it is off the main thread as in the app.
+        func off<T>(_ work: @escaping @Sendable () -> T) -> T? { wait { await Task.detached { work() }.value } }
+        func saved() -> [[String: Any]] { (try? JSONSerialization.jsonObject(with: Data(contentsOf: pc.appendingPathComponent("projects.json")))) as? [[String: Any]] ?? [] }
+        func task(_ key: String) -> String? { (saved().first?["tasks"] as? [[String: Any]])?.first?[key] as? String }
 
-        // In a window nobody sees: a page without one, or a covered one, does not look for servers.
-        let view = c.page.view, window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1100, height: 760), styleMask: .borderless, backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.alphaValue = 0
-        window.ignoresMouseEvents = true
-        if view.responds(to: Selector(("_setWindowOcclusionDetectionEnabled:"))) { view.setValue(false, forKey: "windowOcclusionDetectionEnabled") }
-        window.contentView?.addSubview(view)
-        window.orderFrontRegardless()
-        defer { window.close() }
-
-        // Its page, with nothing shown until it is selected.
-        func js(_ s: String) -> Any? { wait { try? await c.page.view.callAsyncJavaScript(s, contentWorld: .page) } ?? nil }
-        guard js("return document.querySelector('#header h2')?.textContent ?? ''") as? String == "" else { return "a project shows before one is selected" }
-        Remote.selected = RemoteKey(c.id, "P")
-        c.show()
-        guard until(10, { js("return document.querySelector('#header h2')?.textContent ?? ''") as? String == "Demo" }) else { return "the selected project does not show" }
-        c.run("terminal.new")
-        guard until(10, { js("return document.querySelectorAll('.t-view').length") as? Int == 1 }) else { return "the menu's New Terminal" }
-        var terminal = ""  // it is on the page before it runs
-        guard until(10, { terminal = js("return (await window.__TAURI_INTERNALS__.invoke('list_terminals'))[0]?.id ?? ''") as? String ?? ""; return !terminal.isEmpty }) else { return "the terminal does not run" }
-        _ = js("window.kept = 1; for (const data of 'python3 -m http.server 18765 --bind 127.0.0.1\\r') window.__TAURI_INTERNALS__.invoke('write_terminal', { id: '\(terminal)', data })")
-        let speed = js("const t = performance.now(); for (let i = 0; i < 50; i++) await window.__TAURI_INTERNALS__.invoke('projects'); return (performance.now() - t) / 50") as? Double ?? -1
-        if let shots = ProcessInfo.processInfo.environment["ARCHITECT_CHECK_SHOTS"] {
-            _ = until(1.5) { false }
-            shoot(c.page.view, shots + "/remote-terminal.png")
+        // The board, both ways, also when both sides change at the same time.
+        store.projects[0].tasks[0].title = "One, from the Mac"
+        guard until(10, { task("title") == "One, from the Mac" }), saved()[0]["later"] as? Int == 7 else { return "a change here did not get there: \(saved())" }
+        store.projects[0].tasks[0].title = "Both"
+        far.send("far_projects", ["have": [:], "roll": false, "edits": ["P": ["{": ["tasks": ["[": ["set": ["7A000000-0000-4000-8000-000000000001": ["{": ["detail": ["=": "From the PC"]]]]]]]]]])
+        guard until(10, { store.projects[0].tasks[0].detail == "From the PC" && store.projects[0].tasks[0].title == "Both" && task("title") == "Both" && task("detail") == "From the PC" }) else {
+            return "two changes at once: \(store.projects[0].tasks[0]), \(saved())"
         }
 
-        // Its server, in this Mac's browser. This Mac is also the PC here, so the port is taken and gets another number.
-        c.run("tab.browser")
-        guard until(20, { c.browser?.servers.first { $0.port == 18765 }?.here == 28765 }) else { return "the server of the PC: \(String(describing: c.browser))" }
+        // Its files and git.
+        if let e = off({ files(root) }) ?? "files took too long" { return e }
+
+        // A terminal there, and Claude started on a task: a script stands in for it.
+        let project = store.projects[0], id = "11111111-2222-4333-8444-555555555555"
+        _ = terminals.view(for: id, project: project.id, root: root, cwd: root, attachNow: true)
+        func shown(_ id: String) -> String { String(decoding: terminals.view(for: id, project: project.id, root: root, cwd: root).getBufferAsData(), as: UTF8.self) }
+        terminals.view(for: id, project: project.id, root: root, cwd: root).send(txt: "echo $((40+2))õ; python3 -m http.server 18765 --bind 127.0.0.1\r")
+        guard until(15, { shown(id).contains("42õ") }) else { return "its terminal printed: \(shown(id))" }
+        guard until(10, { terminals.sessions(of: project.id).contains { $0.id == id } }) else { return "its terminal is not listed" }
+        guard let sent = terminals.startClaude(in: project, prompt: "never typed \"there\"", with: "/work", name: "One", task: project.tasks[0].id) else { return "send to dev" }
+        guard until(20, { shown(sent).replacingOccurrences(of: "\n", with: "").contains("get_task") }), shown(sent).contains("/work Do task"), !shown(sent).contains("never typed") else { return "Claude there got: \(shown(sent))" }
+        guard FileManager.default.fileExists(atPath: demo.path + "/.claude/settings.local.json") else { return "the project was not connected to Claude Code" }
+
+        // Its servers, in this Mac's browser. This Mac is also the PC here, so the port is taken and gets another number.
+        guard until(15, { off { RuntimeScan.snapshot(roots: [root], sessions: []).contains { $0.ports == [18765] } } == true }) else { return "its server is not in Runtime" }
         let there: String? = wait { await c.address(URL(string: "http://localhost:18765/x?y")!).absoluteString }
         guard there == "http://localhost:28765/x?y" else { return "an address of the PC led to \(there ?? "nothing")" }
         let answer: Int? = wait { ((try? await URLSession.shared.data(from: URL(string: "http://localhost:28765/")!))?.1 as? HTTPURLResponse)?.statusCode ?? 0 }
         guard answer == 200 else { return "its page: \(answer ?? 0)" }
-        guard c.browserTabs == RemoteKey(c.id, "P").uuid else { return "the browser's tabs" }
+        let calls = Date()
+        _ = off { for _ in 0..<50 { _ = far.stat([demo.path]) } }
+        let speed = Date().timeIntervalSince(calls) * 20
 
         if let shots = ProcessInfo.processInfo.environment["ARCHITECT_CHECK_SHOTS"] { looks(c, shots) }
 
-        // A project of this Mac goes on there: the page asks where, gets it with git, and offers to connect Claude Code.
+        // A project of this Mac goes on there: it gets the project with git.
         let served = Process()
         served.executableURL = URL(fileURLWithPath: "/usr/bin/git")
         served.arguments = ["daemon", "--export-all", "--listen=127.0.0.1", "--port=19418", "--base-path=\(home)", home]
@@ -118,33 +119,36 @@ extension Check {
         let code = pc.appendingPathComponent("code")
         try? FileManager.default.createDirectory(at: code, withIntermediateDirectories: true)
         let moved = Project(name: "Moved", path: "/none", tasks: [TaskItem(title: "Goes along", status: .ready)])
-        c.take(moved, remote: "git://127.0.0.1:19418/continue-origin.git", branch: "work")
-        func press(_ title: String, _ button: String, before: String = "") -> Bool {
-            until(15) { js("const d = [...document.querySelectorAll('dialog[open]')].find((d) => d.textContent.includes('\(title)')); if (!d) return false; \(before); const b = [...d.querySelectorAll('button')].find((b) => b.textContent === '\(button)'); if (!b || b.disabled) return false; b.click(); return true") as? Bool == true }
+        let took: String? = wait {
+            do { try await c.take(moved, remote: "git://127.0.0.1:19418/continue-origin.git", branch: "work", parent: code.path, board: true); return "" } catch { return error.localizedDescription }
         }
-        guard press("Where should Moved go?", "Choose this folder", before: "const i = d.querySelector('input'); if (i.value !== '\(code.path)') { i.value = '\(code.path)'; i.onchange(); return false }") else { return "continue: the page did not ask for a folder" }
-        guard press("Connect Moved to Claude Code?", "Cancel") else { return "continue: did not get the project: \(js("return document.querySelector('dialog[open]')?.textContent ?? 'no dialog'") ?? "")" }
-        guard until(5, { c.projects.map(\.name) == ["Demo", "Moved"] && Remote.shared.continued?.project == moved.id }), c.projects[1].open == 1,
-              FileManager.default.fileExists(atPath: code.appendingPathComponent("Moved/a").path), Remote.selected == RemoteKey(c.id, c.projects[1].id) else { return "continue: \(c.projects), \(String(describing: Remote.selected))" }
+        guard took == "", store.projects.map(\.name) == ["Demo", "Moved"], store.projects[1].tasks.map(\.title) == ["Goes along"], Remote.shared.continued?.project == moved.id,
+              FileManager.default.fileExists(atPath: code.appendingPathComponent("Moved/a").path), Remote.project == store.projects[1].id else { return "continue: \(took ?? "too long"), \(store.projects.map(\.name))" }
+        store.moveProject(store.projects[1].id, by: -1)
+        guard until(10, { saved().compactMap { $0["name"] as? String } == ["Moved", "Demo"] }) else { return "the order of the projects: \(store.projects.map(\.name)), \(saved().compactMap { $0["name"] as? String })" }
 
-        // The app there ends and starts again; meanwhile nobody is at this Mac. The page stays, and what was typed in it.
+        // The app there ends and starts again; meanwhile nobody is at this Mac, but a change was made. Its terminals go on.
         active = false
         app.terminate()
         guard until(20, { c.state != .online }) else { return "a lost connection was not noticed" }
+        guard off({ Far.sure { CodeFiles.isFolder(root) } == nil }) == true else { return "a file that can't be asked for is not a missing one" }
         app.waitUntilExit()
+        let demoAt = store.projects.firstIndex { $0.name == "Demo" }!
+        store.projects[demoAt].tasks[0].title = "While it was away"
         app = start(false)
         guard until(60, { c.state == .online }) else { return "did not connect again" }
-        guard until(10, { js("return window.kept") as? Int == 1 }), until(10, { (js("return (await window.__TAURI_INTERNALS__.invoke('projects')).length") as? Int) == 2 }) else { return "the page did not go on" }
+        guard until(10, { ((saved().last?["tasks"] as? [[String: Any]])?.first?["title"] as? String) == "While it was away" }) else { return "a change made without a connection: \(saved())" }
         active = true
-        c.run("tab.tasks")
-        guard until(10, { js("return document.querySelector('[data-tab=Tasks]')?.hidden") as? Bool == false }) else { return "the board after reconnecting" }
-        if let shots = ProcessInfo.processInfo.environment["ARCHITECT_CHECK_SHOTS"] { shoot(c.page.view, shots + "/remote-tasks.png") }
+        c.show()
+        guard until(15, { shown(id).contains("42õ") }) else { return "its terminal after reconnecting: \(shown(id))" }
 
-        _ = js("await window.__TAURI_INTERNALS__.invoke('stop_terminals')")
+        store.removeProject(store.projects.first { $0.name == "Moved" }!.id)
+        guard until(10, { store.projects.map(\.name) == ["Demo"] && saved().count == 1 }) else { return "removing a project there" }
+        _ = wait { _ = try? await far.ask("stop_terminals") }
         let removed: Bool? = wait { await Remote.shared.remove(c); return Remote.shared.computers.isEmpty && Remote.selected == nil }
         guard removed == true else { return "removing it" }
         if let shots = ProcessInfo.processInfo.environment["ARCHITECT_CHECK_SHOTS"] { settings(shots + "/remote-settings-none.png") }
-        print(String(format: "  paired and its projects listed in %.1fs, a call takes %.1f ms", time, speed))
+        print(String(format: "  paired and its projects here in %.1fs, a call takes %.1f ms", time, speed))
         return nil
     }
 
@@ -170,17 +174,98 @@ extension Check {
         picture(SettingsSectionView(section: section, project: nil, projectName: nil).background(Theme.bg), NSSize(width: 740, height: 340), file)
     }
 
-    /// Pictures of the Mac's side.
+    /// Pictures of the Mac's side: the sidebar with each tab of the project.
     @MainActor private static func looks(_ c: RemoteComputer, _ folder: String) {
-        let model = BrowserModel(store: { _ in .nonPersistent() }), page = c.page.view, before = page.superview
-        Remote.shared.browser = model
-        let side = VStack(alignment: .leading) { RemoteSection(computer: c); Spacer() }.padding(8).frame(width: 250)
-        picture(HStack(spacing: 0) { side; RemoteView(computer: c) }.background(Theme.window).environmentObject(model), NSSize(width: 1300, height: 760), "\(folder)/remote-browser.png")
+        let browser = BrowserModel(store: { _ in .nonPersistent() }), code = CodeModel(), disk = DiskModel(), runs = RunsModel(), id = c.store.projects[0].id
+        Remote.shared.browser = browser
+        for tab in ProjectTab.allCases {
+            let side = VStack(alignment: .leading) { RemoteSection(computer: c, tab: .constant(tab)); Spacer() }.padding(8).frame(width: 250)
+            picture(HStack(spacing: 0) { side; RemoteView(computer: c, project: id, tab: .constant(tab)) }.background(Theme.window)
+                .environmentObject(browser).environmentObject(code).environmentObject(disk).environmentObject(runs), NSSize(width: 1300, height: 760), "\(folder)/remote-\(tab.description).png")
+        }
+        let choice = FolderChoice(title: "Add a project on \(c.name)", button: "Add This Folder") { _ in }
+        picture(FolderPicker(computer: c, choice: choice), NSSize(width: 560, height: 480), "\(folder)/remote-folder.png")
         picture(PairView(), NSSize(width: 520, height: 420), "\(folder)/remote-pair.png")
         settings("\(folder)/remote-settings.png")
-        before?.addSubview(page)
-        page.frame = before?.bounds ?? page.frame
     }
+
+    /// Paths of a paired computer as this Mac writes them.
+    private static func farPaths() -> String? {
+        for (there, here, native) in [(#"C:\code\app"#, "/pc:ab/C:/code/app", #"C:\code\app"#), ("c:/code/", "/pc:ab/C:/code", #"C:\code"#), (#"C:\"#, "/pc:ab/C:", #"C:\"#),
+                                      (#"\\nas\share\x"#, #"/pc:ab/\\nas/share/x"#, #"\\nas\share\x"#), ("/tmp/x", "/pc:ab/tmp/x", "/tmp/x")] {
+            guard FarPath.here(there, on: "ab") == here, FarPath.native(here) == native, FarPath.here(FarPath.split(here)!.there, on: "ab") == here else {
+                return "paths: \(there) is \(FarPath.here(there, on: "ab")), \(FarPath.native(here))"
+            }
+        }
+        return FarPath.split("/Users/me") == nil && "/pc:ab/C:/x".abbreviatingHome == #"C:\x"# ? nil : "paths of this Mac"
+    }
+
+    /// Edits make one project of another, and say nothing when nothing changed.
+    private static func farEdits() -> String? {
+        let one = ["id": "1", "title": "a"], two = ["id": "2", "title": "b"], three = ["id": "3", "title": "c"]
+        let old: [String: Any] = ["id": "P", "name": "x", "gone": 1, "tasks": [one, two], "log": ["a"], "words": ["a", "b"], "none": [Any]()]
+        let new: [String: Any] = ["id": "P", "name": "y", "tasks": [three, ["id": "2", "title": "B"]], "log": ["a", "b"], "words": ["b"], "none": [one]]
+        guard FarProjects.edit(old, old) == nil, let e = FarProjects.edit(old, new) as? [String: Any], let made = FarProjects.apply(e, to: old) as? NSDictionary, made.isEqual(to: new) else {
+            return "edits: \(FarProjects.edit(old, new) ?? "nothing")"
+        }
+        // Only what changed goes over, so another change at the same time stays.
+        var other = old
+        other["tasks"] = [one, two, ["id": "4", "title": "d"]]
+        let both = (FarProjects.apply(e, to: other) as? [String: Any])?["tasks"] as? [[String: String]]
+        return both?.compactMap { $0["title"] } == ["c", "B", "d"] ? nil : "edits of two at once: \(both ?? [])"
+    }
+
+    /// A repository with a Windows file, Claude's files and a session, and a stand-in for Claude that prints its arguments.
+    private static func prepare(_ demo: String, _ pc: String) {
+        func write(_ path: String, _ text: String) {
+            try? FileManager.default.createDirectory(atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+            try? text.write(toFile: path, atomically: true, encoding: .utf8)
+        }
+        write(demo + "/win.txt", "one\r\ntwo\r\nthree\r\nfour\r\nfive\r\nsix\r\nseven\r\neight\r\n")
+        write(demo + "/src/app.swift", "import Foundation\n\nfunc hello() {\n    print(\"needle\")\n}\n")
+        write(demo + "/.gitignore", "build\n")
+        write(demo + "/build/big.bin", String(repeating: "x", count: 3_000_000))
+        write(demo + "/.claude/commands/ship.md", "---\ndescription: Ships it\n---\nAsk the tester.")
+        write(demo + "/.claude/agents/tester.md", "---\nname: tester\nmodel: haiku\n---\nTests.")
+        write(demo + "/.architect/architecture.json", #"{"nodes":[{"id":"web","name":"Web"},{"id":"api","name":"API","port":18765}],"edges":[{"from":"web","to":"api","label":"HTTP"}]}"#)
+        write(pc + "/claude/commands/mine.md", "Mine.")
+        write(pc + "/claude/projects/" + DiskScan.enc(demo) + "/5e551011-0000-4000-8000-000000000000.jsonl", #"{"type":"user","timestamp":"2026-01-02T03:04:05.678Z","message":{"content":"Do it"}}"# + "\n"
+            + #"{"type":"assistant","timestamp":"2026-01-02T03:05:05.678Z","message":{"id":"m","model":"claude-x","usage":{"input_tokens":5,"output_tokens":7},"content":[{"type":"text","text":"Done"}]}}"# + "\n")
+        write(pc + "/bin/claude", "#!/bin/sh\necho \"claude got: $*\"\n")
+        try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: pc + "/bin/claude")
+        for args in [["init", "-q", "-b", "main"], ["add", "."], ["-c", "user.name=T", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "commit", "-qm", "First"], ["branch", "other"]] { _ = Git.run(args, in: demo) }
+        write(demo + "/win.txt", "ONE\r\ntwo\r\nthree\r\nfour\r\nfive\r\nsix\r\nseven\r\nEIGHT\r\n")
+    }
+
+    /// The Code tab's calls and the other scans, on a project of a paired computer. Off the main thread.
+    private static func files(_ root: String) -> String? {
+        let win = root + "/win.txt", new = root + "/docs/new/a.txt"
+        guard CodeFiles.list(root).map(\.name).contains("src"), CodeFiles.list(root + "/src").map(\.path) == [root + "/src/app.swift"] else { return "listing: \(CodeFiles.list(root))" }
+        guard case .text(let text) = CodeFiles.read(win), text.hasPrefix("ONE\r\n"), CodeFiles.isFolder(root + "/src") == true, CodeFiles.isFolder(root + "/no") == nil, CodeFiles.size(win) == text.utf8.count else { return "reading: \(CodeFiles.read(win))" }
+        guard case .saved(let at) = CodeFiles.save(text + "nine\r\n", to: win, base: text), at == CodeFiles.modified(win) else { return "saving" }
+        guard case .conflict = CodeFiles.save("x", to: win, base: text) else { return "saving over a newer one" }
+        if let e = CodeFiles.create(new, folder: false) ?? CodeFiles.rename(new, to: root + "/docs/new/b.txt") { return "a new file: \(e)" }
+        guard CodeFiles.create(root + "/src/app.swift", folder: false) != nil, CodeFiles.isFolder(root + "/docs/new/b.txt") == false else { return "a new file in the way of another" }
+        guard CodeFiles.candidates(in: root).contains("src/app.swift") else { return "the files to go to: \(CodeFiles.candidates(in: root))" }
+        let hits = far(root).search("needle", in: FarPath.split(root)!.there, caseSensitive: true, regex: false).hits
+        guard hits.count == 1, hits[0].line == 4, hits[0].text == "    print(\"needle\")" else { return "searching: \(hits)" }
+        let state = Git.state(in: root), diff = Git.raw(["diff", "-U0", "--", "win.txt"], in: root).out
+        guard state?.branch == "main", state?.worktrees.map(\.path) == [root], state?.branches.contains("other") == true else { return "branches: \(String(describing: state))" }
+        guard Git.parseHunks(diff).count == 2 else { return "the changes of a Windows file: \(Git.parseHunks(diff)) in \(diff)" }
+        guard Git.headText(of: win, in: root)?.hasPrefix("one\r\n") == true, CodeFiles.marks(in: root) != Marks(), Git.recent(in: root) != nil else { return "git: what HEAD has" }
+        let list = CodeChanges.load(in: root, branchPoint: false)
+        guard list.all.contains(where: { $0.path == "win.txt" }) else { return "changes: \(list)" }
+        let items = ClaudeScan.scan(root), choices = SendWith.choices(in: root, config: "/none")
+        guard items.map(\.id).sorted() == ["agent:tester", "command:/ship"], items.first(where: { $0.kind == .command })?.uses == ["agent:tester"] else { return "skills: \(items)" }
+        guard choices.commands == ["/ship", "/mine"], choices.agents == ["tester"] else { return "send with: \(choices)" }
+        guard case .success(let map)? = ArchScan.load(root), map.nodes.count == 2 else { return "the architecture map" }
+        let (sessions, run) = far(root).runs("P")
+        guard sessions.count == 1, let run, run.main.shown == 12, run.main.brief == "Do it", run.main.result == "Done", run.main.started != nil else { return "agent runs: \(sessions), \(String(describing: run))" }
+        guard let disk = far(root).disk("P"), disk.contains(where: { $0.path == root + "/build" && $0.removal == .trash }) else { return "disk: \(far(root).disk("P") ?? [])" }
+        return far(root).remove(disk[0], at: "/another") == nil ? "a row of an old scan was removed" : nil
+    }
+
+    private static func far(_ root: String) -> Far { Far.at(root)!.far }
 
     /// What "Continue on PC" finds in a repository, and its push.
     private static func continuing(_ home: String) -> String? {
@@ -204,14 +289,6 @@ extension Check {
         guard ContinueCheck.plain("https://me:token@host/a.git") == "https://host/a.git", ContinueCheck.plain("git@host:a.git") == "git@host:a.git" else { return "continue: a login in the address" }
         write("a", "2")
         return ContinueCheck.run(in: dir).blocked == "One file has changes that are not committed." ? nil : "continue: changes that are not committed"
-    }
-
-    @MainActor private static func shoot(_ view: WKWebView, _ path: String) {
-        let done: Bool? = wait {
-            guard let image = try? await view.takeSnapshot(configuration: nil), let tiff = image.tiffRepresentation else { return false }
-            return (try? NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))) != nil
-        }
-        if done != true { print("  no picture at \(path)") }
     }
 
     /// Runs the main loop until it holds.

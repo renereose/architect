@@ -5,7 +5,7 @@ import Foundation
 @MainActor
 final class Store: ObservableObject {
     @Published var projects: [Project] = [] {
-        didSet { record(since: oldValue); save() }
+        didSet { if !taking { record(since: oldValue); save() } }
     }
     /// Who the activity of the change being made is put down to: "you", or an agent while its call runs.
     private(set) var actor = "you"
@@ -16,6 +16,25 @@ final class Store: ObservableObject {
     private(set) var unreadable: URL?
     private let fileURL: URL
     private var hookServer: HookServer?
+    /// Set for the projects of a paired computer. They live there: nothing of them is written on this Mac.
+    private(set) var far: Far?
+    private(set) var there: FarProjects?
+    private var taking = false
+
+    init(far: Far) {
+        self.far = far
+        isNew = false
+        fileURL = supportDir.appendingPathComponent("projects.json")  // never read or written
+        there = FarProjects(far, self)
+    }
+
+    /// The projects as the paired computer has them now.
+    func take(_ new: [Project]) {
+        guard new != projects else { return }
+        taking = true
+        projects = new
+        taking = false
+    }
 
     init() {
         fileURL = supportDir.appendingPathComponent("projects.json")
@@ -50,6 +69,7 @@ final class Store: ObservableObject {
     }
 
     func removeProject(_ id: Project.ID) {
+        if let far, let own = far.project(id) { return far.send("remove_project", ["id": own]) }  // it tells that they changed
         if hookServer != nil, let p = projects.first(where: { $0.id == id }) { uninstallHooks(p) }
         projects.removeAll { $0.id == id }
     }
@@ -143,6 +163,14 @@ final class Store: ObservableObject {
 
     /// Installs the hooks in a project's folder, or one that became its active worktree, unless that is switched off.
     func installHooks(in path: String, claude: String) {
+        if let far {
+            guard Preferences.shared.connectClaude, let own = projects.first(where: { $0.activePath == path }).flatMap({ far.project($0.id) }) else { return }
+            Task {  // the computer connects the folder it works in, so it has to know that first
+                try? await there?.sync()
+                _ = try? await far.ask("set_connected", ["id": own, "on": true])
+            }
+            return
+        }
         if hookServer != nil, Preferences.shared.connectClaude { HookInstaller.install(project: path, claude: claude) }
     }
 
@@ -159,6 +187,7 @@ final class Store: ObservableObject {
     }
 
     func save() {
+        if let there { return there.changed() }
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]

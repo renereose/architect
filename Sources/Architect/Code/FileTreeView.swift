@@ -109,10 +109,12 @@ struct FileMenu: View {
     let root: String
 
     var body: some View {
-        Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) }
-        Button("Open in Default App") { NSWorkspace.shared.open(URL(fileURLWithPath: path)) }
-        Divider()
-        Button("Copy Path") { copy(path) }
+        if Far.at(path) == nil {
+            Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) }
+            Button("Open in Default App") { NSWorkspace.shared.open(URL(fileURLWithPath: path)) }
+            Divider()
+        }
+        Button("Copy Path") { copy(FarPath.native(path)) }
         Button("Copy Relative Path") { copy(relativePath(path, in: root)) }
         Divider()
         Button("Rename…") { code.askRename(path, in: root) }

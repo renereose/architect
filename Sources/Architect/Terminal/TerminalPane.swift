@@ -104,6 +104,10 @@ struct TerminalPane: View {
                 EmptyState("terminal", "Claude ran here when its terminal ended.", action: ("Resume", { terminals.resume(ended, in: project) }))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .contentShape(Rectangle()).onTapGesture { terminals.focus(id) }
+            } else if terminals.taken.contains(id) {
+                EmptyState("desktopcomputer", "This terminal is shown on another computer now.", action: ("Show It Here", { terminals.takeBack(id) }))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .contentShape(Rectangle()).onTapGesture { terminals.focus(id) }
             } else {
                 TerminalHost(terminals: terminals, id: id, project: project, cwd: cwd, focused: focused, palette: Theme.palette, look: .current)
                     .id(terminals.epoch[id] ?? 0)

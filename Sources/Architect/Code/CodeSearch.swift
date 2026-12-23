@@ -72,6 +72,7 @@ enum CodeSearch {
     /// Runs the search. A repository is searched with `git grep` (tracked and untracked files, `.gitignore` respected),
     /// anything else with `grep -r`. Stops reading at `cap` lines.
     static func run(_ query: String, in root: String, caseSensitive: Bool, regex: Bool, job: GrepJob) -> SearchResult {
+        if let (far, there) = Far.at(root) { return far.search(query, in: there, caseSensitive: caseSensitive, regex: regex) }  // a newer one there ends the older
         let repo = Git.run(["rev-parse", "--git-dir"], in: root).ok
         var args = repo ? ["-C", root, "grep", "-n", "-I", "-z", "--untracked"]
                         : ["-rnI", "--null", "--exclude-dir=.git", "--exclude-dir=node_modules", "--exclude-dir=.build"]

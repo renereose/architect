@@ -60,7 +60,7 @@ struct TabEntry: Identifiable {
     ])
 
     /// The tabs of a project, and the one to show for `tab`: the Overview while a saved plugin tab is not there.
-    @MainActor static func tabs(of project: UUID) -> [TabEntry] { registry.all.filter { $0.project == nil || $0.project == project } }
+    @MainActor static func tabs(of project: UUID) -> [TabEntry] { registry.shown(in: project).filter { $0.project == nil || $0.project == project } }
     @MainActor static func shown(_ tab: ProjectTab, in project: UUID) -> TabEntry {
         tabs(of: project).first { $0.tab == tab } ?? registry.all[0]
     }

@@ -10,7 +10,14 @@ struct ArchFile: Codable, Equatable { var nodes: [ArchNode]; var edges: [ArchEdg
 /// The architecture map an agent writes to .architect/architecture.json, and how it meets what runs now.
 enum ArchScan {
     static func load(_ root: String) -> Result<ArchFile, ArchProblem>? {
-        guard let data = FileManager.default.contents(atPath: root + "/.architect/architecture.json") else { return nil }
+        let path = root + "/.architect/architecture.json", data: Data
+        if Far.at(path) != nil {
+            guard case .text(let t) = CodeFiles.read(path) else { return nil }
+            data = Data(t.utf8)
+        } else {
+            guard let d = FileManager.default.contents(atPath: path) else { return nil }
+            data = d
+        }
         do { return .success(try JSONDecoder().decode(ArchFile.self, from: data)) }
         catch { return .failure(ArchProblem(text: "architecture.json could not be read: \(error.localizedDescription)")) }
     }

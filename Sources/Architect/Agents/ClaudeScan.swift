@@ -59,7 +59,10 @@ enum ClaudeScan {
         return false
     }
 
-    static func scan(_ root: String) -> [ClaudeItem] { scan(base: root + "/.claude") }
+    static func scan(_ root: String) -> [ClaudeItem] {
+        if let (far, id) = Far.project(root) { return far.claudeItems(id) }
+        return scan(base: root + "/.claude")
+    }
 
     /// `base` holds the commands, agents and skills folders: a .claude folder, or a plugin's.
     static func scan(base: String) -> [ClaudeItem] {

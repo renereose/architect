@@ -28,8 +28,8 @@ enum SendWith {
     /// `config` is the user's Claude Code folder (see ClaudeCommand.configDir).
     static func choices(in root: String, config: String) -> (commands: [String], agents: [String]) {
         var commands: [String] = [], agents: [String] = []
-        func add(_ base: String, plugin: String? = nil) {
-            for item in ClaudeScan.scan(base: base) where item.kind != .skill {
+        func add(_ items: [ClaudeItem], plugin: String? = nil) {
+            for item in items where item.kind != .skill {
                 let name = (plugin.map { $0 + ":" } ?? "") + (item.kind == .command ? String(item.name.dropFirst()) : item.name)
                 guard clean(name) != nil else { continue }
                 if item.kind == .command { if !commands.contains("/" + name) { commands.append("/" + name) } }
@@ -39,13 +39,17 @@ enum SendWith {
         func json(_ file: String) -> [String: Any] {
             (try? JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: config + "/" + file)))) as? [String: Any] ?? [:]
         }
-        add(root + "/.claude")
-        add(config)
+        if let (far, id) = Far.project(root) {
+            add(far.claudeItems(id, all: true))
+            return (commands, agents)
+        }
+        add(ClaudeScan.scan(root))
+        add(ClaudeScan.scan(base: config))
         let enabled = json("settings.json")["enabledPlugins"] as? [String: Any] ?? [:]
         let installed = json("plugins/installed_plugins.json")["plugins"] as? [String: Any] ?? [:]
         for key in installed.keys.sorted() where enabled[key] as? Bool == true {
             guard let path = (installed[key] as? [[String: Any]])?.first?["installPath"] as? String else { continue }
-            add(path, plugin: String(key.prefix { $0 != "@" }))
+            add(ClaudeScan.scan(base: path), plugin: String(key.prefix { $0 != "@" }))
         }
         return (commands, agents)
     }

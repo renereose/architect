@@ -4,6 +4,8 @@ import SwiftUI
 struct LogsSheet: View {
     let container: String
     let title: String
+    /// The project's folder.
+    let root: String
     @Environment(\.dismiss) private var dismiss
     @State private var text = "Loading…"
 
@@ -21,8 +23,8 @@ struct LogsSheet: View {
         }
         .frame(width: 720, height: 480)
         .task {
-            let id = container
-            text = await Task.detached { Self.logs(id) }.value
+            let id = container, root = root
+            text = await Task.detached { Far.project(root).map { $0.far.logs($0.id, id) } ?? Self.logs(id) }.value
         }
     }
 

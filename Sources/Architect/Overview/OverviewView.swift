@@ -19,7 +19,7 @@ struct OverviewView: View {
     }
 
     var body: some View {
-        let cards = OverviewCardEntry.registry.all.filter { $0.project == nil || $0.project == project.id }
+        let cards = OverviewCardEntry.registry.shown(in: project.id).filter { $0.project == nil || $0.project == project.id }
         // The left cards and the right ones in turn, so two columns read as before and more columns stay balanced.
         let left = cards.filter { $0.column == 0 }, right = cards.filter { $0.column != 0 }
         let order = (0..<max(left.count, right.count)).flatMap { i in [left.indices.contains(i) ? left[i] : nil, right.indices.contains(i) ? right[i] : nil] }.compactMap { $0 }
@@ -35,11 +35,12 @@ struct OverviewView: View {
             let root = project.activePath, roots = Array(Set([project.path, root]))
             while !Task.isCancelled {
                 let sessions = await runs.recent(project), mine = terminals.sessions(of: project.id)
-                let next = await Task.detached {
+                let found = await Task.detached { Far.sure {
                     Snapshot(sessions: sessions, marks: CodeFiles.marks(in: root), git: Git.recent(in: root),
                              cards: RuntimeScan.snapshot(roots: roots, sessions: mine))
-                }.value
+                } }.value
                 if Task.isCancelled { return }
+                guard let next = found else { await pollPause(4); continue }
                 now = next
                 // ponytail: re-parses a live transcript on every tick; tail it if sessions get big enough to notice
                 await pollPause(4)

@@ -48,6 +48,10 @@ enum Git {
     /// Like `run`, but nothing is trimmed (a patch must end in its newline and keep blank context lines), both
     /// streams are returned, and `input` is what git reads on stdin (a patch, a commit message).
     static func raw(_ args: [String], in dir: String, input: String? = nil) -> (ok: Bool, out: String, err: String) {
+        if let (far, there) = Far.at(dir) {
+            let r = far.git(args, in: there, input: input)
+            return (r.ok, r.out, r.err)
+        }
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/git")
         p.arguments = ["-C", dir] + args
@@ -87,7 +91,7 @@ enum Git {
     /// Parses the `@@ -a,b +c,d @@` headers of `git diff -U0`. No count means 1; a count of 0 on the old side is an
     /// insertion after line c, on the new side a deletion after line c (c is 0 when it was above the first line).
     static func parseHunks(_ diff: String) -> [Hunk] {
-        diff.split(separator: "\n").compactMap { row in
+        diff.split(whereSeparator: \.isNewline).compactMap { row in  // "\r\n", at the end of a line of a Windows file, is one character
             guard row.hasPrefix("@@ -") else { return nil }
             let f = row.split(separator: " ")
             guard f.count >= 3 else { return nil }
@@ -113,16 +117,25 @@ enum Git {
     static func headText(of path: String, in dir: String) -> String? {
         // Not `run`: it trims the text. `./` makes the path relative to `dir`.
         let rel = path.hasPrefix(dir + "/") ? "./" + path.dropFirst(dir.count + 1) : path
+        return show("HEAD:" + rel, in: dir).map { String(decoding: $0, as: UTF8.self) }
+    }
+
+    /// The bytes of an object, nil when there is none.
+    private static func show(_ object: String, in dir: String) -> Data? {
+        if let (far, there) = Far.at(dir) {
+            let r = far.git(["show", object], in: there)
+            return r.ok ? r.binary ? Data([0]) : Data(r.out.utf8) : nil
+        }
         let p = Process(), out = Pipe()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/git")
-        p.arguments = ["-C", dir, "show", "HEAD:" + rel]
+        p.arguments = ["-C", dir, "show", object]
         p.standardOutput = out
         p.standardError = FileHandle.nullDevice
         p.standardInput = FileHandle.nullDevice
         guard (try? p.run()) != nil else { return nil }
         let data = out.fileHandleForReading.readDataToEndOfFile()
         p.waitUntilExit()
-        return p.terminationStatus == 0 ? String(decoding: data, as: UTF8.self) : nil
+        return p.terminationStatus == 0 ? data : nil
     }
 
     /// Puts the file back as HEAD has it (also in the index). Returns why it could not, or nil.
@@ -135,16 +148,7 @@ enum Git {
 
     /// A file or its old version as git has it: `rev` is a commit ("HEAD") or "" for the index. `path` is relative to `dir`.
     static func blob(_ rev: String, _ path: String, in dir: String) -> Loaded {
-        let p = Process(), out = Pipe()
-        p.executableURL = URL(fileURLWithPath: "/usr/bin/git")
-        p.arguments = ["-C", dir, "show", rev + ":./" + path]
-        p.standardOutput = out
-        p.standardError = FileHandle.nullDevice
-        p.standardInput = FileHandle.nullDevice
-        guard (try? p.run()) != nil else { return .missing }
-        let data = out.fileHandleForReading.readDataToEndOfFile()
-        p.waitUntilExit()
-        guard p.terminationStatus == 0 else { return .missing }
+        guard let data = show(rev + ":./" + path, in: dir) else { return .missing }
         if data.count > CodeFiles.maxBytes { return .tooLarge }
         guard !data.contains(0), let text = String(data: data, encoding: .utf8) else { return .binary }
         return .text(text)
@@ -196,7 +200,7 @@ enum Git {
             .split(separator: "\n").map(String.init).filter { !$0.hasPrefix("(") }  // "(HEAD detached at …)"
         for line in run(["worktree", "list", "--porcelain"], in: dir).out.split(separator: "\n") {
             if line.hasPrefix("worktree ") {
-                s.worktrees.append(Worktree(path: String(line.dropFirst(9)), branch: "detached"))
+                s.worktrees.append(Worktree(path: own(String(line.dropFirst(9)), in: dir), branch: "detached"))
             } else if line.hasPrefix("branch refs/heads/"), let last = s.worktrees.popLast() {
                 s.worktrees.append(Worktree(path: last.path, branch: String(line.dropFirst(18))))
             }
@@ -209,7 +213,7 @@ enum Git {
     static func switchBranch(_ name: String, in dir: String) -> String? {
         let changes = run(["status", "--porcelain", "--untracked-files=no"], in: dir)
         guard changes.ok else { return changes.out }
-        if !changes.out.isEmpty { return "There are uncommitted changes in \(dir). Commit or stash them first." }
+        if !changes.out.isEmpty { return "There are uncommitted changes in \(dir.abbreviatingHome). Commit or stash them first." }
         let r = run(["switch", name], in: dir)
         return r.ok ? nil : r.out
     }
@@ -232,8 +236,11 @@ enum Git {
     static func mainCheckout(of dir: String) -> String? {
         let r = run(["rev-parse", "--path-format=absolute", "--git-common-dir"], in: dir)
         guard r.ok, r.out.hasSuffix("/.git") else { return nil }
-        return String(r.out.dropLast(5))
+        return own(String(r.out.dropLast(5)), in: dir)
     }
+
+    /// A path git printed for the repository `dir` is in.
+    private static func own(_ path: String, in dir: String) -> String { Far.at(dir).map { FarPath.here(path, on: $0.far.id) } ?? path }
 }
 
 extension String {

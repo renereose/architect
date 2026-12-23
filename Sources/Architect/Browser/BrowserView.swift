@@ -8,11 +8,17 @@ struct BrowserView: View {
     @State private var cards: [RuntimeCard] = []
 
     private var servers: [BrowserServer] {
-        Set(cards.flatMap(\.ports)).sorted().map { p in BrowserServer(name: cards.first { $0.ports.contains(p) }?.name ?? "Server", port: p, here: p) }
+        Set(cards.flatMap(\.ports)).sorted().prefix(computer == nil ? .max : 40).map { p in
+            BrowserServer(name: cards.first { $0.ports.contains(p) }?.name ?? "Server", port: p, here: computer.map { $0.ports[p] } ?? p)
+        }
     }
+
+    /// The paired one the project is on. Its servers are reached through the connection.
+    private var computer: RemoteComputer? { Remote.shared.computer(of: project.id) }
 
     var body: some View {
         let _ = model.paths[project.id] = project.path  // so the project's own browser setting applies to its next tab
+        let _ = computer.map { c in model.resolve[project.id] = { [weak c] in await c?.address($0) ?? $0 } }  // before its first tab is made
         BrowserContent(page: model.page(for: project.id), project: project.id, servers: servers) { task in
             if !project.tasks.contains(where: { $0.title == task.title }) { project.tasks.append(task) }
         }
@@ -24,6 +30,8 @@ struct BrowserView: View {
                         .filter { $0.name != "claude" }  // it listens on a port of its own that is not a page
                     if found != cards { cards = found }
                     let ports = Set(found.flatMap(\.ports))
+                    // A page also calls its other servers, so they are all brought here.
+                    if let computer { for p in ports.sorted().prefix(40) { _ = try? await computer.bring(p) } }
                     if !model.autoLoaded.contains(project.id), model.page(for: project.id).url == nil, ports.count == 1, let p = ports.first {
                         model.autoLoaded.insert(project.id)
                         model.page(for: project.id).go(String(p))

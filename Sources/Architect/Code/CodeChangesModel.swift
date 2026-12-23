@@ -59,7 +59,7 @@ final class CodeChangesModel: ObservableObject {
     func refresh(_ folder: String) async {
         if folder != root { root = folder; list = ChangeList(); leave(); picked = nil; problem = nil }
         let branch = base == .branchPoint
-        let (new, point) = await Task.detached { (CodeChanges.load(in: folder, branchPoint: branch), branch ? Git.branchPoint(in: folder) : nil) }.value
+        guard let (new, point) = await Task.detached(operation: { Far.sure { (CodeChanges.load(in: folder, branchPoint: branch), branch ? Git.branchPoint(in: folder) : nil) } }).value else { return }
         guard folder == root, branch == (base == .branchPoint) else { return }
         baseCommit = point?.base
         baseName = point?.name ?? ""

@@ -95,7 +95,7 @@ struct ContentView: View {
             ), tab: $tab)
             .id(id)
         } else if let key = RemoteKey(text: selectedProject), let computer = remote.computers.first(where: { $0.id == key.computer }) {
-            RemoteView(computer: computer).id(computer.id)
+            RemoteView(computer: computer, project: key.project.isEmpty ? nil : key.uuid, tab: $tab).id(computer.id)
         } else {
             EmptyState("folder", store.projects.isEmpty ? "No project yet. Add a folder to get started." : "No project selected. Pick one in the sidebar (⌘B shows it).",
                        action: ("Add Project Folder…", { showingImporter = true }))
