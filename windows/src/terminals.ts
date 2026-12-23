@@ -348,6 +348,7 @@ const marks: Record<string, [string, string]> = {
   idle: ["○", "Claude is waiting for a prompt"],
   exited: ["×", "Claude exited"],
 };
+const labels: Record<string, string> = { working: "Working", needsInput: "Needs input", done: "Ready", idle: "Ready", exited: "Exited" };
 /** In rising urgency: a project shows its most urgent one. */
 const urgency = ["idle", "working", "exited", "done", "needsInput"];
 
@@ -568,7 +569,9 @@ function draw() {
             show(o);
             redraw();
           }, "pick");
+          const status = kind(id);
           pick.append(tile(id), element("span", o.name), mark(id));
+          if (status && id === leaf.active) pick.append(element("span", labels[status], `work-label ${status}`));
           pick.dataset.key = `pane-${id}`;
           pick.title = `${o.name}\nDouble-click to rename, drag to another pane.`;
           if (id === leaf.active) pick.setAttribute("aria-current", "true");
