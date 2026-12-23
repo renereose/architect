@@ -599,6 +599,8 @@ function draw() {
       }),
       ...gaps.map((g) => divider(p, g)),
     );
+    // A narrow pane scrolls its tabs: keep the one that is shown in sight.
+    for (const tab of chrome.querySelectorAll(".t-tabs [aria-current]")) tab.parentElement!.scrollIntoView({ block: "nearest", inline: "nearest" });
     if (key) chrome.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`)?.focus();
   }
   const active = focused.get(p.id)!;

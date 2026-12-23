@@ -8,6 +8,10 @@ All notable changes are listed here, in the form of [Keep a Changelog](https://k
 
 - Settings › Remote access on the Mac: pair another computer, see how each paired one is connected, reconnect it or remove it.
 
+### Changed
+
+- Windows: the app looks like the Mac app: the same window layout, sidebar, header and tabs, controls, colors and type on every screen.
+
 ## [0.7.1] - 2026-12-23
 
 ### Changed

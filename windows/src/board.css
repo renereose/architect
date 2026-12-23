@@ -49,6 +49,7 @@
 .tsk-marks { display: flex; align-items: center; gap: var(--s-xs); min-width: 0; font-size: var(--t-tiny); color: var(--secondary); }
 .tsk-marks:first-child { gap: var(--s-s); min-height: 14px; }
 .tsk-marks:empty { display: none; }
+.tsk-marks:last-child:not(:first-child) { flex-wrap: wrap; } /* a full row of marks takes a second line rather than cutting each to nothing */
 .tsk-id { font: var(--t-tiny) var(--mono); color: var(--secondary); white-space: nowrap; }
 .tsk-mark { display: inline-flex; align-items: center; gap: var(--s-xxs); min-width: 0; overflow: hidden; white-space: nowrap; font-size: var(--t-tiny); color: var(--secondary); }
 .tsk-line-title { display: flex; align-items: baseline; gap: var(--s-s); font-size: var(--t-large); }

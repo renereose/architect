@@ -436,7 +436,7 @@ export class QuickOpen {
     const d = element("dialog", "", "code-dialog code-quick");
     d.setAttribute("aria-label", "Go to file");
     const input = element("input");
-    input.placeholder = "Go to file…";
+    input.placeholder = "Go to File…";
     input.setAttribute("aria-label", "Go to file");
     input.spellcheck = false;
     const list = element("div", "", "code-list");
@@ -452,6 +452,7 @@ export class QuickOpen {
       list.replaceChildren(
         ...results.map((path, i) => {
           const row = button(path.slice(path.lastIndexOf("/") + 1), () => choose(path), "code-row");
+          row.prepend(fileIcon(path.slice(path.lastIndexOf("/") + 1)));
           row.append(element("small", parentOf(path)));
           row.setAttribute("aria-selected", String(i === picked));
           return row;
