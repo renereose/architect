@@ -44,10 +44,11 @@ let section = "General";
 /** Brings what is drawn up to the values, without taking what is being typed. */
 let updates: (() => void)[] = [];
 
-export function openSettings() {
-  if (dialog.open) return dialog.close();
+export function openSettings(at?: unknown) {
+  if (typeof at === "string") section = at;
+  else if (dialog.open) return dialog.close();
   if (document.querySelector("dialog[open]")) return;
-  dialog.showModal();
+  if (!dialog.open) dialog.showModal();
   draw();
 }
 

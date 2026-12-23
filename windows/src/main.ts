@@ -28,7 +28,9 @@ import { storage } from "./storage";
 import { tabBar } from "./tabbar";
 import * as terminals from "./terminals";
 import { select as selectTheme, themes } from "./theme";
-import { button, confirm, count, element, fail, find, run } from "./ui";
+import { button, confirm, count, element, fail, find, iconButton, run } from "./ui";
+import { popup } from "./code-ui";
+import { icon } from "./icons";
 
 const views: Record<(typeof tabNames)[number], View> = {
   Overview: overview,
@@ -61,7 +63,6 @@ const hostOf = (t: Tab) => hosts[t] ?? panelHost;
 
 const header = find("#header");
 const page = find("#page");
-const add = find<HTMLButtonElement>("#add");
 const rename = find<HTMLDialogElement>("#rename");
 
 let projects: Project[] = [];
@@ -126,7 +127,7 @@ function render() {
     leave();
     header.replaceChildren();
     page.hidden = false;
-    return page.replaceChildren(element("h2", "No project selected"), element("p", "Pick one in the sidebar, or add a folder of this PC."), button("Add project folder…", () => add.click(), "primary"));
+    return page.replaceChildren(element("h2", "No project selected"), element("p", "Pick one in the sidebar, or add a folder of this PC."), button("Add Project Folder…", addFolder, "primary"));
   }
   page.hidden = !!p;
   if (!p) {
@@ -171,60 +172,115 @@ function leave() {
   shown = null;
 }
 
+/** Ids of the projects whose terminals are folded away. */
+const folded = new Set<string>(JSON.parse(localStorage.getItem("folded") ?? "[]"));
+
+function fold(id: string) {
+  if (!folded.delete(id)) folded.add(id);
+  localStorage.setItem("folded", JSON.stringify([...folded]));
+  render();
+}
+
 function sidebar(shown?: Project) {
-  find("#projects").replaceChildren(
-    ...projects.map((p) => {
-      const row = button(p.name, () => select(p.id));
-      row.title = p.worktree ?? p.path;
-      row.dataset.key = p.id;
-      if (p === shown) row.setAttribute("aria-current", "page");
-      const n = p.tasks.filter(isOpen).length;
-      if (n) row.append(element("small", String(n)));
-      row.append(terminals.projectMark(p.id));
-      const item = element("li");
-      item.append(row);
-      for (const t of terminals.all(p.id)) {
-        const line = button(t.name, () => (terminals.show(t), select(p.id, "Sessions")), "terminal");
-        line.prepend(terminals.mark(t.id));
-        line.dataset.key = t.id;
-        item.append(line);
-      }
-      return item;
-    }),
-  );
+  find("#projects").replaceChildren(...projects.map((p) => section(p, p === shown)));
+  storageRow();
+}
+
+/** A project in the sidebar: its row, then its terminals (App/SidebarView.swift). */
+function section(p: Project, current: boolean) {
+  const sessions = terminals.all(p.id);
+  const closed = folded.has(p.id);
+  const head = element("div", "", "project-row");
+  if (current) head.classList.add("current");
+  if (current && tab !== "Sessions") head.classList.add("selected");
+
+  const arrow = button("", () => fold(p.id), "fold");
+  arrow.append(icon(closed ? "right" : "down"));
+  arrow.disabled = !sessions.length;
+  arrow.setAttribute("aria-label", closed ? "Show terminals" : "Hide terminals");
+  arrow.dataset.key = `fold-${p.id}`;
+
+  const name = button("", () => select(p.id), "name");
+  name.title = p.worktree ?? p.path;
+  name.dataset.key = p.id;
+  if (current) name.setAttribute("aria-current", "page");
+  name.append(element("span", p.name));
+  if (closed && sessions.length) name.append(element("small", String(sessions.length)), terminals.projectMark(p.id));
+  const n = p.tasks.filter(isOpen).length;
+  if (n) name.append(Object.assign(element("span", String(n), "count"), { title: count(n, "open task") }));
+
+  const plus = iconButton("plus", `New terminal in ${p.name}`, () => newTerminal(p));
+  plus.dataset.key = `new-${p.id}`;
+  head.append(arrow, name, plus);
+  head.oncontextmenu = (e) => projectMenu(e, p);
+
+  const item = element("li");
+  item.append(head);
+  if (closed) return item;
+  for (const t of sessions) {
+    const kind = terminals.kindOf(t.id);
+    const line = button("", () => (terminals.show(t), select(p.id, "Sessions")), "terminal");
+    line.append(terminals.tile(t.id), element("span", t.name, "label"), terminals.mark(t.id));
+    line.dataset.key = t.id;
+    line.title = t.name;
+    if (kind === "needsInput") line.classList.add("asking");
+    if (current && tab === "Sessions" && terminals.focusedIn(p.id) === t.id) line.setAttribute("aria-current", "true");
+    item.append(line);
+  }
+  return item;
+}
+
+function projectMenu(e: MouseEvent, p: Project) {
+  const i = projects.indexOf(p);
+  popup(e, [
+    ["New Terminal", () => newTerminal(p)],
+    ["Reveal in File Explorer", () => run("reveal", { path: p.worktree ?? p.path })],
+    null,
+    ["Rename…", () => askName(p)],
+    ...(i > 0 ? ([["Move Up", () => change("move_project", { id: p.id, step: -1 })]] as [string, () => unknown][]) : []),
+    ...(i < projects.length - 1 ? ([["Move Down", () => change("move_project", { id: p.id, step: 1 })]] as [string, () => unknown][]) : []),
+    connected.get(p.id) === false ? ["Connect Claude Code…", () => askConnect(p)] : ["Disconnect from Claude Code", () => connect(p, false)],
+    null,
+    ["Remove from Architect…", () => remove(p)],
+  ]);
+}
+
+/** The free space at the bottom of the sidebar; it opens the Disk tab. */
+let drive: { free: number; total: number } | undefined;
+function storageRow() {
+  const row = find<HTMLButtonElement>("#storage");
+  const p = current();
+  row.hidden = !drive || !p;
+  if (!drive || !p) return;
+  const free = drive.free >= 1e12 ? `${(drive.free / 1e12).toFixed(2)} TB` : `${Math.round(drive.free / 1e9)} GB`;
+  const top = element("span");
+  top.append(icon("drive"), element("span", "Storage"), element("span", `${free} free`));
+  const bar = element("span", "", drive.free / drive.total < 0.1 ? "capacity low" : "capacity");
+  const used = element("i");
+  used.style.width = `${(1 - drive.free / drive.total) * 100}%`;
+  bar.append(used);
+  row.replaceChildren(top, bar);
+  row.onclick = () => select(p.id, "Disk");
+}
+async function readSpace() {
+  const drives = await invoke<{ free: number; total: number }[]>("storage_space").catch(() => null);
+  drive = drives?.[0]?.total ? drives[0] : undefined;
+  storageRow();
 }
 
 function heading(p: Project) {
   // A menu the owner has open stays: agents and terminals redraw the window at any time.
   if (header.dataset.project === p.id && header.querySelector("details[open]")) return drawTabs(p);
   header.dataset.project = p.id;
-  const menu = element("details", "", "menu");
-  const items = element("div");
-  const item = (label: string, action: () => unknown, disabled = false) => {
-    const b = button(label, () => ((menu.open = false), action()));
-    b.disabled = disabled;
-    items.append(b);
-  };
-  const i = projects.indexOf(p);
-  if (connected.get(p.id)) item("Disconnect from Claude Code", () => connect(p, false));
-  item("Rename…", () => askName(p));
-  item("Move up", () => change("move_project", { id: p.id, step: -1 }), i === 0);
-  item("Move down", () => change("move_project", { id: p.id, step: 1 }), i === projects.length - 1);
-  item("Remove…", () => remove(p));
-  menu.append(element("summary", "Project"), items);
-
-  const title = element("div", "", "name");
-  title.append(element("h2", p.name));
+  const title = element("div", p.name, "title");
   title.title = p.worktree ?? p.path;
-  const side = button("☰", toggleSidebar);
-  side.setAttribute("aria-label", "Show or hide the sidebar");
-  side.title = "Sidebar (Ctrl+B)";
-  side.dataset.key = "sidebar";
   const tabs = element("div", "", "tabbar");
-  side.hidden = remote; // the Mac has its own
-  header.replaceChildren(side, title, branchMenu(p), tabs);
-  if (connected.get(p.id) === false) header.append(button("Connect Claude Code…", () => askConnect(p)));
-  header.append(button("New task", () => editTask(p, null, app), "primary"), menu);
+  header.replaceChildren(title, branchMenu(p), tabs);
+  if (document.body.classList.contains("nosidebar") && !remote) {
+    const side = iconButton("sidebar", "Show sidebar (Ctrl+B)", toggleSidebar);
+    side.dataset.key = "sidebar";
+    header.prepend(side);
+  }
   drawTabs(p); // last: what is left of the row is its width
 }
 
@@ -349,7 +405,7 @@ async function remove(p: Project) {
   await change("remove_project", { id: p.id });
 }
 
-add.onclick = async () => {
+async function addFolder() {
   const path = await open({ directory: true, title: "Add a project folder" });
   if (!path) return;
   const known = projects.length;
@@ -358,7 +414,7 @@ add.onclick = async () => {
   select(id, "Tasks");
   const p = current()!;
   if (projects.length > known && !(await invoke<boolean>("is_connected", { id }))) await askConnect(p);
-};
+}
 
 for (const cancel of document.querySelectorAll<HTMLElement>("dialog .cancel")) cancel.onclick = () => cancel.closest("dialog")!.close();
 
@@ -387,7 +443,7 @@ addCommands(
     { id: "project.previous", title: "Previous Project", keys: "ctrl+alt+up", when: has, run: () => step(-1) },
     { id: "plugins.reload", title: "Reload Plugins", run: loadPlugins },
     { id: "plugins.export", title: "Export My Setup as a Plugin…", run: exportSetup },
-    { id: "project.add", title: "Add Project Folder…", run: () => add.click() },
+    { id: "project.add", title: "Add Project Folder…", run: addFolder },
     ...tabNames.map((name, i) => ({ id: `tab.${tabIds[i]}`, title: name, keys: i < 9 ? `ctrl+${i + 1}` : undefined, when: has, run: () => select(current()!.id, name) })),
   ].filter((c) => !known.has(c.id)), // a tab's own module knows better
 );
@@ -428,8 +484,13 @@ addEventListener(
 
 // MARK: the window
 
-setupSidebar();
+setupSidebar(() => render());
+find("#settings").append(icon("gear"));
 find("#settings").onclick = openSettings;
+find("#hide-sidebar").append(icon("sidebar"));
+find("#hide-sidebar").onclick = toggleSidebar;
+find("#add").append(icon("plus"));
+find("#add").onclick = (e) => popup(e as MouseEvent, [["Add Project Folder…", addFolder], ["Pair Another Computer…", () => openSettings("Remote access")]]);
 onSettings(() => projects.length && render());
 // settings.json may have been edited by hand.
 addEventListener("focus", () => loadSettings().catch(fail));
@@ -481,7 +542,7 @@ window.architect = {
     away = true;
     render();
   },
-  addProject: () => add.click(),
+  addProject: addFolder,
   unsaved: hasUnsaved,
   run(id) {
     const c = commands.find((c) => c.id === id);
@@ -511,6 +572,8 @@ try {
   setupPlugins().catch(fail);
   projectsChanged(projects);
   checkForUpdates().catch(console.warn); // offline is fine
+  readSpace();
+  setInterval(readSpace, 600_000);
   terminals.onChange(() => isDragging() || render());
   await terminals.restore(projects).catch(fail);
   render();
@@ -525,6 +588,6 @@ try {
     await message(`projects.json could not be read. It was kept as ${aside}, and Architect started empty.`, { title: "Architect", kind: "warning" });
   }
 } catch (error) {
-  add.disabled = true;
+  find<HTMLButtonElement>("#add").disabled = true;
   page.replaceChildren(element("h2", "Architect can't start"), element("p", String(error)));
 }

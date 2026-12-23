@@ -9,7 +9,8 @@ import * as tree from "./panes-layout";
 import { remote } from "./remote";
 import { forget, remember, resumeList } from "./resume";
 import { onSettings, setSetting, setting } from "./settings";
-import { button, confirm, element, fail, find } from "./ui";
+import type { IconName } from "./icons";
+import { button, confirm, element, emptyState, fail, find, iconButton } from "./ui";
 import { onTheme } from "./theme";
 import { type Screen, screen } from "./xterm";
 import "./terminals.css";
@@ -357,6 +358,16 @@ function kind(id: string) {
   return w.status === "exited" && w.seen ? undefined : w.status;
 }
 
+export const kindOf = (id: string) => kind(id);
+export const focusedIn = (of: string) => focused.get(of);
+/** The small icon of what runs in a terminal (Terminal/PromptTile.swift). */
+export function tile(id: string) {
+  const k = kind(id);
+  const e = element("span", k ? "✱" : ">_", `tile${k ? " claude" : ""}${k === "needsInput" || k === "done" ? ` ${k}` : ""}`);
+  e.setAttribute("aria-hidden", "true");
+  return e;
+}
+
 function glyph(kind: string | undefined, label = kind && marks[kind][1]) {
   if (!kind) return "";
   const e = element("span", marks[kind][0], `work ${kind}`);
@@ -415,7 +426,7 @@ addEventListener("focus", () => {
 const at = (share: number, add = 0) => `calc(${share * 100}% + ${add}px)`;
 const place = (e: HTMLElement, r: tree.Rect, top = 0) =>
   Object.assign(e.style, { left: at(r.x, 3), top: at(r.y, 3 + top), width: at(r.w, -6), height: at(r.h, -6 - top) });
-const HEADER = 30;
+const HEADER = 34;
 
 /** A tab dragged onto a pane: among its tabs, or with an edge as a pane of its own there. */
 function drag(start: PointerEvent, id: string, frames: [tree.Leaf, HTMLElement][]) {
@@ -503,10 +514,8 @@ function divider(p: Project, g: tree.Gap) {
   return d;
 }
 
-const tool = (text: string, label: string, action: () => unknown) => {
-  const b = button(text, action);
-  b.title = label;
-  b.setAttribute("aria-label", label);
+const tool = (name: IconName, label: string, action: () => unknown) => {
+  const b = iconButton(name, label, action);
   b.dataset.key = `tool-${label}`;
   return b;
 };
@@ -522,8 +531,7 @@ function draw() {
     // Once per project, so that the list is not read again at every change.
     if (empty.dataset.project !== p.id || drawn !== "") {
       empty.dataset.project = p.id;
-      const start = button("New Terminal", () => add(p), "primary");
-      empty.replaceChildren(element("p", "No terminal open in this project."), start, resumeList(p, (id) => !!get(id)));
+      empty.replaceChildren(emptyState("terminal", "No terminal open in this project.", ["New Terminal", () => add(p)]), resumeList(p, (id) => !!get(id)));
       drawn = "";
     }
     return;
@@ -559,27 +567,27 @@ function draw() {
           const pick = button("", () => {
             show(o);
             redraw();
-          });
-          pick.append(mark(id), o.name);
+          }, "pick");
+          pick.append(tile(id), element("span", o.name), mark(id));
           pick.dataset.key = `pane-${id}`;
           pick.title = `${o.name}\nDouble-click to rename, drag to another pane.`;
           if (id === leaf.active) pick.setAttribute("aria-current", "true");
           pick.ondblclick = () => rename(o);
           pick.onkeydown = (e) => e.key === "F2" && rename(o);
           pick.onpointerdown = (e) => drag(e, id, frames);
-          tab.append(pick, tool("×", `End ${o.name}`, () => close(o)));
+          tab.append(pick, tool("close", `End ${o.name}`, () => close(o)));
           tabs.append(tab);
         }
         const here = (place: "here" | "right" | "bottom") => () => {
           focused.set(p.id, leaf.active);
           add(p, place);
         };
-        bar.append(tabs, tool("+", "New terminal", here("here")), element("span", "", "space"));
-        bar.append(tool("Resume…", "Resume a Claude session", () => showResume(p)));
-        bar.append(tool("◫", "Split right", here("right")), tool("⊟", "Split down", here("bottom")));
-        if (zoom) bar.append(tool("Unzoom", "Unzoom pane", toggleZoom));
+        bar.append(tabs, tool("plus", "New terminal", here("here")), element("span", "", "space"));
+        bar.append(tool("history", "Resume a Claude session", () => showResume(p)));
+        bar.append(tool("split-right", "Split right (Ctrl+Shift+D)", here("right")), tool("split-down", "Split down (Ctrl+Shift+E)", here("bottom")));
+        if (zoom) bar.append(tool("unzoom", "Unzoom pane", toggleZoom));
         else if (rects.length > 1) {
-          bar.append(tool("⊠", "Close pane; its terminals keep running", () => change((t) => tree.closePane(t, leaf.active))));
+          bar.append(tool("close", "Close pane; its terminals keep running", () => change((t) => tree.closePane(t, leaf.active))));
         }
         for (const b of bar.querySelectorAll<HTMLElement>("[data-key^=tool-]")) b.dataset.key += `-${leaf.tabs[0]}`;
         frame.append(bar);

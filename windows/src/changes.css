@@ -41,7 +41,9 @@
 }
 
 /* The branch menu in the header. */
-.branch summary { max-width: 260px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.branch summary { max-width: 260px; padding: 0 var(--s-s); font: var(--t-body) var(--mono); }
+.branch summary span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.branch summary svg.icon:last-child { font-size: var(--t-tiny); }
 .branch.menu div { left: 0; right: auto; grid-template-columns: minmax(0, 1fr) auto; min-width: 220px; max-width: 360px; max-height: 60vh; overflow-y: auto; }
 .branch.menu div > * { grid-column: 1 / -1; overflow-wrap: anywhere; }
 .branch.menu div small { padding: 4px 10px 0; }
