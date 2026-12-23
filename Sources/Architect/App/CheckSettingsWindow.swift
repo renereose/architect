@@ -74,6 +74,10 @@ extension Check {
               find("zoom") == ["zoomer": ["zoomer.level"]] else { return "run-time section: \(sections.map(\.id))" }
         // a custom pane in one line
         return MainActor.assumeIsolated {
+            for words in ["remote access", "pair computer", "windows pc"] {
+                let found = SettingsSearch.results(words, sections: SettingsSection.fixed, declarations: [], panes: SettingsPanes.shared.all, hidden: [])
+                guard found.map(\.id) == ["remote"] else { return "\(words): \(found.map(\.id))" }
+            }
             SettingsPanes.shared.add(SettingsPane(id: "check.pane", section: "plugins", title: "Installed", icon: "shippingbox") { Text("x") })
             defer { SettingsPanes.shared.remove(id: "check.pane") }
             return SettingsPanes.shared.panes(in: "plugins").map(\.id) == ["plugins.list", "check.pane"] && SettingsPanes.shared.handledKeys == ["keys", "general.tabOrder", "general.hiddenTabs"] ? nil : "custom pane: \(SettingsPanes.shared.handledKeys)"

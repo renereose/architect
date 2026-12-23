@@ -6,7 +6,7 @@ you sit.
 ## Pairing
 
 1. On the PC: Settings › Remote access › Start pairing. It shows six digits for two minutes.
-2. On the Mac: the + over the sidebar › Pair Another Computer… Type the digits.
+2. On the Mac: Settings › Remote access › Pair Another Computer…, or the + over the sidebar. Type the digits.
 
 Both have to be on the same network for that. From elsewhere, copy the long code on the PC and paste it on the Mac.
 Pairing is done once; from then on the Mac connects by itself, at home and away, as long as the PC is on and you are

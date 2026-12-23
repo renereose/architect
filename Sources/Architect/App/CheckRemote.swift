@@ -143,31 +143,41 @@ extension Check {
         _ = js("await window.__TAURI_INTERNALS__.invoke('stop_terminals')")
         let removed: Bool? = wait { await Remote.shared.remove(c); return Remote.shared.computers.isEmpty && Remote.selected == nil }
         guard removed == true else { return "removing it" }
+        if let shots = ProcessInfo.processInfo.environment["ARCHITECT_CHECK_SHOTS"] { settings(shots + "/remote-settings-none.png") }
         print(String(format: "  paired and its projects listed in %.1fs, a call takes %.1f ms", time, speed))
         return nil
     }
 
-    /// Pictures of the Mac's side, from a window outside the screen.
+    /// Writes a picture of a view, from a window outside the screen.
+    @MainActor private static func picture(_ view: some View, _ size: NSSize, _ file: String) {
+        let w = NSWindow(contentRect: NSRect(origin: NSPoint(x: -6000, y: 0), size: size), styleMask: .borderless, backing: .buffered, defer: false)
+        w.isReleasedWhenClosed = false
+        w.contentView = NSHostingView(rootView: view.environment(\.colorScheme, .dark))
+        w.setFrameOrigin(NSPoint(x: -6000, y: 0))
+        w.orderFrontRegardless()
+        _ = until(3) { false }
+        // Web pages stay empty in it.
+        if let v = w.contentView, let bits = v.bitmapImageRepForCachingDisplay(in: v.bounds) {
+            v.cacheDisplay(in: v.bounds, to: bits)
+            try? bits.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: file))
+        }
+        w.close()
+    }
+
+    /// Settings › Remote access.
+    @MainActor private static func settings(_ file: String) {
+        let section = SettingsSection.fixed.first { $0.id == "remote" }!
+        picture(SettingsSectionView(section: section, project: nil, projectName: nil).background(Theme.bg), NSSize(width: 740, height: 340), file)
+    }
+
+    /// Pictures of the Mac's side.
     @MainActor private static func looks(_ c: RemoteComputer, _ folder: String) {
         let model = BrowserModel(store: { _ in .nonPersistent() }), page = c.page.view, before = page.superview
         Remote.shared.browser = model
-        func picture(_ view: some View, _ size: NSSize, _ name: String) {
-            let w = NSWindow(contentRect: NSRect(origin: NSPoint(x: -6000, y: 0), size: size), styleMask: .borderless, backing: .buffered, defer: false)
-            w.isReleasedWhenClosed = false
-            w.contentView = NSHostingView(rootView: view.environmentObject(model).environment(\.colorScheme, .dark))
-            w.setFrameOrigin(NSPoint(x: -6000, y: 0))
-            w.orderFrontRegardless()
-            _ = until(3) { false }
-            // Web pages stay empty in it.
-            if let v = w.contentView, let bits = v.bitmapImageRepForCachingDisplay(in: v.bounds) {
-                v.cacheDisplay(in: v.bounds, to: bits)
-                try? bits.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(folder)/\(name).png"))
-            }
-            w.close()
-        }
         let side = VStack(alignment: .leading) { RemoteSection(computer: c); Spacer() }.padding(8).frame(width: 250)
-        picture(HStack(spacing: 0) { side; RemoteView(computer: c) }.background(Theme.window), NSSize(width: 1300, height: 760), "remote-browser")
-        picture(PairView(), NSSize(width: 520, height: 420), "remote-pair")
+        picture(HStack(spacing: 0) { side; RemoteView(computer: c) }.background(Theme.window).environmentObject(model), NSSize(width: 1300, height: 760), "\(folder)/remote-browser.png")
+        picture(PairView(), NSSize(width: 520, height: 420), "\(folder)/remote-pair.png")
+        settings("\(folder)/remote-settings.png")
         before?.addSubview(page)
         page.frame = before?.bounds ?? page.frame
     }

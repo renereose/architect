@@ -21,11 +21,7 @@ struct RemoteSection: View {
             ForEach(computer.projects) { row($0) }
         }
         .opacity(computer.state == .online ? 1 : 0.6)
-        .confirmationDialog("Remove \(computer.name)?", isPresented: $removing) {
-            Button("Remove", role: .destructive) { Task { await Remote.shared.remove(computer) } }
-        } message: {
-            Text("This Mac can't connect to it any more until you pair them again. Its projects and terminals stay as they are.")
-        }
+        .confirmRemoval(of: computer, isPresented: $removing)
     }
 
     private func row(_ p: RemoteProject) -> some View {
@@ -40,5 +36,16 @@ struct RemoteSection: View {
         .hoverRow(selected: current)
         .keyRow { selectedProject = key }
         .help(p.path)
+    }
+}
+
+extension View {
+    /// Asks before a computer is no longer paired. Used by the sidebar and by Settings.
+    func confirmRemoval(of computer: RemoteComputer, isPresented: Binding<Bool>) -> some View {
+        confirmationDialog("Remove \(computer.name)?", isPresented: isPresented) {
+            Button("Remove", role: .destructive) { Task { await Remote.shared.remove(computer) } }
+        } message: {
+            Text("This Mac can't connect to it any more until you pair them again. Its projects and terminals stay as they are.")
+        }
     }
 }

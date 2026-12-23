@@ -4,6 +4,10 @@ All notable changes are listed here, in the form of [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Added
+
+- Settings › Remote access on the Mac: pair another computer, see how each paired one is connected, reconnect it or remove it.
+
 ## [0.7.1] - 2026-12-23
 
 ### Changed
