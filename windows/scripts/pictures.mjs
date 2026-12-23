@@ -1,15 +1,23 @@
 // Runs the built app on Windows on a demo project, checks that its window (which has no title bar of Windows) moves,
-// resizes, snaps, minimizes and closes with a real mouse, and photographs it for the docs:
+// resizes, maximizes and minimizes with a real mouse, and photographs it for the docs:
 //   node scripts/pictures.mjs <path of the app> <folder for the pictures>
+// Pictures of more than the screen need a build that lets a script in, which a released one does not:
+//   node scripts/pictures.mjs config > pictures.conf.json && npm run tauri build -- --no-bundle --config pictures.conf.json
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync, appendFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
+if (process.argv[2] === "config") {
+  const config = JSON.parse(readFileSync("src-tauri/tauri.windows.conf.json", "utf8"));
+  config.app.windows[0].additionalBrowserArgs = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-debugging-port=9222";
+  console.log(JSON.stringify({ app: config.app }));
+  process.exit(0);
+}
 const exe = resolve(process.argv[2]), out = resolve(process.argv[3]);
 mkdirSync(out, { recursive: true });
 const home = mkdtempSync(join(tmpdir(), "arc-")), code = "C:\\Projects", shop = join(code, "acme-shop"), notes = join(code, "notes-api");
-const env = { ...process.env, ARCHITECT_HOME: home, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=9222" };
+const env = { ...process.env, ARCHITECT_HOME: home };
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
 // MARK: the demo
@@ -172,16 +180,8 @@ const expect = (what, ok, saw) => (console.log(`${ok ? "ok" : "FAILED"}: ${what}
 const desktop = (name) => ps(`$s = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $b = New-Object System.Drawing.Bitmap $s.Width, $s.Height
 $g = [System.Drawing.Graphics]::FromImage($b); $g.CopyFromScreen(0, 0, 0, 0, $b.Size); $b.Save('${join(out, name)}')`);
 
-try {
-  let page;
-  for (let i = 0; i < 80 && !page; i++) {
-    await sleep(500);
-    page = await fetch("http://127.0.0.1:9222/json/list").then((r) => r.json()).then((l) => l.find((t) => t.type === "page"), () => undefined);
-  }
-  if (!page) {
-    desktop("desktop-failed.png");
-    throw new Error(`the app's window did not open for debugging (the app ${app.exitCode === null ? "runs" : `ended with ${app.exitCode}`}): ${JSON.stringify(window_())}`);
-  }
+/** The pictures of the docs, through the debugging port. */
+async function photograph(page) {
   const ws = new WebSocket(page.webSocketDebuggerUrl), waiting = new Map();
   await new Promise((ok, fail) => ((ws.onopen = ok), (ws.onerror = fail)));
   let id = 0;
@@ -193,27 +193,6 @@ try {
     return result.result.value;
   };
   await sleep(2500);
-
-  // The window. The header has empty room to drag at, left of the tabs or between them and the window's buttons.
-  let w = window_("[U]::ShowWindow($h, 9) | Out-Null; [U]::SetForegroundWindow($h) | Out-Null; [U]::MoveWindow($h, 80, 60, 1300, 800, $true) | Out-Null; Start-Sleep -Milliseconds 600");
-  desktop("desktop.png");
-  const spot = JSON.parse(await js(`const r=q(".side-top").getBoundingClientRect(),d=devicePixelRatio;return JSON.stringify({x:(r.x+14)*d,y:(r.y+r.height/2)*d,buttons:[...document.querySelectorAll(".window-buttons button")].map(b=>{const c=b.getBoundingClientRect();return[(c.x+c.width/2)*d,(c.y+c.height/2)*d]})})`));
-  console.log("window", w, spot);
-  const buttons = (i) => [Math.round(w.x + spot.buttons[i][0]), Math.round(w.y + spot.buttons[i][1])];
-  let was = w;
-  w = window_(`Drag ${Math.round(w.x + spot.x)} ${Math.round(w.y + spot.y)} 120 70`);
-  expect("dragging the top moves the window", Math.abs(w.x - was.x - 120) < 20 && Math.abs(w.y - was.y - 70) < 20 && w.w === was.w, w);
-  was = w;
-  w = window_(`Drag ${w.x + w.w - 2} ${w.y + Math.round(w.h / 2)} -140 0`);
-  expect("dragging its edge resizes it", w.w < was.w - 80 && w.h === was.h, w);
-  w = window_("[U]::MoveWindow($h, 80, 60, 1300, 800, $true) | Out-Null; Start-Sleep -Milliseconds 600");
-  const max = window_(`Click ${buttons(1).join(" ")}; Start-Sleep -Milliseconds 900`);
-  expect("Maximize fills the screen", max.big, max);
-  desktop("desktop-maximized.png");
-  w = window_("[U]::ShowWindow($h, 9) | Out-Null; Start-Sleep -Milliseconds 600");
-  const gone = window_(`Click ${buttons(0).join(" ")}; Start-Sleep -Milliseconds 900`);
-  expect("Minimize hides it", gone.small, gone);
-  w = window_("[U]::ShowWindow($h, 9) | Out-Null; [U]::MoveWindow($h, 20, 20, 1360, 860, $true) | Out-Null; Start-Sleep -Milliseconds 900");
 
   // Real terminals, with what Claude's hooks say in each.
   const project = JSON.parse(readFileSync(join(home, "projects.json"), "utf8"))[0].id, call = `window.__TAURI_INTERNALS__.invoke`;
@@ -258,6 +237,37 @@ try {
   await sleep(1500);
   desktop("desktop-tasks.png");
   await js(`await ${call}("stop_terminals")`).catch(() => {});
+  ws.close();
+}
+
+try {
+  // The window, whose rectangle has 8 pixels of shadow on each side. Its buttons are the page's own.
+  await sleep(15000);
+  const top = 18, button = (w, i) => `${w.x + w.w - 8 - 23 - 46 * i} ${w.y + top}`;
+  const place = "[U]::MoveWindow($h, 80, 60, 1300, 800, $true) | Out-Null; Start-Sleep -Milliseconds 900";
+  let was = window_(`[U]::ShowWindow($h, 9) | Out-Null; [U]::SetForegroundWindow($h) | Out-Null; ${place}`), w;
+  desktop("desktop.png");
+  w = window_(`Drag ${was.x + 60} ${was.y + top} 120 70`);
+  expect("dragging the top moves the window", Math.abs(w.x - was.x - 120) < 20 && Math.abs(w.y - was.y - 70) < 20 && w.w === was.w, w);
+  was = w;
+  w = window_(`Drag ${was.x + was.w - 5} ${was.y + 400} -140 0`);
+  expect("dragging its edge resizes it", w.w < was.w - 80 && w.h === was.h, w);
+  was = window_(place);
+  w = window_(`Click ${button(was, 1)}; Start-Sleep -Milliseconds 900`);
+  expect("Maximize fills the screen", w.big, w);
+  desktop("desktop-maximized.png");
+  was = window_(`[U]::ShowWindow($h, 9) | Out-Null; ${place}`);
+  w = window_(`Click ${button(was, 2)}; Start-Sleep -Milliseconds 900`);
+  expect("Minimize hides it", w.small, w);
+  window_(`[U]::ShowWindow($h, 9) | Out-Null; ${place}`);
+
+  let page;
+  for (let i = 0; i < 10 && !page; i++) {
+    await sleep(500);
+    page = await fetch("http://127.0.0.1:9222/json/list").then((r) => r.json()).then((l) => l.find((t) => t.type === "page"), () => undefined);
+  }
+  if (!page) console.log("this build lets no script in, so only the screen was photographed");
+  else await photograph(page);
 } finally {
   app.kill();
 }

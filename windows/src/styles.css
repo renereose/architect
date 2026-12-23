@@ -112,6 +112,8 @@ progress { appearance: none; height: 6px; border: 0; border-radius: 3px; overflo
 progress::-webkit-progress-bar { background: var(--line); }
 progress::-webkit-progress-value { background: var(--secondary); }
 :focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 75%, transparent); outline-offset: 0; }
+/* The board takes the keys as soon as it shows: that is no choice of the owner's to mark. Its cards mark the one keys act on. */
+[aria-label="Tasks"][tabindex="0"]:focus-visible { outline: none; }
 
 /* The window: sidebar, then the header over the tab's panel. */
 nav { display: flex; flex-direction: column; min-height: 0; min-width: 0; }

@@ -51,11 +51,9 @@ jobs:
         run: npm run tauri build
       - name: Check the built app
         run: node scripts/check.mjs src-tauri/target/release/architect.exe
-      - name: Check the window and photograph the app
+      - name: Check the window with a real mouse
         run: |
           Set-DisplayResolution -Width 1920 -Height 1080 -Force
-          # Web views of the step before would keep their settings, without the debugging port.
-          Get-Process msedgewebview2 -ErrorAction SilentlyContinue | Stop-Process -Force
           node scripts/pictures.mjs src-tauri/target/release/architect.exe pictures
       - uses: actions/upload-artifact@v4
         if: always()
