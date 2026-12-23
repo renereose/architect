@@ -5,7 +5,7 @@
 //! A connection belongs to a paired computer or is closed. On it the Mac opens one stream for each thing it wants. A
 //! stream starts with a line of JSON, `{"op": …}`, and is answered with a line of JSON, `{"ok": true}` or
 //! `{"error": "…"}`; what follows is up to the op. `port` is answered here: the stream is then a TCP connection to
-//! that port of the host's own localhost. All others go to the host's handler.
+//! that port of the host's own localhost, unless the computer may use only some folders. All others go to the host's handler.
 //!
 //! Pairing (pair.rs) puts the two keys in each other's link.json.
 
@@ -45,6 +45,8 @@ pub struct Peer {
     /// Its public key.
     pub id: String,
     pub name: String,
+    /// The folders of this computer it may use; None for all of it. The host's handler keeps to that.
+    pub folders: Option<Vec<String>>,
 }
 
 /// How a connection runs at the moment.
@@ -106,7 +108,13 @@ async fn within<T>(time: Duration, f: impl Future<Output = Result<T, String>>) -
     tokio::time::timeout(time, f).await.unwrap_or(Err("The other computer does not answer.".into()))
 }
 
-/// link.json: `{"secret": this computer's key, "paired": [{"id", "name"}]}`.
+/// link.json: `{"secret": this computer's key, "paired": [{"id", "name", "folders"}]}`; "folders" is there only for a
+/// computer that may not use everything. Whatever else it holds than a list of texts gives no folder at all.
+fn read_peer(p: &Value) -> Option<Peer> {
+    let folders = p.get("folders").map(|f| f.as_array().into_iter().flatten().filter_map(|f| Some(f.as_str()?.into())).collect());
+    Some(Peer { id: p["id"].as_str()?.into(), name: p["name"].as_str()?.into(), folders })
+}
+
 fn read_file(file: &Path) -> Result<(Option<SecretKey>, Vec<Peer>), String> {
     let fail = |e: String| format!("{} could not be read: {e}", file.display());
     let data = match std::fs::read(file) {
@@ -115,12 +123,16 @@ fn read_file(file: &Path) -> Result<(Option<SecretKey>, Vec<Peer>), String> {
     };
     let all: Value = serde_json::from_slice(&data).map_err(|e| fail(e.to_string()))?;
     let secret = all["secret"].as_str().and_then(unhex).and_then(|b| <[u8; 32]>::try_from(b).ok()).ok_or_else(|| fail("no key".into()))?;
-    let peers = all["paired"].as_array().into_iter().flatten().filter_map(|p| Some(Peer { id: p["id"].as_str()?.into(), name: p["name"].as_str()?.into() }));
+    let peers = all["paired"].as_array().into_iter().flatten().filter_map(read_peer);
     Ok((Some(SecretKey::from_bytes(&secret)), peers.collect()))
 }
 
 fn write_file(file: &Path, secret: &SecretKey, peers: &[Peer]) -> Result<(), String> {
-    let peers: Vec<Value> = peers.iter().map(|p| json!({ "id": p.id, "name": p.name })).collect();
+    let one = |p: &Peer| match &p.folders {
+        Some(folders) => json!({ "id": p.id, "name": p.name, "folders": folders }),
+        None => json!({ "id": p.id, "name": p.name }),
+    };
+    let peers: Vec<Value> = peers.iter().map(one).collect();
     let text = json!({ "secret": hex(&secret.to_bytes()), "paired": peers }).to_string();
     let new = file.with_extension("json.new");
     let _ = std::fs::remove_file(&new); // an old one could be readable by others
@@ -199,10 +211,27 @@ impl Link {
         write_file(&self.file, self.endpoint.secret_key(), &new)?;
         *peers = new;
         drop(peers);
-        for connection in self.live.lock().unwrap().remove(id).into_iter().flatten() {
-            connection.close(NOT_PAIRED.into(), b"not paired");
-        }
+        self.cut(id, NOT_PAIRED, b"not paired");
         Ok(())
+    }
+
+    /// Changes what a computer may use here. Its connections end, so nothing goes on that it may no longer do; it
+    /// connects again by itself.
+    pub fn set_folders(&self, id: &str, folders: Option<Vec<String>>) -> Result<(), String> {
+        let mut peers = self.peers.lock().unwrap();
+        let mut new = peers.clone();
+        new.iter_mut().find(|p| p.id == id).ok_or("That computer is not paired any more.")?.folders = folders;
+        write_file(&self.file, self.endpoint.secret_key(), &new)?;
+        *peers = new;
+        drop(peers);
+        self.cut(id, 0, b"its access changed");
+        Ok(())
+    }
+
+    fn cut(&self, id: &str, code: u32, why: &[u8]) {
+        for connection in self.live.lock().unwrap().remove(id).into_iter().flatten() {
+            connection.close(code.into(), why);
+        }
     }
 
     /// How the connection with a computer runs, when there is one.
@@ -265,6 +294,11 @@ impl Link {
                 let Ok(ask) = within(PATIENCE, read_line(&mut stream)).await else { return };
                 let Some(peer) = link.peer(&id) else { return };
                 if ask["op"] == "port" {
+                    // Any program of this computer may listen there, not only a server of those folders.
+                    if peer.folders.is_some() {
+                        let _ = write_line(&mut stream, &json!({ "error": "That computer shares only folders with this Mac, not its web servers." })).await;
+                        return;
+                    }
                     return serve_port(&ask, stream).await;
                 }
                 handler(peer, ask, stream).await;

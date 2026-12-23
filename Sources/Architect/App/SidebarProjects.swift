@@ -10,6 +10,8 @@ struct SidebarProjects: View {
     @Binding var tab: ProjectTab
     /// The paired computer they are on.
     var computer: RemoteComputer?
+    /// It shares only folders: no terminals there, and its list of projects is not this Mac's to change.
+    private var limited: Bool { computer?.limited == true }
     @State private var removing: Project?
     @State private var renaming: Project?
     @State private var configuring: Project?
@@ -85,7 +87,7 @@ struct SidebarProjects: View {
 
     private func section(_ project: Project) -> some View {
         let sessions = terminals.sessions(of: project.id)
-        let ended = terminals.resumable(project)
+        let ended = limited ? [] : terminals.resumable(project)
         let folded = collapsed.contains(project.id.uuidString)
         let current = selection == project.id
         return VStack(alignment: .leading, spacing: Space.xxs) {
@@ -114,14 +116,14 @@ struct SidebarProjects: View {
                 }
                 .frame(height: Height.control).contentShape(Rectangle())
                 .keyRow { selection = project.id }  // not a Button: a button would not let the row be dragged
-                if hovered == project.id { IconButton("plus", "New terminal in \(project.name)") { newTerminal(project) }.transition(.opacity) }
+                if hovered == project.id, !limited { IconButton("plus", "New terminal in \(project.name)") { newTerminal(project) }.transition(.opacity) }
             }
             .padding(.leading, Space.xxs).padding(.trailing, hovered == project.id ? 2 : 8)
             .hoverRow(selected: current && tab != .sessions, radius: Radius.m), "p:" + project.id.uuidString) { from in
                 if let id = UUID(uuidString: from) { store.projects = store.projects.moving(id, to: project.id) }
             }
             .onHover { on in withAnimation(Motion.fast) { if on { hovered = project.id } else if hovered == project.id { hovered = nil } } }
-            .contextMenu {
+            .contextMenu { if !limited {
                 Button("New Terminal") { newTerminal(project) }
                 if computer == nil { Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: project.activePath)]) } }
                 Divider()
@@ -130,13 +132,13 @@ struct SidebarProjects: View {
                 Button("Move Down") { store.moveProject(project.id, by: 1) }.disabled(project.id == store.projects.last?.id)
                 if computer == nil {
                     Button("Project Settings…") { configuring = project }
-                    ForEach(Remote.shared.computers.filter { $0.state == .online }) { c in
+                    ForEach(Remote.shared.computers.filter { $0.state == .online && !$0.limited }) { c in
                         Button("Continue on \(c.name)…") { continuing = Continuing(project: project, computer: c) }
                     }
                 }
                 Divider()
                 Button("Remove from Architect…", role: .destructive) { removing = project }
-            }
+            } }
             if !folded {
                 ForEach(sessions) { row($0, project) }
                 ForEach(ended) { c in

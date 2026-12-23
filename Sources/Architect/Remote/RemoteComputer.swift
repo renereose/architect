@@ -15,6 +15,8 @@ final class RemoteComputer: Identifiable {
     let name: String
     private(set) var state = State.connecting
     var route: Route?
+    /// It shares only some folders with this Mac (see `Far.limited`).
+    private(set) var limited = false
     /// Asks for a folder there, for a new project or one that goes on there.
     var choosing: FolderChoice?
 
@@ -56,6 +58,8 @@ final class RemoteComputer: Identifiable {
                     if Task.isCancelled || self.closed { return stream.end() }
                     self.far.use(stream)
                     try await self.store.there?.sync(roll: true)
+                    self.limited = self.far.limited
+                    if self.limited { self.forgetPorts() }
                     await self.terminals.farBegin(self.far)
                     if Task.isCancelled || self.closed { return }
                     self.tries = 0

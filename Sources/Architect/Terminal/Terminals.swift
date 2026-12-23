@@ -605,6 +605,7 @@ final class Terminals: ObservableObject {
     /// New shell in the project's folder, where the setting puts it unless `place` says: in the focused pane's place
     /// (the terminal that was there keeps running in the sidebar), or beside or below the pane `from` (or the focused one).
     func newTerminal(in project: UUID, _ place: Place? = nil, from: String? = nil) {
+        guard mayRun() else { return }
         let id = UUID().uuidString
         if let from { focused = from }
         put(id, place ?? Place(rawValue: Preferences.shared[.terminalNewPlacement]) ?? .here, in: project)
@@ -615,6 +616,7 @@ final class Terminals: ObservableObject {
     /// sidebar; it becomes a pane when picked there. Returns nil if the daemon could not be reached.
     @discardableResult
     func startClaude(in project: Project, prompt: String, with: String = "", name: String? = nil, task: UUID? = nil) -> String? {
+        guard mayRun() else { return nil }
         let id = UUID().uuidString
         if far != nil {
             let session = UUID().uuidString.lowercased()

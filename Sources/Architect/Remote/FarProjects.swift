@@ -79,6 +79,7 @@ final class FarProjects {
             fresh[id] = p
             known[id] = Self.there(p, id: id)
         }
+        far.limited = answer["limited"] as? Bool == true
         order = answer["order"] as? [String] ?? order
         hashes = (answer["hashes"] as? [String: String] ?? hashes).filter { known[$0.key] != nil }
         known = known.filter { order.contains($0.key) }

@@ -1,6 +1,7 @@
 // No console window next to the app on Windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod access;
 mod agents;
 mod board;
 mod code;
@@ -485,7 +486,7 @@ fn main() {
             runtime::browser_go, runtime::browser_do, runtime::browser_url, runtime::browser_close,
 
             // remote
-            remote::remote_state, remote::remote_pair, remote::remote_stop_pairing, remote::remote_remove, remote::remote_apply,
+            remote::remote_state, remote::remote_pair, remote::remote_access, remote::remote_check_access, remote::remote_stop_pairing, remote::remote_remove, remote::remote_apply,
             remote::remote_hide,
 
             // plugins

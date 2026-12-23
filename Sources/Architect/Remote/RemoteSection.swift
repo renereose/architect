@@ -14,7 +14,7 @@ struct RemoteSection: View {
                 .hoverRow(selected: selectedProject == RemoteKey(computer.id).text)
                 .keyRow { selectedProject = RemoteKey(computer.id).text }
                 .contextMenu {
-                    Button("Add Project…") { computer.chooseProject() }.disabled(computer.state != .online)
+                    if !computer.limited { Button("Add Project…") { computer.chooseProject() }.disabled(computer.state != .online) }
                     Button("Reconnect") { computer.connect() }.disabled(computer.state == .online)
                     Divider()
                     Button("Remove \(computer.name)…", role: .destructive) { removing = true }

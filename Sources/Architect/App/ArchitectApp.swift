@@ -185,7 +185,7 @@ struct ArchitectApp: App {
     private var openFile: String? { tab == .code ? project.flatMap { code.state($0.activePath).active } : nil }
 
     private func newTerminal(_ place: Terminals.Place) {
-        guard let project else { return }
+        guard let project, terminals.front.mayRun() else { return }
         tab = .sessions
         terminals.front.newTerminal(in: project.id, place == .here ? nil : place)  // nil: where the placement setting says
     }

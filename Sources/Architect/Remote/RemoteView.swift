@@ -48,6 +48,9 @@ struct RemoteView: View {
     private var words: some View {
         VStack(spacing: Space.m) {
             switch computer.state {
+            case .online where computer.limited:
+                Text(store.projects.isEmpty ? "No project is in the folders \(computer.name) shares with this Mac" : "Pick a project of \(computer.name) in the sidebar").foregroundStyle(Theme.secondary)
+                Text("What this Mac may use is set there, in Settings › Remote access.").font(.ui(.caption)).foregroundStyle(Theme.secondary)
             case .online:
                 Text(store.projects.isEmpty ? "No projects on \(computer.name) yet" : "Pick a project of \(computer.name) in the sidebar").foregroundStyle(Theme.secondary)
                 Button("Add Project…") { computer.chooseProject() }

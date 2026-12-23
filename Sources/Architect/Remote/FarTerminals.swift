@@ -4,6 +4,7 @@ import AppKit
 extension Terminals {
     /// Its terminals as this Mac lists its own. Nil without a connection.
     func farList(_ far: Far) async -> [SessionInfo]? {
+        if far.limited { return [] }
         guard let all = try? await far.ask("list_terminals") as? [[String: Any]] else { return nil }
         return all.compactMap { t in
             guard let id = t["id"] as? String, let project = t["project"] as? String else { return nil }
@@ -17,9 +18,16 @@ extension Terminals {
         }
     }
 
+    /// False, after saying why, when the computer shares only folders with this Mac.
+    func mayRun() -> Bool {
+        guard let far, far.limited else { return true }
+        Toast.shared.show("\(Remote.shared.computer(far)?.name ?? "That computer") shares only some folders with this Mac, so terminals and Claude can't run there.", icon: "lock")
+        return false
+    }
+
     /// The computer is connected: what Claude does in each terminal, then the terminals.
     func farBegin(_ far: Far) async {
-        let all = (try? await far.ask("work_statuses")) as? [String: String] ?? [:]
+        let all = far.limited ? [:] : (try? await far.ask("work_statuses")) as? [String: String] ?? [:]
         for (id, s) in all { if let s = WorkState.Status(far: s) { set(WorkState(status: s), of: id) } }
         await refresh()
     }

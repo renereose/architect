@@ -164,7 +164,7 @@ final class Store: ObservableObject {
     /// Installs the hooks in a project's folder, or one that became its active worktree, unless that is switched off.
     func installHooks(in path: String, claude: String) {
         if let far {
-            guard Preferences.shared.connectClaude, let own = projects.first(where: { $0.activePath == path }).flatMap({ far.project($0.id) }) else { return }
+            guard Preferences.shared.connectClaude, !far.limited, let own = projects.first(where: { $0.activePath == path }).flatMap({ far.project($0.id) }) else { return }
             Task {  // the computer connects the folder it works in, so it has to know that first
                 try? await there?.sync()
                 _ = try? await far.ask("set_connected", ["id": own, "on": true])

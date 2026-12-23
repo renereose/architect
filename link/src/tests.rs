@@ -35,18 +35,18 @@ fn wrong(number: &str) -> String {
 }
 
 async fn pair(host: &Link, mac: &Link) {
-    host.start_pairing("PC");
+    host.start_pairing("PC", None);
     mac.pair(Some(host.endpoint.addr()), &number(host), "Mac").await.unwrap();
 }
 
 #[tokio::test]
 async fn pairs_with_the_number_and_talks() {
     let (host, mac) = two().await;
-    host.start_pairing(" My\nPC ");
+    host.start_pairing(" My\nPC ", None);
     let typed = number(&host);
     let peer = mac.pair(Some(host.endpoint.addr()), &format!("{} {}", &typed[..3], &typed[3..]), "Mac").await.unwrap();
-    assert_eq!(peer, Peer { id: host.id(), name: "MyPC".into() });
-    assert_eq!(host.offer(), Offer::Paired(Peer { id: mac.id(), name: "Mac".into() }));
+    assert_eq!(peer, Peer { id: host.id(), name: "MyPC".into(), folders: None });
+    assert_eq!(host.offer(), Offer::Paired(Peer { id: mac.id(), name: "Mac".into(), folders: None }));
     // The number is used up.
     let third = Link::start(&home(), true).await.unwrap();
     assert!(third.pair(Some(host.endpoint.addr()), &typed, "Other").await.is_err());
@@ -75,7 +75,7 @@ async fn three_wrong_numbers_end_it() {
     let (host, mac) = two().await;
     let at = Some(host.endpoint.addr());
     assert!(mac.pair(at.clone(), "123456", "Mac").await.unwrap_err().contains("Start Pairing"), "not started");
-    host.start_pairing("PC");
+    host.start_pairing("PC", None);
     for left in [2, 1, 0] {
         let shown = number(&host);
         assert_eq!(mac.pair(at.clone(), &wrong(&shown), "Mac").await.unwrap_err(), "That is not the number.");
@@ -86,7 +86,7 @@ async fn three_wrong_numbers_end_it() {
     }
     assert_eq!(host.offer(), Offer::TooManyTries);
     assert!(host.peers().is_empty() && mac.peers().is_empty());
-    host.start_pairing("PC");
+    host.start_pairing("PC", None);
     host.pairing.lock().unwrap().as_mut().unwrap().until = std::time::Instant::now();
     assert_eq!(host.offer(), Offer::TooLate);
     assert!(mac.pair(at, "123456", "Mac").await.is_err());
@@ -96,7 +96,7 @@ async fn three_wrong_numbers_end_it() {
 #[tokio::test]
 async fn a_broken_off_attempt_counts() {
     let (host, mac) = two().await;
-    host.start_pairing("PC");
+    host.start_pairing("PC", None);
     let shown = number(&host);
     let connection = mac.connect(host.endpoint.addr(), PAIR).await.unwrap();
     let (send, recv) = connection.open_bi().await.unwrap();
@@ -112,7 +112,7 @@ async fn a_broken_off_attempt_counts() {
 async fn someone_in_between_gets_nothing() {
     let (host, mac) = two().await;
     let middle = Link::start(&home(), true).await.unwrap();
-    host.start_pairing("PC");
+    host.start_pairing("PC", None);
     let relay = {
         let (middle, to) = (middle.clone(), host.endpoint.addr());
         tokio::spawn(async move {
@@ -132,7 +132,7 @@ async fn someone_in_between_gets_nothing() {
 #[tokio::test]
 async fn the_long_code_works_and_is_checked() {
     let (host, mac) = two().await;
-    host.start_pairing("PC");
+    host.start_pairing("PC", None);
     let Offer::Open { code, .. } = host.offer() else { panic!() };
     let at = Some(host.endpoint.addr());
     let bad = format!("{}{}", &code[..code.len() - 1], if code.ends_with('0') { "1" } else { "0" });
@@ -144,7 +144,7 @@ async fn the_long_code_works_and_is_checked() {
 #[tokio::test]
 async fn only_paired_ones_come_in_and_removed_ones_go() {
     let (host, mac) = two().await;
-    mac.add(Peer { id: host.id(), name: "PC".into() }).unwrap(); // it says so, the host knows nothing of it
+    mac.add(Peer { id: host.id(), name: "PC".into(), folders: None }).unwrap(); // it says so, the host knows nothing of it
     let to = mac.connect(host.endpoint.addr(), ALPN).await.unwrap();
     assert!(matches!(to.closed().await, ConnectionError::ApplicationClosed(c) if c.error_code == NOT_PAIRED.into()));
 
@@ -153,6 +153,27 @@ async fn only_paired_ones_come_in_and_removed_ones_go() {
     host.remove(&mac.id()).unwrap();
     assert!(!matches!(tokio::time::timeout(Duration::from_secs(5), stream.read_u8()).await, Ok(Ok(_)) | Err(_)), "still open");
     assert!(mac.open(&host.id(), &json!({ "op": "x" })).await.unwrap_err().contains("no longer lets this Mac in"));
+}
+
+#[tokio::test]
+async fn some_folders_are_kept_and_changed() {
+    let (host, mac) = two().await;
+    let some = Some(vec!["/code".to_string()]);
+    host.start_pairing("PC", some.clone());
+    mac.pair(Some(host.endpoint.addr()), &number(&host), "Mac").await.unwrap();
+    assert_eq!((&host.peers()[0].folders, &paired_in(host.file.parent().unwrap())[0].folders), (&some, &some));
+    assert!(mac.open(&host.id(), &json!({ "op": "port", "port": 1 })).await.unwrap_err().contains("only folders"));
+
+    // A change ends what is open, and the next connection has the new access.
+    let mut stream = mac.open(&host.id(), &json!({ "op": "x" })).await.unwrap();
+    host.set_folders(&mac.id(), None).unwrap();
+    assert!(!matches!(tokio::time::timeout(Duration::from_secs(5), stream.read_u8()).await, Ok(Ok(_)) | Err(_)), "still open");
+    assert!(mac.open(&host.id(), &json!({ "op": "port", "port": 1 })).await.unwrap_err().contains("port 1"));
+    assert!(host.set_folders("nobody", None).is_err());
+    // A damaged entry gives nothing, rather than everything.
+    for bad in [json!(null), json!("/"), json!([1])] {
+        assert_eq!(read_peer(&json!({ "id": "a", "name": "b", "folders": bad })).unwrap().folders, Some(vec![]));
+    }
 }
 
 #[tokio::test]
@@ -183,7 +204,7 @@ async fn reaches_a_server_on_the_hosts_localhost() {
 #[ignore]
 async fn finds_the_host_while_it_is_being_paired() {
     let (host, mac) = two().await;
-    host.start_pairing("PC");
+    host.start_pairing("PC", None);
     let mut look = mac.look().await.unwrap();
     let at = tokio::time::timeout(Duration::from_secs(10), async {
         loop {
@@ -202,7 +223,7 @@ async fn finds_the_host_while_it_is_being_paired() {
 async fn reaches_it_over_the_internet() {
     let (host, mac) = (Link::start(&home(), false).await.unwrap(), Link::start(&home(), false).await.unwrap());
     tokio::spawn(host.clone().serve(Arc::new(|_, _, mut s| Box::pin(async move { write_line(&mut s, &json!({ "ok": true })).await.unwrap() }))));
-    host.start_pairing("PC");
+    host.start_pairing("PC", None);
     host.endpoint.online().await;
     let Offer::Open { code, .. } = host.offer() else { panic!() };
     let start = std::time::Instant::now();

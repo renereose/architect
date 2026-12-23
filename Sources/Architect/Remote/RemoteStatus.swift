@@ -9,7 +9,7 @@ struct RemoteStatus: View {
         case .connecting: "Connecting…"
         case .offline: "Can't be reached"
         case .outdated: "Needs an update"
-        case .online: computer.route.map { "\($0.direct ? "Direct" : "Through a relay"), \($0.milliseconds) ms" } ?? "Connected"
+        case .online: (computer.limited ? "Some folders · " : "") + (computer.route.map { "\($0.direct ? "Direct" : "Through a relay"), \($0.milliseconds) ms" } ?? "Connected")
         }
     }
 

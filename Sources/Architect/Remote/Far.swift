@@ -17,6 +17,10 @@ final class Far: @unchecked Sendable {
     var onEnd: () -> Void = {}
 
     private let lock = NSLock()
+    private var some = false
+    /// The computer shares only some folders with this Mac: no terminals, web servers or scans. It keeps to that itself;
+    /// here it decides what is offered.
+    var limited: Bool { get { locked { some } } set { locked { some = newValue } } }
     private var stream: LinkStream?
     private var last = 0
     private var waiting: [Int: (Answer) -> Void] = [:]

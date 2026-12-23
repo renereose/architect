@@ -202,6 +202,7 @@ struct TasksView: View {
 
     /// Starts Claude on a task, after a confirmation when open tasks block it.
     func sendToDev(_ id: UUID) {
+        guard terminals.mayRun() else { return }
         switch project.tasks.sendCheck(id) {
         case .notOpen: return
         case .blocked: sending = id

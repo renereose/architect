@@ -19,7 +19,8 @@ struct OverviewView: View {
     }
 
     var body: some View {
-        let cards = OverviewCardEntry.registry.shown(in: project.id).filter { $0.project == nil || $0.project == project.id }
+        let limited = Remote.shared.computer(of: project.id)?.limited == true  // then it tells nothing of these two
+        let cards = OverviewCardEntry.registry.shown(in: project.id).filter { ($0.project == nil || $0.project == project.id) && !(limited && ["agents", "running"].contains($0.id)) }
         // The left cards and the right ones in turn, so two columns read as before and more columns stay balanced.
         let left = cards.filter { $0.column == 0 }, right = cards.filter { $0.column != 0 }
         let order = (0..<max(left.count, right.count)).flatMap { i in [left.indices.contains(i) ? left[i] : nil, right.indices.contains(i) ? right[i] : nil] }.compactMap { $0 }

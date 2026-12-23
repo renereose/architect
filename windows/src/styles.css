@@ -243,6 +243,19 @@ details .fact { margin-top: 6px; }
 .remote-dialog input { width: 100%; }
 .remote-folders { height: 260px; overflow-y: auto; border: 1px solid var(--line); border-radius: var(--r-m); padding: var(--s-xs); }
 .remote-folders button { display: flex; justify-content: flex-start; width: 100%; background: none; text-align: left; overflow: hidden; }
+.remote-access { width: min(520px, 92vw); }
+.remote-access h2 { margin: 0 0 var(--s-l); }
+.remote-access label { display: flex; align-items: flex-start; gap: var(--s-m); }
+.remote-access label input { flex: none; margin-top: 3px; }
+.remote-access label > div { display: grid; gap: var(--s-xxs); min-width: 0; }
+.remote-access strong { font-weight: 500; }
+.remote-access small { font-size: var(--t-caption); color: var(--secondary); overflow-wrap: anywhere; }
+.remote-access-folders { display: grid; gap: var(--s-m); max-height: 240px; overflow-y: auto; padding: var(--s-m); border: 1px solid var(--line); border-radius: var(--r-m); }
+.remote-access [hidden] { display: none; }
+.remote-access form > button { justify-self: start; }
+.remote-access .problem { margin: 0; color: var(--error); }
+.remote-access .problem:empty { display: none; }
+.remote-macs { display: grid; gap: 8px; }
 .remote-offer { display: grid; gap: 10px; justify-items: start; padding: 12px 0; }
 .remote-offer p { margin: 0; }
 .remote-offer output { font-size: 2.6rem; font-weight: 600; letter-spacing: 0.08em; font-variant-numeric: tabular-nums; user-select: all; }

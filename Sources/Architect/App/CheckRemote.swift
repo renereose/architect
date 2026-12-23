@@ -27,11 +27,22 @@ extension Check {
         guard let pcApp else { return nil }
 
         // The PC: the Windows app on data of its own, its owner starting to pair.
-        let pc = URL(fileURLWithPath: (realpath(home, nil).map { String(cString: $0) } ?? home) + "/pc"), demo = pc.appendingPathComponent("Demo"), said = Lines()
+        let pc = URL(fileURLWithPath: (realpath(home, nil).map { String(cString: $0) } ?? home) + "/pc"), demo = pc.deletingLastPathComponent().appendingPathComponent("pc-code/Demo"), said = Lines()
         prepare(demo.path, pc.path)
         try? #"[{"id":"P","name":"Demo","path":"\#(demo.path)","tasks":[{"id":"7A000000-0000-4000-8000-000000000001","title":"One","status":"inbox"}],"decisions":[],"later":7}]"#.write(to: pc.appendingPathComponent("projects.json"), atomically: true, encoding: .utf8)
         let drive = pc.appendingPathComponent("drive.js")
-        try? #"(async () => { const i = window.__TAURI_INTERNALS__.invoke; await i("remote_pair"); i("drive_say", { text: JSON.stringify(await i("remote_state")) }); })()"#.write(to: drive, atomically: true, encoding: .utf8)
+        try? #"""
+        (async () => {
+          const i = window.__TAURI_INTERNALS__.invoke;
+          await i("remote_pair");
+          i("drive_say", { text: JSON.stringify(await i("remote_state")) });
+          setInterval(async () => {
+            const demo = (await i("projects")).find((p) => p.id === "P"), mac = (await i("remote_state")).paired[0], said = demo.tasks[0].title;
+            if (mac && said === "Share only Demo" && !mac.folders) await i("remote_access", { id: mac.id, folders: [demo.path] });
+            if (mac && said === "Share everything" && mac.folders) await i("remote_access", { id: mac.id, folders: null });
+          }, 300);
+        })()
+        """#.write(to: drive, atomically: true, encoding: .utf8)
         func start(_ script: Bool) -> Process {
             let p = Process(), out = Pipe()
             p.executableURL = URL(fileURLWithPath: pcApp)
@@ -127,6 +138,8 @@ extension Check {
         store.moveProject(store.projects[1].id, by: -1)
         guard until(10, { saved().compactMap { $0["name"] as? String } == ["Moved", "Demo"] }) else { return "the order of the projects: \(store.projects.map(\.name)), \(saved().compactMap { $0["name"] as? String })" }
 
+        if let e = limited(c, demo.path, pc.path, off: { work in off(work) ?? "took too long" }) { return "only some folders: \(e)" }
+
         // The app there ends and starts again; meanwhile nobody is at this Mac, but a change was made. Its terminals go on.
         active = false
         app.terminate()
@@ -150,6 +163,41 @@ extension Check {
         if let shots = ProcessInfo.processInfo.environment["ARCHITECT_CHECK_SHOTS"] { settings(shots + "/remote-settings-none.png") }
         print(String(format: "  paired and its projects here in %.1fs, a call takes %.1f ms", time, speed))
         return nil
+    }
+
+    /// The owner there gives this Mac only one project's folder, and everything again: the script there does that when
+    /// the task's title says so, which this Mac may still change.
+    @MainActor private static func limited(_ c: RemoteComputer, _ demo: String, _ data: String, off: (@escaping @Sendable () -> String?) -> String?) -> String? {
+        let store = c.store, far = c.far
+        func say(_ title: String) { if let i = store.projects.firstIndex(where: { $0.name == "Demo" }) { store.projects[i].tasks[0].title = title } }
+        say("Share only Demo")
+        guard until(20, { c.limited && c.state == .online && store.projects.map(\.name) == ["Demo"] }) else { return "sees \(store.projects.map(\.name)), \(c.state)" }
+        let project = store.projects[0], root = project.path
+        guard TabEntry.tabs(of: project.id).map(\.tab) == [.overview, .tasks, .code, .decisions, .architecture], c.terminals.sessions.isEmpty || until(5, { c.terminals.sessions.isEmpty }) else { return "what is offered" }
+        guard c.terminals.startClaude(in: project, prompt: "x") == nil else { return "Claude was started" }
+        let files: String? = off {
+            guard case .text(let text) = CodeFiles.read(root + "/win.txt"), case .saved = CodeFiles.save(text + "ten\r\n", to: root + "/win.txt", base: text) else { return "its files" }
+            guard CodeFiles.list(root).contains(where: { $0.name == "src" }), Git.state(in: root)?.branch == "main", Git.recent(in: root) != nil else { return "reading its git" }
+            guard CodeChanges.load(in: root, branchPoint: false).all.contains(where: { $0.path == "win.txt" }), Git.hunks(of: root + "/win.txt", in: root).count > 0 else { return "its changes" }
+            if let e = Git.stage(["win.txt"], in: root) ?? Git.unstage(["win.txt"], in: root) { return "staging: \(e)" }
+            guard far.search("needle", in: FarPath.split(root)!.there, caseSensitive: true, regex: false).hits.count == 1, CodeFiles.candidates(in: root).contains("src/app.swift") else { return "searching" }
+            guard case .success? = ArchScan.load(root) else { return "the architecture map" }
+            // And nothing else, whatever this Mac asks.
+            let out = "folder:" + data
+            for (command, ask) in [("code_read", ["project": out, "path": "projects.json", "max": 9999]), ("code_list", ["project": out, "dir": "", "hidden": [String]()]), ("code_read", ["project": "folder:" + demo, "path": ".git/config", "max": 9999]),
+                                   ("list_terminals", [:]), ("folders", [:]), ("projects", [:]), ("runtime", ["id": "P"]), ("far_git", ["folder": demo, "args": ["config", "--list"]]),
+                                   ("far_terminal", ["id": UUID().uuidString, "project": "P", "name": "x", "folder": demo, "connect": false, "cols": 80, "rows": 24, "output": "__CHANNEL__:7"]),
+                                   ("far_projects", ["have": [:], "roll": false, "edits": ["P": ["{": ["worktree": ["=": "/"]]]]])] as [(String, [String: Any])] {
+                if (try? far.call(command, ask)) != nil { return "\(command) was answered" }
+            }
+            return ""
+        }
+        guard files == "" else { return files }
+        let port: String? = wait { do { _ = try await LinkClient.open(["op": "open", "id": c.id, "ask": ["op": "port", "port": 18765]]); return "it answered" } catch { return error.localizedDescription.contains("only folders") ? "" : error.localizedDescription } }
+        guard port == "" else { return "a web server was reached: \(port ?? "")" }
+        if let shots = ProcessInfo.processInfo.environment["ARCHITECT_CHECK_SHOTS"] { looks(c, shots + "/some") }
+        say("Share everything")
+        return until(20, { !c.limited && c.state == .online && store.projects.map(\.name) == ["Moved", "Demo"] }) ? nil : "everything again: \(store.projects.map(\.name))"
     }
 
     /// Writes a picture of a view, from a window outside the screen.
@@ -178,7 +226,8 @@ extension Check {
     @MainActor private static func looks(_ c: RemoteComputer, _ folder: String) {
         let browser = BrowserModel(store: { _ in .nonPersistent() }), code = CodeModel(), disk = DiskModel(), runs = RunsModel(), id = c.store.projects[0].id
         Remote.shared.browser = browser
-        for tab in ProjectTab.allCases {
+        try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        for tab in TabEntry.tabs(of: id).map(\.tab) {
             let side = VStack(alignment: .leading) { RemoteSection(computer: c, tab: .constant(tab)); Spacer() }.padding(8).frame(width: 250)
             picture(HStack(spacing: 0) { side; RemoteView(computer: c, project: id, tab: .constant(tab)) }.background(Theme.window)
                 .environmentObject(browser).environmentObject(code).environmentObject(disk).environmentObject(runs), NSSize(width: 1300, height: 760), "\(folder)/remote-\(tab.description).png")

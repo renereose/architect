@@ -95,26 +95,32 @@ fn hash(v: &Value) -> String {
 }
 
 /// Takes the Mac's edits, by project id, and answers with the projects that are not as it `have`s them (their hashes by
-/// id). `order` puts the projects in a new order. `roll`: ends cycles whose last day has passed, first.
+/// id). `order` puts the projects in a new order. `roll`: ends cycles whose last day has passed, first. `only` comes from
+/// access.rs, for a device that has some folders: it gets the projects in them, and changes only their boards.
 #[tauri::command(async)]
-pub fn far_projects(store: State<Shared>, have: Map<String, Value>, edits: Map<String, Value>, order: Option<Vec<String>>, roll: bool) -> Result<Value, String> {
+pub fn far_projects(store: State<Shared>, have: Map<String, Value>, edits: Map<String, Value>, order: Option<Vec<String>>, roll: bool, only: Option<Vec<String>>) -> Result<Value, String> {
+    let shown = |p: &Value| only.as_ref().is_none_or(|folders| crate::access::sees(folders, p));
     with(&store, |s| {
         if roll {
-            for id in s.projects().iter().map(|p| text(p, "id").to_string()).collect::<Vec<_>>() {
+            for id in s.projects().iter().filter(|p| shown(p)).map(|p| text(p, "id").to_string()).collect::<Vec<_>>() {
                 s.edit(&id, "cycles", |p| Ok(board::apply_cycles(p, chrono::Utc::now(), &chrono::Local)))?;
             }
         }
         for (id, edit) in &edits {
             if let Ok(p) = s.project(id) {
+                if only.is_some() && !(shown(p) && crate::access::may_edit(edit)) {
+                    return Err("The owner of this PC lets this device change only the board of this project.".into());
+                }
                 let new = change(p, edit)?;
                 s.put(new)?;
             }
         }
-        if let Some(order) = order { s.order(&order)? }
-        let hashes: Map<String, Value> = s.projects().iter().map(|p| (text(p, "id").into(), hash(p).into())).collect();
-        let new: Vec<&Value> = s.projects().iter().filter(|p| have.get(text(p, "id")) != hashes.get(text(p, "id"))).collect();
-        let order: Vec<&Value> = s.projects().iter().map(|p| &p["id"]).collect();
-        Ok(json!({ "order": order, "projects": new, "hashes": hashes }))
+        if let Some(order) = order.filter(|_| only.is_none()) { s.order(&order)? }
+        let all: Vec<&Value> = s.projects().iter().filter(|p| shown(p)).collect();
+        let hashes: Map<String, Value> = all.iter().map(|p| (text(p, "id").into(), hash(p).into())).collect();
+        let new: Vec<&&Value> = all.iter().filter(|p| have.get(text(p, "id")) != hashes.get(text(p, "id"))).collect();
+        let order: Vec<&Value> = all.iter().map(|p| &p["id"]).collect();
+        Ok(json!({ "order": order, "projects": new, "hashes": hashes, "limited": only.is_some() }))
     })
 }
 
