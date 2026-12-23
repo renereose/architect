@@ -151,12 +151,12 @@ Planned: a git worktree per task, a cross-project "needs you" inbox, cost per ta
 - Works with Claude Code only.
 - Sign-in popups in the built-in Browser view don't work.
 - Much of the interface has been tested headlessly but not clicked through by hand.
-- The icon is a placeholder.
 
 The full list is in [docs/ROADMAP.md](docs/ROADMAP.md#limitations).
 
 ## Docs
 
+- [Project page](https://renereose.github.io/architect/): what Architect does, on one page
 - [Features tour](docs/FEATURES.md): every tab with screenshots
 - [Settings](docs/SETTINGS.md): how they work, where they live, and every setting
 - [Tasks](docs/TASKS.md): the task model, views, keys, cycles, milestones, and the agent tools

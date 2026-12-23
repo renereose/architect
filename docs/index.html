@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Architect: a Mac app for projects you run with Claude Code</title>
+<meta name="description" content="Terminals, a task board, decisions, code and browser for every project, in one native Mac app. Claude Code files its own tasks on the board. Free and open source.">
+<link rel="canonical" href="https://renereose.github.io/architect/">
+<link rel="icon" href="images/icon.png">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://renereose.github.io/architect/">
+<meta property="og:title" content="Architect: a Mac app for projects you run with Claude Code">
+<meta property="og:description" content="Terminals, a task board, decisions, code and browser for every project, in one native Mac app. Free and open source.">
+<meta property="og:image" content="https://renereose.github.io/architect/images/social.png">
+<meta property="og:image:width" content="2400">
+<meta property="og:image:height" content="1254">
+<meta property="og:image:alt" content="Architect's task board next to the words: One Mac app for every project you run with Claude Code">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+:root{color-scheme:dark;--amber:#f0a63a;--ink:#1a1305;--bg:#0b0e14;--card:#161a21;--line:#2a303a;--text:#e9ebee;--dim:#a7adb7}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:17px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;overflow-x:clip}
+img{display:block;max-width:100%;height:auto}
+a{color:inherit;text-underline-offset:3px}
+a:focus-visible{outline:3px solid currentColor;outline-offset:3px;border-radius:6px}
+h1,h2,h3{line-height:1.08;letter-spacing:-.025em;margin:0;text-wrap:balance}
+h1{font-size:clamp(36px,5.2vw,64px);font-weight:800;max-width:17ch}
+h2{font-size:clamp(28px,3.4vw,42px);font-weight:750}
+h3{font-size:19px;letter-spacing:-.01em}
+p{margin:0;max-width:62ch}
+.wrap{width:min(1200px,100% - 2*clamp(16px,5vw,64px));margin-inline:auto}
+
+.hero{background:var(--amber);color:var(--ink);position:relative;overflow:hidden}
+.hero .arcs{position:absolute;right:-180px;top:-260px;width:1100px;max-width:none;pointer-events:none}
+.hero .wrap{position:relative}
+nav{display:flex;align-items:center;gap:8px 24px;flex-wrap:wrap;padding-block:18px;font-weight:600}
+nav b{display:flex;align-items:center;gap:10px;font-size:20px;margin-right:auto}
+nav a{display:inline-flex;align-items:center;min-height:44px}
+.lead{font-size:clamp(18px,1.7vw,21px);margin-top:20px;max-width:56ch}
+.go{display:flex;flex-wrap:wrap;gap:12px;margin-top:28px}
+.btn{display:inline-flex;align-items:center;min-height:50px;padding:0 24px;border-radius:12px;font-weight:700;text-decoration:none;border:2px solid var(--ink)}
+.btn.main{background:var(--ink);color:#fff}
+.btn:hover{text-decoration:underline}
+.small{font-size:15px;margin-top:14px}
+.shot{border-radius:14px;border:1px solid var(--line);width:100%;object-fit:cover;object-position:0 0;background:var(--bg)}
+.hero header{padding-block:clamp(28px,5vw,64px) clamp(32px,4vw,52px)}
+.hero .shot{aspect-ratio:2400/1000;border-radius:14px 14px 0 0;border-bottom:0;box-shadow:0 24px 70px #1a130570}
+
+section{padding-block:clamp(56px,8vw,112px)}
+section+section{border-top:1px solid var(--line)}
+.dim{color:var(--dim)}
+h2+p{margin-top:16px}
+.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:36px;list-style:none;margin:40px 0 0;padding:0}
+.steps p,.list p{color:var(--dim);margin-top:8px;font-size:16px}
+.pair{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(28px,5vw,72px);align-items:center}
+.pair.flip{grid-template-columns:minmax(0,7fr) minmax(0,5fr)}
+.pair.flip>:first-child{order:2}
+.crop{overflow:hidden;aspect-ratio:3/2}
+.crop img{width:var(--w);max-width:none;margin:var(--y,0) 0 0 var(--x,0)}
+.marks{list-style:none;padding:0;margin:24px 0 0;display:grid;gap:12px}
+.marks li{display:flex;gap:12px;align-items:center}
+.marks i{width:14px;height:14px;border-radius:50%;flex:none;background:var(--c)}
+.list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:36px;margin-top:44px}
+.themes{margin-top:56px}
+.install{background:var(--amber);color:var(--ink);border:0!important}
+.install .cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(28px,5vw,72px);margin-top:32px}
+.install ol,.install ul{margin:14px 0 0;padding-left:22px;display:grid;gap:10px}
+footer{padding-block:32px;font-size:15px;color:var(--dim)}
+footer .wrap{display:flex;flex-wrap:wrap;gap:8px 28px}
+@media(max-width:820px){.steps,.list,.pair,.pair.flip,.install .cols{grid-template-columns:minmax(0,1fr)}.pair.flip>:first-child{order:0}.hero .shot{aspect-ratio:1}.hero .crop img{width:270%}.crop{aspect-ratio:5/4}nav a.opt{display:none}.hero .arcs{right:-420px;top:-420px;width:800px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<div class="hero">
+  <svg class="arcs" viewBox="0 0 1100 1100" fill="none" stroke="#1a1305" stroke-opacity=".16" stroke-width="2" aria-hidden="true">
+    <circle cx="550" cy="550" r="180"/><circle cx="550" cy="550" r="300"/><circle cx="550" cy="550" r="420"/><circle cx="550" cy="550" r="540"/>
+    <path d="M550 0v1100M0 550h1100M161 161l778 778"/>
+  </svg>
+  <div class="wrap">
+    <nav aria-label="Main">
+      <b><img src="images/mark.svg" width="29" height="40" alt="">Architect</b>
+      <a class="opt" href="#board">The board</a>
+      <a class="opt" href="#features">Features</a>
+      <a class="opt" href="#install">Install</a>
+      <a href="https://github.com/renereose/architect">GitHub</a>
+    </nav>
+    <header>
+      <h1>One Mac app for every project you run with Claude Code</h1>
+      <p class="lead">Each project keeps its own terminals, task board, decisions, code editor and browser. Claude files its plans and follow-ups on the board itself, so you can see what is going on and what needs you.</p>
+      <div class="go">
+        <a class="btn main" href="https://github.com/renereose/architect/releases/latest">Download for Mac</a>
+        <a class="btn" href="https://github.com/renereose/architect">See the code</a>
+      </div>
+      <p class="small">Free and open source (MIT). Apple silicon, macOS 14 or later.</p>
+    </header>
+    <div class="shot crop" style="--w:100%"><img src="images/tasks.png" width="2400" height="1476" alt="Architect's task board for a demo shop, with columns From agents, Backlog, Ready, In dev, Review and Done, and Claude sessions in the sidebar"></div>
+  </div>
+</div>
+
+<main>
+<section id="board"><div class="wrap">
+  <h2>Claude keeps the board up to date</h2>
+  <p class="dim">Architect connects each project folder to Claude Code through an MCP server and hooks. You choose whether to connect, and can switch it off again.</p>
+  <ol class="steps">
+    <li><h3>Agents file what they find</h3><p>Plan steps, follow-ups and bugs land in a column of their own, for you to pick up or drop.</p></li>
+    <li><h3>You send a task to dev</h3><p>Claude starts in a new terminal with the task as its prompt. A slash command or a named agent works too.</p></li>
+    <li><h3>It comes back for review</h3><p>Claude moves the task and comments what was done and what was not. You check the diff and commit in the same window.</p></li>
+  </ol>
+</div></section>
+
+<section><div class="wrap pair">
+  <div>
+    <h2>See which Claude is waiting for you</h2>
+    <p class="dim" style="margin-top:16px">Run several sessions side by side. Every Claude terminal has a mark in the sidebar, and a notification tells you when one stops.</p>
+    <ul class="marks">
+      <li><i style="--c:#6ba4ff"></i>Working</li>
+      <li><i style="--c:#f4794b"></i>Needs an answer or a permission</li>
+      <li><i style="--c:#5fd38a"></i>Done</li>
+    </ul>
+    <p class="dim" style="margin-top:24px">A background process owns the terminals, so they keep running when you quit the app.</p>
+  </div>
+  <div class="shot crop" style="--w:215%"><img loading="lazy" src="images/sessions.png" width="2400" height="1476" alt="Three split terminals: a dev server, passing tests and a git log, with Claude status marks in the sidebar"></div>
+</div></section>
+
+<section><div class="wrap pair flip">
+  <div>
+    <h2>Agents propose, you decide</h2>
+    <p class="dim" style="margin-top:16px">When Claude makes a design choice you should confirm, it goes into the decisions log with its reason. Accept or reject it. Rejected ones stay listed, so the reason is there when the idea comes up again.</p>
+  </div>
+  <div class="shot crop" style="--w:158%;--x:-28.5%;--y:-4.5%"><img loading="lazy" src="images/decisions.png" width="2400" height="1476" alt="The decisions log, with proposed, accepted and rejected decisions"></div>
+</div></section>
+
+<section id="features"><div class="wrap">
+  <h2>The rest of the project is there too</h2>
+  <div class="list">
+    <div><h3>Code</h3><p>The Monaco editor with a file tree, search and git marks, and side-by-side diffs to stage and commit.</p></div>
+    <div><h3>Browser</h3><p>Tabs per project with a console. Send an error to an agent as a task.</p></div>
+    <div><h3>Agent runs</h3><p>The main session, its subagents, their models and tokens, read from Claude Code's transcripts.</p></div>
+    <div><h3>Skills and agents</h3><p>A graph of which command calls which agent, and which skills they use.</p></div>
+    <div><h3>Architecture and runtime</h3><p>A map of your services, with the Docker containers and processes that are running now.</p></div>
+    <div><h3>Storage</h3><p>What caches, build folders, worktrees and Docker cost on the whole Mac, with safe cleaning.</p></div>
+    <div><h3>Branches and worktrees</h3><p>Switch branch or create a worktree from the header. New terminals open there.</p></div>
+    <div><h3>Command palette</h3><p>Every action in one search (⇧⌘P), each with a shortcut you can change.</p></div>
+    <div><h3>Plugins</h3><p>Git repositories that add themes, commands, languages and panels.</p></div>
+  </div>
+  <img class="shot themes" loading="lazy" src="images/themes.png" width="2400" height="1498" alt="The same task in four themes: Monokai Pro, Architect Light, Dracula and Nord">
+  <p class="dim" style="margin-top:16px">Six themes are built in. One theme colors the app, the terminals and the editor. <a href="https://github.com/renereose/architect/blob/main/docs/FEATURES.md">See every tab</a>.</p>
+</div></section>
+
+<section class="install" id="install"><div class="wrap">
+  <h2>Install Architect</h2>
+  <div class="cols">
+    <div>
+      <ol>
+        <li><a href="https://github.com/renereose/architect/releases/latest">Download the zip</a> and unzip it.</li>
+        <li>Move Architect to Applications before you open it.</li>
+        <li>Open it. macOS blocks it the first time: go to System Settings, Privacy &amp; Security, and choose Open Anyway.</li>
+      </ol>
+      <div class="go"><a class="btn main" href="https://github.com/renereose/architect/releases/latest">Download for Mac</a></div>
+    </div>
+    <div>
+      <h3>Good to know</h3>
+      <ul>
+        <li>This is an early version, and it changes often.</li>
+        <li>It is not notarized by Apple yet, which is why macOS blocks the first open.</li>
+        <li>It works with Claude Code only.</li>
+        <li>You install updates by hand. The app tells you when there is one.</li>
+      </ul>
+      <p style="margin-top:14px"><a href="https://github.com/renereose/architect/blob/main/docs/ROADMAP.md">Roadmap and all limitations</a></p>
+    </div>
+  </div>
+</div></section>
+</main>
+
+<footer><div class="wrap">
+  <span>Made by <a href="https://github.com/renereose">Rene Reose</a></span>
+  <a href="https://github.com/renereose/architect/issues">Report a problem</a>
+  <a href="https://github.com/renereose/architect/blob/main/CONTRIBUTING.md">Contribute</a>
+  <span>An independent project, not affiliated with Anthropic.</span>
+</div></footer>
+</body>
+</html>

@@ -1,0 +1,24 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Architect LinkedIn cards</title>
+<!-- Source of the LinkedIn images. render.sh opens it once per card: cards.html#cover, #1 to #4. -->
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f0a63a;color:#1a1305;font:600 32px/1.35 system-ui,sans-serif}
+.c{display:none;position:relative;overflow:hidden;width:1080px;height:1350px;background:#f0a63a;padding:72px 72px 0}
+.c:target{display:block}#cover{width:1200px;height:627px;padding:56px 0 0 60px}
+h1{font-size:76px;line-height:1.04;letter-spacing:-.03em;font-weight:800;margin:0;text-wrap:balance}p{margin:24px 0 0;max-width:880px;text-wrap:balance}
+.b{display:flex;align-items:center;gap:16px;font-weight:750;font-size:34px;margin-bottom:44px}.b img{width:48px}
+.s{position:absolute;background:#0b0e14 no-repeat;border-radius:22px 0 0 0;box-shadow:0 20px 70px #1a130580}
+svg{position:absolute;right:-560px;top:-480px;width:1200px}.c>:not(svg,.s){position:relative}
+#cover h1{font-size:60px;width:520px}#cover p{font-size:27px;width:440px}#cover .b{margin-bottom:34px}
+</style>
+<body><script>
+const arcs='<svg viewBox="0 0 1100 1100" fill="none" stroke="#1a1305" stroke-opacity=".16" stroke-width="2"><circle cx="550" cy="550" r="180"/><circle cx="550" cy="550" r="300"/><circle cx="550" cy="550" r="420"/><circle cx="550" cy="550" r="540"/></svg>'
+// img: screenshot, w: width it is drawn at, x y: where the crop starts, box: left top width height of the crop on the card
+const cards=[
+ ['cover','One Mac app for every project you run with Claude Code','Free and open source',{img:'tasks',w:1620,x:0,y:0,box:[620,84,580,543]}],
+ ['1','One Mac app for every project you run with Claude Code','Terminals, tasks, decisions, code and browser, together per project.',{img:'tasks',w:2050,x:0,y:0,box:[72,600,1008,750]}],
+ ['2','See which Claude is waiting for you','A mark on each session: working, needs you, or done. The terminals keep running when you quit the app.',{img:'sessions',w:3000,x:0,y:0,box:[72,560,1008,790]}],
+ ['3','Agents propose, you decide','Design choices land in a log with the reason. Accept or reject them.',{img:'decisions',w:1640,x:292,y:44,box:[72,560,1008,790]}],
+ ['4','Free and open source','Native SwiftUI, MIT license. For Apple silicon Macs with macOS 14 or later. Early version, feedback welcome.<br><br>github.com/renereose/architect',{img:'themes',w:1500,x:0,y:0,box:[72,610,1008,740]}]]
+document.body.innerHTML=cards.map(([id,h,p,s])=>`<div class=c id=${id}>${arcs}<div class=b><img src="../../docs/images/mark.svg">Architect</div><h1>${h}</h1><p>${p}</p><div class=s style="left:${s.box[0]}px;top:${s.box[1]}px;width:${s.box[2]}px;height:${s.box[3]}px;background-image:url(../../docs/images/${s.img}.png);background-size:${s.w}px;background-position:-${s.x}px -${s.y}px"></div></div>`).join('')
+location.hash&&(location.href=location.hash)
+</script>
