@@ -16,6 +16,31 @@ when you close its window, and keeps the PC from going to sleep. The last two ca
 The first time, Windows may ask whether Architect may use the network, and macOS whether it may find devices on your
 local network. Allow both, at least for private networks.
 
+## Choose what a Mac may use
+
+Start pairing says what the next Mac may use, with Change… beside it. Every paired Mac has Access… for the same choice
+later; a change applies at once.
+
+- **Everything**: all projects, terminals and Claude, web servers, and every file your Windows account can open. For
+  your own Mac. Macs paired before Architect for Windows 0.4.0 have this.
+- **Only some folders**: the projects in the folders you tick, also ones added to them later. That Mac works on their
+  tasks, decisions, cycles and files, sees and commits changes, and switches branches. It gets no terminals, Claude, web
+  servers, agent runs, disk view, push or pull, because those reach the whole PC or use your sign-ins.
+
+So several people can each pair a Mac and see different projects. They all work as your Windows account: commits get the
+PC's git name, and the board does not say who changed a task.
+
+## See a website you build on the PC
+
+1. Select the PC's project in the Mac's sidebar and start its server there, in a terminal or by asking Claude.
+2. Open the Browser tab and type the address the server prints, such as `localhost:5173`, or pick the server from the
+   list in the address bar. Clicking the address in the terminal, or Open in Runtime, does the same.
+
+The page is served by the PC and comes over the encrypted connection, live reload included. While one of the PC's
+projects is selected, the same address works in Safari and Chrome on the Mac too.
+
+![A site served on the PC, in the Mac's Browser tab](images/pc-browser.png)
+
 ## What you get
 
 - The PC's projects in the Mac's sidebar, in the same tabs as the Mac's own: tasks, terminals, code, changes, branches,
@@ -43,7 +68,14 @@ sync, and only goes from the Mac to the PC.
 
 ## Security
 
-A paired Mac can do what your Windows account can, because it has terminals. Pair only your own.
+A paired Mac that may use everything can do what your Windows account can, because it has terminals. Give that only to
+your own.
+
+- A Mac with only some folders is held to them by the PC, which checks every request; the Mac's app only hides what it
+  can't use. Links that lead out of a folder are refused, git's own files are closed, and git there runs no hooks.
+  The PC refuses to share a folder that holds your home folder or Architect's data.
+- What such a Mac changes in a file is a real change. A script, a build file or a Claude instruction it edits runs as you
+  when you start it. Share folders only with people whose changes you would run.
 
 - Each computer has a key of its own, in `link.json` in Architect's data folder. A connection is encrypted between the
   two (TLS 1.3) and is accepted only from a key that was paired. There is no password and no account.

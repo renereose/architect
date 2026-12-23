@@ -14,11 +14,11 @@ svg{position:absolute;right:-560px;top:-480px;width:1200px}.c>:not(svg,.s){posit
 const arcs='<svg viewBox="0 0 1100 1100" fill="none" stroke="#1a1305" stroke-opacity=".16" stroke-width="2"><circle cx="550" cy="550" r="180"/><circle cx="550" cy="550" r="300"/><circle cx="550" cy="550" r="420"/><circle cx="550" cy="550" r="540"/></svg>'
 // img: screenshot, w: width it is drawn at, x y: where the crop starts, box: left top width height of the crop on the card
 const cards=[
- ['cover','One Mac app for every project you run with Claude Code','Free and open source',{img:'tasks',w:1620,x:0,y:0,box:[620,84,580,543]}],
- ['1','One Mac app for every project you run with Claude Code','Terminals, tasks, decisions, code and browser, together per project.',{img:'tasks',w:2050,x:0,y:0,box:[72,600,1008,750]}],
+ ['cover','One app for every project you run with Claude Code','Mac and Windows. Free and open source',{img:'tasks',w:1620,x:0,y:0,box:[620,84,580,543]}],
+ ['1','One app for every project you run with Claude Code','Terminals, tasks, decisions, code and browser, together per project.',{img:'tasks',w:2050,x:0,y:0,box:[72,600,1008,750]}],
  ['2','See which Claude is waiting for you','A mark on each session: working, needs you, or done. The terminals keep running when you quit the app.',{img:'sessions',w:3000,x:0,y:0,box:[72,560,1008,790]}],
  ['3','Agents propose, you decide','Design choices land in a log with the reason. Accept or reject them.',{img:'decisions',w:1640,x:292,y:44,box:[72,560,1008,790]}],
- ['4','Free and open source','Native SwiftUI, MIT license. For Apple silicon Macs with macOS 14 or later. Early version, feedback welcome.<br><br>github.com/renereose/architect',{img:'themes',w:1500,x:0,y:0,box:[72,610,1008,740]}]]
+ ['4','Free and open source','MIT license. For Macs with Apple silicon, and Windows PCs. Early version, feedback welcome.<br><br>github.com/renereose/architect',{img:'themes',w:1500,x:0,y:0,box:[72,610,1008,740]}]]
 document.body.innerHTML=cards.map(([id,h,p,s])=>`<div class=c id=${id}>${arcs}<div class=b><img src="../../docs/images/mark.svg">Architect</div><h1>${h}</h1><p>${p}</p><div class=s style="left:${s.box[0]}px;top:${s.box[1]}px;width:${s.box[2]}px;height:${s.box[3]}px;background-image:url(../../docs/images/${s.img}.png);background-size:${s.w}px;background-position:-${s.x}px -${s.y}px"></div></div>`).join('')
 location.hash&&(location.href=location.hash)
 </script>

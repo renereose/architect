@@ -2,7 +2,9 @@
 
 ## Released
 
-0.7.1 is the current release. [CHANGELOG.md](../CHANGELOG.md) lists what each version added, and what is built but not yet released.
+0.8.0 is the current release for Mac, 0.4.0 for Windows. [CHANGELOG.md](../CHANGELOG.md) lists what each version added, and what is built but not yet released.
+
+New in 0.8.0: a paired PC's projects in the Mac's own tabs, and a choice per paired Mac of what it may use there ([REMOTE.md](REMOTE.md)). The Windows app 0.4.0 looks like the Mac app.
 
 New in 0.7.1: a new app icon.
 
@@ -33,7 +35,9 @@ Nothing here has a date.
 ## Limitations
 
 - **Not notarized.** macOS blocks the first open; allow it under System Settings → Privacy & Security → Open Anyway. It can ask for folder permissions again after an update.
-- **Apple silicon only.** Builds are for the Mac's own architecture.
+- **Apple silicon only** on the Mac. Builds are for the Mac's own architecture.
+- **Windows:** x64 only, and the installer is not signed, so SmartScreen warns. What it lacks next to the Mac app is in its [README](../windows/README.md).
+- **Remote access** goes from a Mac to a PC, not the other way or between two of the same. All paired Macs work as the PC owner's Windows account.
 - **Updates are installed by hand.** Architect tells you when a release is out and downloads the zip, but replacing the running app needs a signed and notarized build. Choose "Quit and Stop All Terminals" first. The notice shows the release notes with bold, links and code only; headings and lists show as plain lines.
 - **Claude Code only.** The board, hooks and MCP server are built for it.
 - **Browser sign-in popups don't work in the built-in view.** It uses WebKit. The Chromium option runs your installed browser on a profile of Architect's own.

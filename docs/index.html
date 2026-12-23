@@ -3,18 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Architect: a Mac app for projects you run with Claude Code</title>
-<meta name="description" content="Terminals, a task board, decisions, code and browser for every project, in one native Mac app. Claude Code files its own tasks on the board. Free and open source.">
+<title>Architect: an app for projects you run with Claude Code, on Mac and Windows</title>
+<meta name="description" content="Terminals, a task board, decisions, code and browser for every project, in one app for Mac and Windows. Claude Code files its own tasks on the board. Free and open source.">
 <link rel="canonical" href="https://renereose.github.io/architect/">
 <link rel="icon" href="images/icon.png">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://renereose.github.io/architect/">
-<meta property="og:title" content="Architect: a Mac app for projects you run with Claude Code">
-<meta property="og:description" content="Terminals, a task board, decisions, code and browser for every project, in one native Mac app. Free and open source.">
+<meta property="og:title" content="Architect: an app for projects you run with Claude Code, on Mac and Windows">
+<meta property="og:description" content="Terminals, a task board, decisions, code and browser for every project, in one app for Mac and Windows. Free and open source.">
 <meta property="og:image" content="https://renereose.github.io/architect/images/social.png">
 <meta property="og:image:width" content="2400">
 <meta property="og:image:height" content="1254">
-<meta property="og:image:alt" content="Architect's task board next to the words: One Mac app for every project you run with Claude Code">
+<meta property="og:image:alt" content="Architect's task board next to the words: One app for every project you run with Claude Code">
 <meta name="twitter:card" content="summary_large_image">
 <style>
 :root{color-scheme:dark;--amber:#f0a63a;--ink:#1a1305;--bg:#0b0e14;--card:#161a21;--line:#2a303a;--text:#e9ebee;--dim:#a7adb7}
@@ -82,18 +82,20 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:8px 28px}
     <nav aria-label="Main">
       <b><img src="images/mark.svg" width="29" height="40" alt="">Architect</b>
       <a class="opt" href="#board">The board</a>
+      <a class="opt" href="#pc">Mac and PC</a>
       <a class="opt" href="#features">Features</a>
       <a class="opt" href="#install">Install</a>
       <a href="https://github.com/renereose/architect">GitHub</a>
     </nav>
     <header>
-      <h1>One Mac app for every project you run with Claude Code</h1>
+      <h1>One app for every project you run with Claude Code</h1>
       <p class="lead">Each project keeps its own terminals, task board, decisions, code editor and browser. Claude files its plans and follow-ups on the board itself, so you can see what is going on and what needs you.</p>
       <div class="go">
         <a class="btn main" href="https://github.com/renereose/architect/releases/latest">Download for Mac</a>
+        <a class="btn main" href="https://github.com/renereose/architect/releases/download/windows-v0.4.0/Architect_0.4.0_x64-setup.exe">Download for Windows</a>
         <a class="btn" href="https://github.com/renereose/architect">See the code</a>
       </div>
-      <p class="small">Free and open source (MIT). Apple silicon, macOS 14 or later.</p>
+      <p class="small">Free and open source (MIT). For Macs with Apple silicon and macOS 14 or later, and Windows PCs (x64).</p>
     </header>
     <div class="shot crop" style="--w:100%"><img src="images/tasks.png" width="2400" height="1476" alt="Architect's task board for a demo shop, with columns From agents, Backlog, Ready, In dev, Review and Done, and Claude sessions in the sidebar"></div>
   </div>
@@ -132,6 +134,31 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:8px 28px}
   <div class="shot crop" style="--w:158%;--x:-28.5%;--y:-4.5%"><img loading="lazy" src="images/decisions.png" width="2400" height="1476" alt="The decisions log, with proposed, accepted and rejected decisions"></div>
 </div></section>
 
+<section id="pc"><div class="wrap">
+  <div class="pair">
+    <div>
+      <h2>Your PC does the work, your Mac is where you sit</h2>
+      <p class="dim" style="margin-top:16px">Pair the two with a 6-digit number, without an account. The PC's projects show in the Mac app, with the PC's terminals, files, git and Claude sessions, and its graphics card.</p>
+      <p class="dim" style="margin-top:16px">A site you build on the PC opens in the Mac's Browser tab as localhost, over the encrypted connection. Nothing is open to the internet.</p>
+    </div>
+    <div class="shot crop" style="--w:128%"><img loading="lazy" src="images/pc-browser.png" width="2400" height="1476" alt="The Mac app showing a photo search site that a paired PC serves, with the PC and its project in the sidebar"></div>
+  </div>
+  <div class="pair flip" style="margin-top:clamp(56px,8vw,96px)">
+    <div>
+      <h3 style="font-size:26px">You choose what each Mac may use</h3>
+      <p class="dim" style="margin-top:14px">Everything, for your own. Or only the projects in some folders, for someone you work with: their tasks, files and commits, but no terminals, Claude or web servers.</p>
+      <p class="dim" style="margin-top:14px"><a href="https://github.com/renereose/architect/blob/main/docs/REMOTE.md">How the connection works</a></p>
+    </div>
+    <div class="shot crop" style="--w:190%;--x:-52%;--y:-27%"><img loading="lazy" src="images/windows-access.png" width="2400" height="1477" alt="Architect for Windows asking what the next Mac may use: everything, or only some folders"></div>
+  </div>
+</div></section>
+
+<section><div class="wrap">
+  <h2>The same app on Windows</h2>
+  <p class="dim">The same tabs, board, themes, plugins and connection to Claude Code.</p>
+  <img class="shot" style="margin-top:36px" loading="lazy" src="images/windows-tasks.png" width="2400" height="1477" alt="The task board in Architect for Windows">
+</div></section>
+
 <section id="features"><div class="wrap">
   <h2>The rest of the project is there too</h2>
   <div class="list">
@@ -140,9 +167,9 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:8px 28px}
     <div><h3>Agent runs</h3><p>The main session, its subagents, their models and tokens, read from Claude Code's transcripts.</p></div>
     <div><h3>Skills and agents</h3><p>A graph of which command calls which agent, and which skills they use.</p></div>
     <div><h3>Architecture and runtime</h3><p>A map of your services, with the Docker containers and processes that are running now.</p></div>
-    <div><h3>Storage</h3><p>What caches, build folders, worktrees and Docker cost on the whole Mac, with safe cleaning.</p></div>
+    <div><h3>Storage</h3><p>What caches, build folders, worktrees and Docker cost on the whole computer, with safe cleaning.</p></div>
     <div><h3>Branches and worktrees</h3><p>Switch branch or create a worktree from the header. New terminals open there.</p></div>
-    <div><h3>Command palette</h3><p>Every action in one search (⇧⌘P), each with a shortcut you can change.</p></div>
+    <div><h3>Command palette</h3><p>Every action in one search, each with a shortcut you can change.</p></div>
     <div><h3>Plugins</h3><p>Git repositories that add themes, commands, languages and panels.</p></div>
   </div>
   <img class="shot themes" loading="lazy" src="images/themes.png" width="2400" height="1498" alt="The same task in four themes: Monokai Pro, Architect Light, Dracula and Nord">
@@ -153,24 +180,32 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:8px 28px}
   <h2>Install Architect</h2>
   <div class="cols">
     <div>
+      <h3>On a Mac</h3>
       <ol>
-        <li><a href="https://github.com/renereose/architect/releases/latest">Download the zip</a> and unzip it.</li>
+        <li>Download the zip and unzip it.</li>
         <li>Move Architect to Applications before you open it.</li>
         <li>Open it. macOS blocks it the first time: go to System Settings, Privacy &amp; Security, and choose Open Anyway.</li>
       </ol>
       <div class="go"><a class="btn main" href="https://github.com/renereose/architect/releases/latest">Download for Mac</a></div>
     </div>
     <div>
-      <h3>Good to know</h3>
-      <ul>
-        <li>This is an early version, and it changes often.</li>
-        <li>It is not notarized by Apple yet, which is why macOS blocks the first open.</li>
-        <li>It works with Claude Code only.</li>
-        <li>You install updates by hand. The app tells you when there is one.</li>
-      </ul>
-      <p style="margin-top:14px"><a href="https://github.com/renereose/architect/blob/main/docs/ROADMAP.md">Roadmap and all limitations</a></p>
+      <h3>On Windows</h3>
+      <ol>
+        <li>Download the installer and run it.</li>
+        <li>SmartScreen warns the first time: choose More info, then Run anyway.</li>
+        <li>If you pair a Mac, allow Architect on private networks when Windows asks.</li>
+      </ol>
+      <div class="go"><a class="btn main" href="https://github.com/renereose/architect/releases/download/windows-v0.4.0/Architect_0.4.0_x64-setup.exe">Download for Windows</a></div>
     </div>
   </div>
+  <h3 style="margin-top:44px">Good to know</h3>
+  <ul>
+    <li>This is an early version, and it changes often.</li>
+    <li>It is not signed by Apple or Microsoft yet, which is why both warn the first time.</li>
+    <li>It works with Claude Code only, which you install separately.</li>
+    <li>You install updates by hand. The app tells you when there is one.</li>
+  </ul>
+  <p style="margin-top:14px"><a href="https://github.com/renereose/architect/blob/main/docs/ROADMAP.md">Roadmap and all limitations</a></p>
 </div></section>
 </main>
 

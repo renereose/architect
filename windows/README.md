@@ -46,12 +46,18 @@ npm run tauri dev      # run it; also works on a Mac, for development
 npm run tauri build    # on Windows: the installer, in src-tauri/target/release/bundle/nsis
 ```
 
+`access.rs` holds a paired Mac that may use only some folders to them. A command it does not list is refused, so a new one is
+closed to such a Mac until it is added there.
+
 Tests: `npm test`, `cargo test` in `src-tauri` (after `npm run build`, whose output the app embeds), and
 `node scripts/check.mjs <path of the built app>`, which runs the app on scratch data and talks to it as Claude Code does.
 To check the window by script, give a debug build (`npx tauri build --debug --no-bundle`) a file of JavaScript in
 `ARCHITECT_DRIVE`; it prints what the script passes to the command `drive_say`, and "quit" ends the app.
 `node scripts/check-remote.mjs <debug build> ../link/target/debug/architect-link` works with it as a paired Mac does (on a Mac).
 The ignored test connects the real Claude Code and changes its settings, so leave that one to CI.
+
+`node scripts/pictures.mjs <built app> <folder>` moves and resizes the window with a real mouse and photographs the app with
+a demo project. It takes over the mouse and only works on Windows; CI runs it.
 
 CI builds the installer on every pull request and push to `main`: open the run and download `architect-windows`.
 The installer is not signed, so Windows SmartScreen warns before it runs.
