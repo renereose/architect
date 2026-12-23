@@ -8,7 +8,8 @@ import { classHighlighter } from "@lezer/highlight";
 import "./changes.css";
 import { type View, app } from "./app";
 import type { Project } from "./model";
-import { button, confirm, element } from "./ui";
+import { type IconName, icon } from "./icons";
+import { button, confirm, element, iconButton } from "./ui";
 
 type Group = "staged" | "unstaged" | "untracked" | "branch";
 interface Change { group: Group; path: string; letter: string; old?: string | null; added?: number; removed?: number; binary?: boolean }
@@ -46,10 +47,8 @@ const name = element("strong");
 const which = element("small");
 const openButton = button("Open file", () => project && picked && app.openFile(project, picked.path));
 const at = element("small");
-const previous = button("↑", () => step(-1));
-const next = button("↓", () => step(1));
-previous.setAttribute("aria-label", (previous.title = "Previous change (Shift+F7)"));
-next.setAttribute("aria-label", (next.title = "Next change (F7)"));
+const previous = iconButton("up", "Previous change (Shift+F7)", () => step(-1));
+const next = iconButton("down", "Next change (F7)", () => step(1));
 const sideButton = button("Side by side", () => setInline(false));
 const inlineButton = button("Inline", () => setInline(true));
 const hunkButtons = {
@@ -264,19 +263,20 @@ function group(title: string, id: Group, bulk?: string) {
     if (c.binary) row.append(element("small", "binary"));
     if (c.added) row.append(element("small", `+${c.added}`, "added"));
     if (c.removed) row.append(element("small", `−${c.removed}`, "removed"));
-    const small = (icon: string, label: string, action: () => unknown) => {
-      const b = button(icon, action, "do");
+    const small = (shape: IconName, label: string, action: () => unknown) => {
+      const b = button("", action, "do");
+      b.append(icon(shape));
       b.title = label;
       b.setAttribute("aria-label", `${label} ${c.path}`);
       b.dataset.key = `${label}:${key}`;
       row.append(b);
     };
-    if (c.group === "staged") small("−", "Unstage", () => stage([c], false));
+    if (c.group === "staged") small("minus", "Unstage", () => stage([c], false));
     else if (c.group !== "branch") {
       // Only a changed or deleted file can be put back.
-      if (c.group === "untracked") small("✕", "Move to the Recycle Bin…", () => discard(c));
-      else if ("MDT".includes(c.letter)) small("↶", "Discard…", () => discard(c));
-      small("+", "Stage", () => stage([c], true));
+      if (c.group === "untracked") small("trash", "Move to the Recycle Bin…", () => discard(c));
+      else if ("MDT".includes(c.letter)) small("undo", "Discard…", () => discard(c));
+      small("plus", "Stage", () => stage([c], true));
     }
     rows.append(row);
   }

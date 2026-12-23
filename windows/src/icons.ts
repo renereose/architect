@@ -24,6 +24,12 @@ const paths = {
   copy: "M5.5 5.5h8v8h-8zM10.5 5.5V2.5h-8v8h3", play: "M4.5 3l8 5-8 5z", asterisk: "M8 3v10M3.7 5.5l8.6 5M12.3 5.5l-8.6 5",
   estimate: "M8 2a6 6 0 100 12A6 6 0 008 2z", more: "M3.5 8h.1M8 8h.1M12.5 8h.1", external: "M6.5 3.5H3v9.5h9.5V9.5M9.5 2.5h4v4M13.5 2.5L7.5 8.5",
   computer: "M2.5 3h11v8h-11zM6 14h4M8 11v3", blocked: "M8 2.5a5.5 5.5 0 100 11 5.5 5.5 0 000-11zM4.2 4.2l7.6 7.6",
+  newfile: "M4 2h5l3 3v4M9 2v3h3M4 2v12h4M12 10.5v4M10 12.5h4", newfolder: "M7 13H1.5V4h4.5l1.5 1.5h7V9M12 10v4M10 12h4",
+  collapse: "M13.5 2.5L9.5 6.5M9.5 3.5v3h3M2.5 13.5l4-4M3.5 9.5h3v3", indent: "M2 3.5h12M6 8h8M6 12.5h8M2.5 8h.5M2.5 12.5h.5",
+  braces: "M6 2.5c-3 0-1 5.5-3.5 5.5 2.500 0 .5 5.500 3.500 5.500M10 2.500c3 0 1 5.500 3.500 5.500-2.500 0-.500 5.500-3.500 5.500",
+  lines: "M2 3.5h12M2 6.5h9M2 9.5h12M2 12.5h9", hash: "M6 2.5l-1.5 11M11.5 2.5L10 13.5M2.5 5.5h11M2.5 10.5h11",
+  image: "M2.5 3h11v10h-11zM3 11l3.5-3.500 3 3 1.500-1.500 2.500 2.500M10.500 5.500h.5", lock: "M4 7.500h8v6H4zM5.500 7.500V5a2.500 2.500 0 015 0v2.500",
+  plusminus: "M8 2.500v7M4.500 6h7M4.500 13h7", undo: "M5.500 3L2.500 6l3 3M2.500 6h7a4 4 0 010 8H7",
   calendar: "M2.5 3.5h11v10h-11zM2.5 6.5h11M5.5 2v3M10.5 2v3",
 };
 export type IconName = keyof typeof paths;
