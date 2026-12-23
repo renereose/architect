@@ -63,16 +63,16 @@ pub struct New<'a> {
     pub name: &'a str,
     pub task: Option<&'a str>,
     pub folder: &'a Path,
-    /// A program and one argument the shell starts before it is yours.
-    pub run: Option<(&'a Path, &'a str)>,
+    /// A program and its arguments the shell starts before it is yours.
+    pub run: Option<(&'a Path, &'a [String])>,
     pub size: (u16, u16),
 }
 
 /// The daemon's answer, and the connection after it.
 type Answer = (Value, BufReader<UnixStream>);
 
-/// The shell, and its arguments; with `run`, a program and one argument it starts before it is yours.
-fn shell(run: Option<(&Path, &str)>, settings: &ShellSettings) -> CommandBuilder {
+/// The shell, and its arguments; with `run`, a program and its arguments it starts before it is yours.
+fn shell(run: Option<(&Path, &[String])>, settings: &ShellSettings) -> CommandBuilder {
     if cfg!(windows) {
         // The owner's own shell may not know PowerShell's quoting, so what the app starts keeps to PowerShell.
         let own = if run.is_none() { settings.shell.clone() } else { None };
@@ -80,9 +80,10 @@ fn shell(run: Option<(&Path, &str)>, settings: &ShellSettings) -> CommandBuilder
         let program = own.map(PathBuf::from).or_else(|| find_program(&["pwsh.exe"])).unwrap_or("powershell.exe".into());
         let mut c = CommandBuilder::new(program);
         c.args(arguments);
-        if let Some((program, argument)) = run {
+        if let Some((program, arguments)) = run {
             let quote = |s: &str| format!("'{}'", s.replace('\'', "''"));
-            c.args(["-NoExit", "-Command", &format!("& {} {}", quote(&program.to_string_lossy()), quote(argument))]);
+            let line: Vec<_> = arguments.iter().map(|a| quote(a)).collect();
+            c.args(["-NoExit", "-Command", &format!("& {} {}", quote(&program.to_string_lossy()), line.join(" "))]);
         }
         c
     } else {
@@ -90,9 +91,10 @@ fn shell(run: Option<(&Path, &str)>, settings: &ShellSettings) -> CommandBuilder
         let program = own.or_else(|| std::env::var("SHELL").ok()).unwrap_or("/bin/sh".into());
         let mut c = CommandBuilder::new(&program);
         c.args(settings.args.clone().filter(|_| run.is_none()).unwrap_or(vec!["-l".into()]));
-        if let Some((run, argument)) = run {
+        if let Some((run, arguments)) = run {
             let quote = |s: &str| format!("'{}'", s.replace('\'', "'\\''"));
-            c.args(["-c", &format!("{} {}; exec {program} -l", quote(&run.to_string_lossy()), quote(argument))]);
+            let line: Vec<_> = arguments.iter().map(|a| quote(a)).collect();
+            c.args(["-c", &format!("{} {}; exec {program} -l", quote(&run.to_string_lossy()), line.join(" "))]);
         }
         c
     }
@@ -360,11 +362,11 @@ mod tests {
             App(Terminals::new(&crate::store::tests::home(), [vec![me], run.to_vec()].concat()))
         }
 
-        fn new_terminal<'a>(&'a self, id: &'a str, run: Option<(&'a Path, &'a str)>) -> New<'a> {
+        fn new_terminal<'a>(&'a self, id: &'a str, run: Option<(&'a Path, &'a [String])>) -> New<'a> {
             New { id, project: "P", name: "Terminal", task: None, folder: &self.0.home, run, size: (100, 30) }
         }
 
-        fn open(&self, id: &str, run: Option<(&Path, &str)>) -> Screen<'_> {
+        fn open(&self, id: &str, run: Option<(&Path, &[String])>) -> Screen<'_> {
             let (printed, seen, print, ended) = screen();
             self.0.open(self.new_terminal(id, run), id.as_bytes()[0].into(), print, ended).unwrap();
             Screen { app: self, id: id.into(), printed, ended: seen, all: String::new() }
@@ -446,7 +448,7 @@ mod tests {
     fn starts_a_program_with_its_argument_unchanged() {
         let app = App::new();
         let said = "it's $HOME `x` & ARC-12";
-        let mut t = app.open("T1", Some((Path::new(if cfg!(windows) { "Write-Output" } else { "echo" }), said)));
+        let mut t = app.open("T1", Some((Path::new(if cfg!(windows) { "Write-Output" } else { "echo" }), &[said.into()])));
         t.until(said);
     }
 

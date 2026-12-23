@@ -103,6 +103,17 @@ impl Store {
         Ok(out)
     }
 
+    /// Keeps a project as it is given: a paired Mac has numbered its tasks and written their activity itself.
+    pub fn put(&mut self, project: Value) -> Result<(), String> {
+        let i = self.index(project["id"].as_str().unwrap_or_default())?;
+        if project == self.projects[i] { Ok(()) } else { self.change(|all| all[i] = project) }
+    }
+
+    /// Puts the projects in the order of these ids; others come last.
+    pub fn order(&mut self, ids: &[String]) -> Result<(), String> {
+        self.change(|all| all.sort_by_key(|p| ids.iter().position(|id| p["id"] == id.as_str()).unwrap_or(usize::MAX)))
+    }
+
     pub fn project(&self, id: &str) -> Result<&Value, String> {
         self.index(id).map(|i| &self.projects[i])
     }

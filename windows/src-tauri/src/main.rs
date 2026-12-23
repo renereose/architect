@@ -6,6 +6,7 @@ mod board;
 mod code;
 mod connect;
 mod daemon;
+mod far;
 mod git;
 mod link;
 mod moving;
@@ -41,9 +42,9 @@ fn folder(project: &Value) -> PathBuf {
     project["worktree"].as_str().unwrap_or(text(project, "path")).into()
 }
 
-/// The folder of the project with this id.
-#[allow(dead_code)]
+/// The folder of the project with this id, or the one a paired Mac names (see far.rs).
 fn folder_of(store: &Shared, id: &str) -> Result<PathBuf, String> {
+    if let Some(path) = id.strip_prefix("folder:") { return Ok(far::path(path)) }
     with(store, |s| s.project(id).map(folder))
 }
 
@@ -248,13 +249,13 @@ fn open_terminal(
         let p = s.project(&project)?;
         let run = match &task {
             None => None,
-            Some(task) => Some((prompt(p, startable(p, task)?)?, connect::find_claude()?)),
+            Some(task) => Some(([prompt(p, startable(p, task)?)?], connect::find_claude()?)),
         };
         Ok((folder(p), run))
     })?;
     let new = terminals::New {
         id: &id, project: &project, name: name.as_deref().unwrap_or("Terminal"), task: task.as_deref(), folder: &folder,
-        run: run.as_ref().map(|(prompt, claude)| (claude.as_path(), prompt.as_str())), size: (cols, rows),
+        run: run.as_ref().map(|(prompt, claude)| (claude.as_path(), prompt.as_slice())), size: (cols, rows),
     };
     let (channel, print, ended) = to_window(&app, &id, output);
     terminals.open(new, channel, print, ended)?;
@@ -464,6 +465,9 @@ fn main() {
             // code
             code::code_list, code::code_read, code::code_stamps, code::code_save, code::code_create, code::code_rename,
             code::code_delete, code::code_files, code::code_search, code::code_open, code::code_revert,
+
+            // a paired Mac's own tabs
+            far::far_projects, far::far_git, far::far_stat, far::far_terminal,
 
             // git
             git::git_state, git::git_changes, git::git_diff, git::git_hunk, git::git_stage, git::git_discard, git::git_commit, git::git_sync,
