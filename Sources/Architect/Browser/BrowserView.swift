@@ -18,7 +18,6 @@ struct BrowserView: View {
 
     var body: some View {
         let _ = model.paths[project.id] = project.path  // so the project's own browser setting applies to its next tab
-        let _ = computer.map { c in model.resolve[project.id] = { [weak c] in await c?.address($0) ?? $0 } }  // before its first tab is made
         BrowserContent(page: model.page(for: project.id), project: project.id, servers: servers) { task in
             if !project.tasks.contains(where: { $0.title == task.title }) { project.tasks.append(task) }
         }

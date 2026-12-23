@@ -4,7 +4,9 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { app, type View } from "./app";
 import type { Project } from "./model";
 import { onSettings, setSetting, setting } from "./settings";
-import { button, confirm, count, element, fail, run } from "./ui";
+import { popup } from "./code-ui";
+import { type IconName, icon } from "./icons";
+import { button, confirm, count, element, fail, iconButton, run } from "./ui";
 
 /** One line of a scan, from storage.rs, which keeps its own list of what may be removed. */
 interface Row {
@@ -159,16 +161,16 @@ function line(r: Row, largest: number) {
   } else what.append(element("span", r.name));
   what.append(element("small", [r.detail, r.cost, r.changed === null ? "" : `changed ${ago(r.changed)}`, r.merged ? "safe to remove" : ""].filter(Boolean).join(" · ")));
   l.append(what, bar([[r.bytes, ""]], largest, "row-bar"), element("span", size(r.bytes), "size"));
-  if (r.path) {
-    const show = key(button("Show", () => run("reveal", { path: r.path })), `show:${r.path}`);
-    show.setAttribute("aria-label", `Show ${r.name} in File Explorer`);
-    l.append(show);
-  }
+  const actions: [string, () => unknown][] = [];
+  if (r.path) actions.push(["Reveal in File Explorer", () => run("reveal", { path: r.path })]);
   if (r.removal !== "none") {
     const verb = verbs[r.removal];
-    const b = key(button(`${verb}…`, () => removeAsked([r], `${verb}?`, `${r.name} (${size(r.bytes)})\n\n${warning(r)}`, verb)), `remove:${r.path}`);
-    b.setAttribute("aria-label", `${verb}: ${r.name}`);
-    l.append(b);
+    actions.push([`${verb}…`, () => removeAsked([r], `${verb}?`, `${r.name} (${size(r.bytes)})\n\n${warning(r)}`, verb)]);
+  }
+  if (actions.length) {
+    const more = key(iconButton("more", `Actions for ${r.name}`, (e) => popup(e, actions)), `actions:${r.path}`);
+    l.append(more);
+    l.oncontextmenu = (e) => popup(e, actions);
   }
   return l;
 }
@@ -208,8 +210,15 @@ function cleanBuild(rows: Row[], label = "Clean build data…") {
 function thisProject(): (HTMLElement | undefined)[] {
   const summary = report(project);
   const rows = summary.rows ?? [];
-  const total = element("div", "", "top");
-  total.append(element("h2", summary.rows ? size(sum(rows)) : "Scanning…"), element("span", "", "space"), key(cleanBuild(rows), "clean-build"));
+  const total = element("div", "", "top hero");
+  total.append(
+    element("h2", summary.rows ? size(sum(rows)) : "Scanning…"),
+    element("small", summary.at ? `Scanned at ${new Date(summary.at).toLocaleTimeString()}` : ""),
+    element("span", "", "space"), key(cleanBuild(rows), "clean-build"), key(button("Rescan", () => { scans.clear(); render(); }), "rescan"),
+  );
+  const sorted = [...rows].sort((a, b) => b.bytes - a.bytes).filter((r) => r.section !== "other" || r.bytes);
+  const list = element("div", "", "rows");
+  list.append(...sorted.map((r) => line(r, sorted[0].bytes)));
 
   const listing = need(`folder:${project.id}:${folder}`, "storage_folder", { project: project.id, path: folder });
   const crumbs = element("div", "", "top");
@@ -225,7 +234,7 @@ function thisProject(): (HTMLElement | undefined)[] {
   explorer.append(crumbs, state(listing) ?? "", ...entries.slice(0, 200).map((r) => line(r, entries[0].bytes)));
   if (listing.rows && !entries.length) explorer.append(note("This folder is empty."));
   if (entries.length > 200) explorer.append(note(`The 200 largest of ${entries.length} are shown.`));
-  return [total, state(summary), rows.length ? card("What takes the space", rows.filter((r) => r.section !== "other" || r.bytes)) : undefined, explorer];
+  return [total, state(summary), list, explorer];
 }
 
 const kinds: [name: string, section: string][] = [["Build folders", "build"], ["Git", "git"], ["Worktrees", "worktree"], ["Claude", "claude"], ["Other", "other"]];
@@ -384,25 +393,72 @@ function cleanAll() {
   dialog.showModal();
 }
 
+const icons: Record<Kind, IconName> = {
+  "This project": "folder", "Overview": "overview", "Projects": "folder", "Worktrees": "branch", "Caches": "refresh", "Build folders": "hammer",
+  "Versions": "stack", "Claude": "asterisk", "Docker": "box", "Other": "doc", "App caches": "columns",
+};
+
+/** Under the rail: how full the disk is, and what removing does. */
+function foot() {
+  const box = element("div", "", "foot");
+  const d = space().drives?.[0];
+  if (d) box.append(element("b", `${size(d.free)} free of ${size(d.total)}`), bar([[d.total - d.free, ""]], d.total));
+  box.append(element("p", "Folders go to the Recycle Bin. Space is free once it is emptied."));
+  return box;
+}
+
+/** The sheet with everything on this computer, as the sidebar's storage row opens it on the Mac. */
+export function openStorage() {
+  const sheet = element("dialog", "", "storage-sheet");
+  const whole = makeRoot();
+  const tab = root;
+  root = whole;
+  view = "Overview";
+  sheet.append(whole);
+  sheet.onclose = () => {
+    sheet.remove();
+    root = tab;
+    view = "This project";
+    render();
+  };
+  document.body.append(sheet);
+  sheet.showModal();
+  render();
+}
+
+function makeRoot() {
+  const made = element("div", "", "storage");
+  const rail = element("div", "", "rail");
+  rail.setAttribute("role", "navigation");
+  rail.setAttribute("aria-label", "Storage views");
+  made.append(rail, element("div", "", "body"));
+  return made;
+}
+
 /** Draws the rail and the chosen view, keeping the focus and the scroll. */
 function render() {
   if (!root?.isConnected || !root.offsetParent) return;
   const focused = (document.activeElement as HTMLElement | null)?.dataset.key;
   const [rail, body] = root.children as unknown as HTMLElement[];
   const titles = views.filter((k) => k !== "App caches" || (scans.get("caches")?.rows ?? []).some((r) => r.section === "apps"));
-  rail.replaceChildren(...titles.map((k) => {
+  rail.replaceChildren(element("h2", "Storage"), ...titles.filter((k) => k !== "This project").map((k) => {
     const b = key(button("", () => { view = k; render(); body.scrollTop = 0; }), `view:${k}`);
     const source = sources[k];
     const rows = source && scans.get(source[0])?.rows;
-    b.append(element("span", k), element("small", rows ? size(sum(rows.filter((r) => r.section === source[1]))) : ""));
+    b.append(icon(icons[k]), element("span", k), element("small", rows ? size(sum(rows.filter((r) => r.section === source[1]))) : ""));
     if (k === view) b.setAttribute("aria-current", "page");
     return b;
-  }), element("p", "Folders go to the Recycle Bin. Space is free once it is emptied."));
+  }), foot());
 
   const used = view === "This project" ? [`project:${project.id}`, `folder:${project.id}:${folder}`]
     : view === "Overview" ? [...groups, "space"] : view === "Projects" ? app.projects().map((p) => `project:${p.id}`) : [sources[view]![0]];
   const content = view === "This project" ? thisProject() : view === "Overview" ? overview() : view === "Projects" ? projects() : section(view);
-  const top = element("div", "", "top");
+  if (view === "This project") {
+    body.replaceChildren(...content.filter((e) => e !== undefined));
+    if (focused) root.querySelector<HTMLElement>(`[data-key="${CSS.escape(focused)}"]`)?.focus();
+    return;
+  }
+  const top = element("div", "", "top head");
   const running = used.some((k) => !scans.get(k)?.at);
   const times = used.map((k) => scans.get(k)?.at).filter((t) => t !== undefined);
   top.append(element("h2", view), element("span", "", "space"),
@@ -411,7 +467,7 @@ function render() {
   const clean = key(button("Clean all…", cleanAll), "clean-all");
   clean.title = "Caches and old build folders that are safe to remove";
   clean.disabled = !cleanable().length;
-  if (view !== "This project") top.append(clean);
+  top.append(clean, key(button("Done", () => root!.closest("dialog")?.close()), "done"));
   body.replaceChildren(top, note(blurbs[view]), ...content.filter((e) => e !== undefined));
   if (focused) root.querySelector<HTMLElement>(`[data-key="${CSS.escape(focused)}"]`)?.focus();
 }
@@ -426,13 +482,7 @@ export const storage: View = {
   show(p, host) {
     if (p.id !== project?.id) folder = "";
     project = p;
-    if (!root) {
-      root = element("div", "", "storage");
-      const rail = element("div", "", "rail");
-      rail.setAttribute("role", "navigation");
-      rail.setAttribute("aria-label", "Storage views");
-      root.append(rail, element("div", "", "body"));
-    }
+    root ??= makeRoot();
     if (root.parentElement !== host) host.replaceChildren(root);
     render();
   },

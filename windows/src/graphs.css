@@ -1,55 +1,69 @@
 /* The Agent runs, Skills & agents and Architecture tabs. */
-.g-quiet { margin: 0; color: var(--secondary); }
+.g-quiet { margin: 0; font-size: var(--t-large); color: var(--secondary); }
 .g-error { margin: 0; color: var(--error); white-space: pre-wrap; overflow-wrap: anywhere; }
-.g-graph { overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
+.g-graph { overflow: auto; border: 1px solid var(--line); border-radius: var(--r-l); }
 .g-canvas { position: relative; margin: 0 auto; }
 .g-canvas svg { display: block; }
-.g-canvas > :not(svg) { position: absolute; }
+.g-canvas > :not(svg) { position: absolute; margin: 0; }
+.g-label { font-size: var(--t-body); color: var(--secondary); }
 .g-wire { fill: none; stroke: var(--secondary); stroke-width: 1.5; }
 .g-wire.hot { stroke: var(--accent); }
 .g-arrow { fill: var(--secondary); }
 .g-behind { fill: var(--bg); }
-.g-canvas text { fill: var(--secondary); font-size: 11px; text-anchor: middle; dominant-baseline: central; }
-.g-node { display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 6px 10px; text-align: left; line-height: 1.3; overflow: hidden; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
-.g-node strong { flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.g-node small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
-.g-mono { font-family: "Cascadia Mono", Consolas, ui-monospace, monospace; }
-.g-node.g-run { border-color: var(--accent); }
-.g-node.g-run.done { border-color: light-dark(#1a7f37, #4ac26b); }
+.g-canvas text { fill: var(--secondary); font-size: var(--t-caption); text-anchor: middle; dominant-baseline: central; }
+.g-node { display: flex; flex-direction: column; justify-content: center; align-items: stretch; gap: var(--s-xs); min-height: 0; padding: var(--s-m); text-align: left; line-height: 1.3; overflow: hidden; background: var(--card); border: 1px solid var(--line); border-radius: var(--r-l); }
+.g-node strong { flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--t-large); font-weight: 600; color: var(--primary); }
+.g-node small { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-size: var(--t-body); font-weight: 400; color: var(--secondary); }
+.g-mono { font-family: var(--mono); }
+.g-node.g-run { justify-content: flex-start; border-color: var(--accent); }
+.g-node.g-run strong { font-weight: 700; }
+.g-node.g-run.done { border-color: var(--green); }
 .g-node.g-run[aria-pressed="true"] { border-width: 3px; }
-.g-node.g-command, .g-node.g-local { border-color: var(--accent); }
-.g-node.g-agent, .g-node.g-docker { border-color: light-dark(#0969da, #58a6ff); }
-.g-node.g-skill { border-color: light-dark(#1a7f37, #4ac26b); }
-.g-node[aria-pressed="true"] { background: var(--selected); }
+.g-node.g-command { border-color: var(--accent); }
+.g-node.g-agent { border-color: var(--blue); }
+.g-node.g-skill { border-color: var(--green); }
 .g-node.faded { opacity: 0.35; }
 
-.g-head { display: flex; align-items: center; gap: 8px 16px; }
-.g-runs { display: flex; flex-direction: column; gap: 12px; height: 100%; }
-.g-runs .g-head h3 { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.g-runs .g-head select { max-width: 260px; }
-.g-body { flex: 1; min-height: 0; display: flex; gap: 12px; }
+.g-head { display: flex; align-items: baseline; gap: var(--s-l); }
+.g-runs { display: flex; flex-direction: column; gap: var(--s-l); height: 100%; }
+.g-runs .g-head h3 { min-width: 0; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--t-title); font-weight: 600; }
+.g-runs .g-head small { font-size: var(--t-body); color: var(--secondary); white-space: nowrap; }
+.g-runs .g-head select { align-self: center; max-width: 260px; }
+.g-body { flex: 1; min-height: 0; display: flex; gap: var(--s-l); }
 .g-fill { flex: 1; min-width: 0; }
 .g-fill .g-graph { height: 100%; }
-.g-messages { width: 320px; flex: none; display: flex; flex-direction: column; gap: 8px; padding: 12px; background: var(--card); border-radius: 8px; min-height: 0; }
-.g-scroll { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; padding: 2px; }
-.g-message { flex: none; display: grid; gap: 2px; padding: 8px; background: var(--bg); border-radius: 6px; font-size: 13px; }
+.g-runs .g-wire { stroke-width: 2; }
+.g-messages { width: 320px; flex: none; display: flex; flex-direction: column; gap: var(--s-m); padding: var(--s-l); background: var(--card); border-radius: var(--r-l); min-height: 0; }
+.g-messages h3 { margin: 0; font-size: var(--t-large); font-weight: 600; }
+.g-messages > small { font-size: var(--t-caption); color: var(--secondary); }
+.g-scroll { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--s-m); overflow-y: auto; padding: 2px; }
+.g-message { flex: none; display: grid; gap: var(--s-xs); padding: var(--s-m); background: var(--bg); border-radius: var(--r-m); font-size: var(--t-body); }
+.g-message small { font: var(--t-caption) var(--mono); color: var(--secondary); }
 .g-route { color: var(--accent); overflow-wrap: anywhere; }
-.g-text { white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden; }
+.g-text { color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden; }
 .g-message[aria-expanded="true"] .g-text { display: block; }
 
-.g-skills, .g-arch { display: flex; flex-direction: column; align-items: stretch; gap: 16px; }
+.g-skills, .g-arch { display: flex; flex-direction: column; align-items: stretch; gap: var(--s-xl); }
 .g-skills input { align-self: flex-start; width: min(320px, 100%); }
-.g-skills .g-graph { max-height: 360px; }
-.g-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; align-items: start; }
-.g-card { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 12px; background: var(--card); border-radius: 8px; font-size: 13px; overflow-wrap: anywhere; }
-.g-card p { margin: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
-.g-top { display: flex; justify-content: space-between; gap: 8px; align-self: stretch; }
+.g-skills .g-graph { flex: none; height: 360px; }
+.g-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--s-l); align-items: start; }
+.g-card { display: flex; flex-direction: column; gap: var(--s-s); padding: var(--s-l); background: var(--card); border-radius: var(--r-l); font-size: var(--t-body); overflow-wrap: anywhere; cursor: pointer; }
+.g-card p { margin: 0; color: var(--text); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.g-card small { font-size: var(--t-body); color: var(--secondary); }
+.g-card strong { font-size: var(--t-large); font-weight: 600; }
+.g-top { display: flex; justify-content: space-between; gap: var(--s-m); align-self: stretch; }
 .g-kind.g-command { color: var(--accent); }
-.g-kind.g-agent, .g-blue { color: light-dark(#0969da, #58a6ff); }
-.g-kind.g-skill { color: light-dark(#1a7f37, #4ac26b); }
+.g-kind.g-agent, .g-blue { color: var(--blue); }
+.g-kind.g-skill { color: var(--green); }
 
-.g-arch > button { align-self: flex-start; }
-.g-arch .g-head { justify-content: space-between; }
+.g-arch { height: 100%; gap: var(--s-l); }
+.g-arch .g-head { justify-content: space-between; align-items: flex-start; gap: var(--s-xl); }
 .g-arch .g-head button { flex: none; }
-.g-arch .g-graph { max-height: 70vh; }
-.g-arch .g-canvas { margin: 0; }
+.g-arch .g-graph { flex: 1; min-height: 0; }
+/* A drawing smaller than its frame sits in the middle of it. */
+.g-arch .g-graph, .g-skills .g-graph { display: flex; }
+.g-arch .g-canvas, .g-skills .g-canvas { flex: none; margin: auto; }
+.g-arch .g-wire { stroke-width: 2; }
+.g-arch .g-node { justify-content: flex-start; gap: var(--s-xxs); border-width: 1.5px; border-color: var(--focus); }
+.g-arch .g-node.g-docker { border-color: color-mix(in srgb, var(--blue) 50%, transparent); }
+.g-arch .g-node.g-local { border-color: color-mix(in srgb, var(--accent) 50%, transparent); }

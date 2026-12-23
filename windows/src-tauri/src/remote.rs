@@ -1,10 +1,11 @@
-//! Lets paired Macs in: Architect on the Mac shows this app's own interface and works through it. The connection and
-//! the pairing are the crate `link/`; this file answers a paired Mac's streams and keeps the PC reachable (tray, start
-//! at sign-in, staying awake).
+//! Lets paired Macs in: Architect on the Mac shows this PC's projects in its own tabs, and works through the commands of
+//! this app (far.rs has those only a Mac calls). The connection and the pairing are the crate `link/`; this file answers
+//! a paired Mac's streams and keeps the PC reachable (tray, start at sign-in, staying awake).
 //!
-//! A stream that asks `{"op": "asset", "path"}` is answered with `{"ok": true, "mime"}` and that file of the interface.
+//! A stream that asks `{"op": "asset", "path"}` is answered with `{"ok": true, "mime"}` and that file of the interface,
+//! which Architect 0.7 on the Mac showed instead.
 //!
-//! `{"op": "ui"}` is one window on the Mac. After `{"ok": true, "version": …}` the Mac sends calls, each a length
+//! `{"op": "ui"}` is one Mac at work. After `{"ok": true, "version": …}` the Mac sends calls, each a length
 //! (4 bytes, big-endian) and that much JSON: `{"id", "cmd", "args"}`, a command of main.rs. They run in their order.
 //! Back come frames of a kind (1 byte), a length (4 bytes) and:
 //! - kind 0: JSON. `{"id", "ok": …}` or `{"id", "error": …}` answers a call; `{"event", "payload"}` is an event;

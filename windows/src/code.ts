@@ -8,12 +8,13 @@ import {
   changeMarks, compare, diffPart, fromSettings, indent, indentPart, indentation, languageOf, languagePart, languages, maxBytes, newState,
   numbers, numbersPart, settingsPart, tidy,
 } from "./code-editor";
-import { type Marks, QuickOpen, Search, Tree } from "./code-side";
+import { type Marks, QuickOpen, Search, Tree, fileIcon } from "./code-side";
 import { askText, choose, popup } from "./code-ui";
 import { addCommands } from "./commands";
 import type { Project } from "./model";
 import { onSettings, setSetting, setting } from "./settings";
-import { button, confirm, element, fail, run } from "./ui";
+import { icon } from "./icons";
+import { button, confirm, element, fail, iconButton, run } from "./ui";
 import "./code.css";
 
 /** One open file. Its editor state holds the text, the cursor and the undo history. */
@@ -107,7 +108,8 @@ const tree = new Tree({
 const searching = new Search((path, line, column, length, keep) => open(project!.id, path, { line, column, length }, !keep));
 const quick = new QuickOpen((path) => open(project!.id, path), () => tabsOf(project!.id).recent);
 
-const sideButtons = (["Files", "Search", "Changes"] as const).map((name) => button(name, () => setSide(name)));
+const sides = ["Files", "Search", "Changes"] as const;
+const sideButtons = sides.map((name) => button(name, () => setSide(name)));
 switcher.append(...sideButtons);
 const column = element("div", "", "code-column");
 column.append(switcher, left);
@@ -123,11 +125,12 @@ function setSide(to: Side) {
 }
 
 function drawSideLabel() {
-  sideButtons[2].textContent = gitFiles.size ? `Changes ${gitFiles.size}` : "Changes";
+  sideButtons[2].replaceChildren("Changes", ...(gitFiles.size ? [element("span", `${gitFiles.size}`, "code-badge")] : []));
+  sideButtons[2].setAttribute("aria-label", gitFiles.size ? `Changes, ${gitFiles.size} changed files` : "Changes");
 }
 
 function drawSide() {
-  sideButtons.forEach((b) => b.setAttribute("aria-pressed", String(b.textContent === side)));
+  sideButtons.forEach((b) => b.setAttribute("aria-pressed", String(sides[sideButtons.indexOf(b)] === side)));
   drawSideLabel();
   // The changes have their own list and diff, so they get the editor's room too.
   root.classList.toggle("changes", side === "Changes");
@@ -421,9 +424,16 @@ function drawTabs() {
       name.title = f.path;
       name.dataset.tabKey = f.path;
       if (f === tabs.active) name.setAttribute("aria-current", "true");
-      const x = button(f.dirty ? "●" : "×", () => close(f), f.dirty ? "code-unsaved" : "");
+      // A dot marks unsaved edits; it turns into the close button under the pointer.
+      const x = button("", () => close(f), f.dirty ? "code-x code-unsaved" : "code-x");
+      const shut = element("span", "", "shut");
+      shut.append(icon("close"));
+      x.append(...(f.dirty ? [element("span", "●", "dot")] : []), shut);
+      const mark = gitFiles.get(f.path);
+      if (mark) name.classList.add(`code-mark-${mark}`);
       x.setAttribute("aria-label", `Close ${nameOf(f.path)}${f.dirty ? ", unsaved" : ""}`);
-      item.append(name, x);
+      item.append(fileIcon(nameOf(f.path)), name, x);
+      item.onclick = (e) => e.target === item && activate(f);
       item.onauxclick = (e) => e.button === 1 && close(f);
       item.oncontextmenu = (e) =>
         popup(e, [
@@ -478,12 +488,12 @@ function drawEditor() {
 
 function drawNotice(f?: OpenFile) {
   if (!f) {
-    notice.replaceChildren(element("p", "No file open."), button("Go to file…", () => project && quick.show(project)));
+    notice.replaceChildren(icon("doc"), element("p", "No file open."), button("Go to File…", () => project && quick.show(project)));
   } else if (f.kind === "large") {
     const mb = ((f.size ?? 0) / 1e6).toFixed(1);
     notice.replaceChildren(
       element("p", `Too large to open: ${mb} MB, the limit is ${setting("editor.maxFileSizeMB", 2)} MB`),
-      button("Open anyway", () => ((f.anyway = true), (f.kind = "loading"), draw(), load(f))),
+      button("Open Anyway", () => ((f.anyway = true), (f.kind = "loading"), draw(), load(f))),
     );
   } else {
     notice.replaceChildren(element("p", { loading: "Loading…", binary: "Binary file", missing: "Cannot read this file", text: "" }[f.kind]));
@@ -528,7 +538,10 @@ function drawStatus() {
   if (!f?.state || f.kind !== "text") return;
   const i = f.indent.spaces ? `${f.indent.size}` : "tabs";
   const sizes = [...new Set([2, 4, 8, ...(f.indent.spaces ? [f.indent.size] : [])])].sort((a, b) => a - b);
+  const changed = element("span", "", "changed");
+  changed.append(icon("plusminus"), gitFiles.size ? `${gitFiles.size} changed` : "No changes");
   status.replaceChildren(
+    changed,
     element("span", f.dirty ? "Unsaved, Ctrl+S to save" : "", "code-unsaved"),
     element("span", "", "space"),
     cursor,
@@ -548,14 +561,14 @@ function drawCrumbs(f?: OpenFile) {
   crumbs.hidden = !f;
   const parts = f?.path.split("/") ?? [];
   crumbs.replaceChildren(
-    ...parts.map((part, i) => {
+    ...parts.flatMap((part, i) => {
       const path = parts.slice(0, i + 1).join("/");
       const b = button(part, () => {
         setSide("Files");
         tree.reveal(path);
       });
       b.title = "Show in the file tree";
-      return b;
+      return i ? [icon("right"), b] : [b];
     }),
   );
 }
@@ -570,12 +583,15 @@ function drawGitBar() {
   if (now === barShows) return;
   barShows = now;
   if (!on) return gitBar.replaceChildren();
+  const name = nameOf(f.path);
+  gitBar.classList.toggle("comparing", !!f.comparing);
+  // The arrows are Windows' own: the editor compares in one column.
   gitBar.replaceChildren(
-    button(f.comparing ? "Stop comparing" : "Compare with HEAD", toggleCompare),
-    button("Previous change", () => step(-1)),
-    button("Next change", () => step(1)),
-    element("span", "", "space"),
-    button("Revert to HEAD…", revertToHead),
+    icon(f.comparing ? "columns" : "plusminus"),
+    element("span", f.comparing ? `${name}: your file, with what HEAD had` : `${name} differs from HEAD`, "what"),
+    ...(f.comparing
+      ? [iconButton("up", "Previous change (Shift+F7)", () => step(-1)), iconButton("down", "Next change (F7)", () => step(1)), button("Back to the editor", toggleCompare, "primary")]
+      : [button("Compare with HEAD", toggleCompare), button("Revert file to HEAD…", revertToHead)]),
   );
 }
 
@@ -601,6 +617,8 @@ async function checkGit(p: Project) {
   }
   gitFiles = tree.marks = found;
   drawSideLabel();
+  drawTabs();
+  drawStatus();
   if (side === "Files") tree.redraw();
   const f = current();
   if (!f || f.kind !== "text") return;
@@ -627,7 +645,7 @@ function toggleCompare() {
   apply(f, { effects: diffPart.reconfigure(f.comparing ? compare(f.head) : []) });
   barShows = "";
   drawGitBar();
-  gitBar.querySelector("button")?.focus();
+  gitBar.querySelector<HTMLElement>(f.comparing ? "button.primary" : "button")?.focus();
 }
 
 /** Moves to the next or previous change, around the ends. */

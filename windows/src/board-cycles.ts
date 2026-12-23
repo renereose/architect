@@ -4,7 +4,8 @@ import { project, sendAll } from "./board-actions";
 import { question } from "./board-menu";
 import { activeCycle, blockedIds, dayOf, finished, inDays, progress, shortDay, startable, tasksIn } from "./board-rules";
 import { type Cycle, type Milestone, type Project, ref, statuses } from "./model";
-import { button, confirm, count, element } from "./ui";
+import { button, confirm, count, element, iconButton } from "./ui";
+import { popup } from "./code-ui";
 
 type Page = "cycles" | "milestones" | { cycle: string };
 let sheet: { dialog: HTMLDialogElement; pid: string; page: Page } | null = null;
@@ -30,18 +31,20 @@ export function cycleStrip(p: Project): HTMLElement {
     const blocked = blockedIds(p);
     const tasks = tasksIn(p, "cycle", c.id);
     const g = progress(tasks);
-    const name = button(c.name, () => openSheet(p.id, { cycle: c.id }), "tsk-plain");
+    const name = button(c.name, () => openSheet(p.id, { cycle: c.id }), "link tsk-cycle");
     name.title = "Open the cycle page";
     out.append(name, bar(g.done, g.total, `${c.name}: ${g.done} of ${g.total} done`),
       element("small", `${g.done}/${g.total}${g.totalPoints ? ` · ${g.donePoints}/${g.totalPoints} pts` : ""}`), ...when(c));
     const stuck = tasks.filter((t) => blocked.has(t.id) && t.status !== "done" && t.status !== "canceled").length;
     if (stuck) out.append(element("small", `${stuck} blocked`, "blocked"));
-    const start = button("Start the whole wave", () => startWave(p.id, c.id), "primary");
+    const start = button("Start cycle", () => startWave(p.id, c.id), "primary");
     start.disabled = !startable(p, c, blocked).length;
     start.title = "Send every Ready task that nothing blocks to dev";
     out.append(start);
   }
-  out.append(button("Cycles…", () => openSheet(p.id, "cycles")), button("Milestones…", () => openSheet(p.id, "milestones")));
+  const more = iconButton("refresh", c ? "Cycles and milestones" : "No cycle running: plan cycles and milestones",
+    (e) => popup(e, [["Cycles…", () => openSheet(p.id, "cycles")], ["Milestones…", () => openSheet(p.id, "milestones")]]));
+  out.append(more);
   [...out.children].forEach((e, i) => ((e as HTMLElement).dataset.fk = `strip${i}`));
   return out;
 }

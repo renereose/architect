@@ -7,6 +7,7 @@ struct RemoteView: View {
     let project: UUID?
     @Binding var tab: ProjectTab
     @ObservedObject var store: Store
+    @EnvironmentObject private var browser: BrowserModel
     @AppStorage("sidebar") private var sidebar = true
 
     init(computer: RemoteComputer, project: UUID?, tab: Binding<ProjectTab>) {
@@ -17,6 +18,8 @@ struct RemoteView: View {
     }
 
     var body: some View {
+        // Before a tab opens one of its addresses.
+        let _ = project.map { browser.resolve[$0] = { [weak computer] in await computer?.address($0) ?? $0 } }
         Group {
             if let id = project, store.projects.contains(where: { $0.id == id }) {
                 ProjectView(project: Binding(

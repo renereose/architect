@@ -8,6 +8,15 @@ All notable changes are listed here, in the form of [Keep a Changelog](https://k
 
 - Settings › Remote access on the Mac: pair another computer, see how each paired one is connected, reconnect it or remove it.
 
+### Changed
+
+- The projects of a paired PC now show in the Mac's own tabs, instead of the Windows app's interface: the board, terminals, code with search, changes and branches, agent runs, runtime, architecture and disk. Folders of the PC are chosen in a Mac window too. Both computers need this version.
+- Windows: the app looks like the Mac app: the same window layout, sidebar, header and tabs, controls, colors and type on every screen.
+
+### Fixed
+
+- The editor marks every changed part of a file with Windows line endings, not only the first.
+
 ## [0.7.1] - 2026-12-23
 
 ### Changed

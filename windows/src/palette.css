@@ -1,8 +1,10 @@
-dialog.palette { width: min(560px, 92vw); padding: 0; margin-top: 12vh; background: var(--card); overflow: hidden; }
-.palette input { width: 100%; padding: 12px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; }
-.palette ul { list-style: none; margin: 0; padding: 6px; max-height: 340px; overflow-y: auto; }
-.palette li { display: flex; align-items: baseline; gap: 8px; padding: 4px 8px; border-radius: 6px; white-space: nowrap; }
+dialog.palette { width: min(560px, 92vw); padding: 0; margin-top: 48px; background: var(--card); border: 1px solid color-mix(in srgb, var(--focus) 60%, transparent); border-radius: var(--r-l); box-shadow: 0 6px 32px rgb(0 0 0 / 0.5); overflow: hidden; }
+.palette input { width: 100%; padding: var(--s-l); border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; outline: none; font-size: var(--t-large); }
+.palette ul { list-style: none; margin: 0; padding: var(--s-s); max-height: 340px; overflow-y: auto; }
+.palette li { display: flex; flex: none; align-items: center; gap: var(--s-m); height: var(--h-control); padding: 0 var(--s-m); border-radius: var(--r-m); font-size: var(--t-body); white-space: nowrap; }
 .palette li > span:first-child { overflow: hidden; text-overflow: ellipsis; }
+.palette li:hover { background: var(--hover); }
 .palette li[aria-selected="true"] { background: var(--selected); }
 .palette li.none { color: var(--secondary); }
-.palette kbd { font: inherit; font-size: 0.857rem; color: var(--secondary); }
+.palette small { font-size: var(--t-body); color: var(--secondary); }
+.palette kbd { font: inherit; color: var(--secondary); }

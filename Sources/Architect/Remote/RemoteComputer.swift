@@ -200,7 +200,6 @@ final class RemoteComputer: Identifiable {
     /// Opens an address from a terminal or a server's card in this Mac's browser tab of the project that shows.
     func browse(_ url: URL) {
         guard let project = Remote.project, store.projects.contains(where: { $0.id == project }), let model = Remote.shared.browser else { return }
-        model.resolve[project] = { [weak self] in await self?.address($0) ?? $0 }  // before its first tab is made
         let tabs = model.tabs(of: project)
         (tabs.active.url == nil ? tabs.active : model.newTab(in: project, home: false)).go(url.absoluteString)
         UserDefaults.standard.set(ProjectTab.browser.rawValue, forKey: "tab")

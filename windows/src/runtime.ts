@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { View } from "./app";
 import type { Project } from "./model";
-import { button, confirm, element, run } from "./ui";
+import { button, confirm, element, emptyState, run } from "./ui";
 import "./runtime.css";
 
 export interface Container {
@@ -113,14 +113,14 @@ function card(name: string, origin: string, command: string, meta: string, ports
   line.append(element("small", meta));
   const actions = element("div", "", "row");
   actions.append(...buttons);
+  box.classList.toggle("docker", origin === "Docker");
   box.append(head, element("code", command), line, actions);
   return box;
 }
 
 const seen = new Map<string, Scan>();
 let project: Project;
-const top = element("div", "", "runtime-top");
-const body = element("div");
+const body = element("div", "", "runtime-body");
 let drawn = "";
 
 function draw(id: string, error = "") {
@@ -150,19 +150,13 @@ function draw(id: string, error = "") {
     });
     return card(s.name, "Local", s.command, s.meta, s.ports, [stop]);
   });
-  const section = (title: string, cards: HTMLElement[], empty: string) => {
-    const grid = element("div", "", "runtime-grid");
-    grid.append(...cards);
-    return [element("h3", title), ...(cards.length ? [grid] : [note(empty)])];
-  };
-  replace(body, [
-    ...section("Containers", containers, found.docker ?? "No Compose containers from this folder."),
-    ...section(
-      found.everywhere ? "Local servers on this computer" : "Local servers",
-      servers,
-      found.local ?? (found.everywhere ? "Nothing is listening." : "No server runs in this folder."),
-    ),
-  ]);
+  const cards = [...containers, ...servers];
+  const problems = [found.docker, found.local].filter((s): s is string => !!s).map((s) => note(s));
+  if (!cards.length) return replace(body, [...problems, emptyState("zap", "Nothing is running for this project. Compose containers from this folder and local servers show up here.")]);
+  const grid = element("div", "", "runtime-grid");
+  grid.append(...cards);
+  // Windows cannot tell which project a server belongs to.
+  replace(body, [...problems, ...(found.everywhere && servers.length ? [note("The local servers are all the ones on this computer.")] : []), grid]);
 }
 
 const poll = poller(scan, (id, found, error) => {
@@ -176,8 +170,7 @@ export const runtime: View = {
     project = p;
     if (!host.firstChild) {
       host.classList.add("runtime");
-      top.append(element("span", "", "space"), action("Refresh", "runtime-refresh", () => poll.refresh()));
-      host.append(top, body);
+      host.append(body);
     }
     draw(p.id);
     poll.show(p.id);

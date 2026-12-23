@@ -18,16 +18,19 @@ local network. Allow both, at least for private networks.
 
 ## What you get
 
-- The PC's projects in the Mac's sidebar, with the marks of its Claude sessions. Everything in them happens on the PC.
+- The PC's projects in the Mac's sidebar, in the same tabs as the Mac's own: tasks, terminals, code, changes, branches,
+  runs, runtime and disk. Everything in them happens on the PC. Tasks changed on both computers at once keep both changes.
 - One terminal shows in one place. Opening a project on the Mac takes its terminals over; the PC then offers Show here.
 - The Browser tab is the Mac's own, for the PC's web servers. They are not open to the internet or to your network: a
   port of the PC appears as the same port on this Mac, or one 10000 higher when the Mac uses that one itself, while one
   of the PC's projects is selected. Other programs on the Mac can use it for that time too.
-- If the connection is lost, what you typed stays on the page, and it goes on when the PC is back.
+- If the connection is lost, what is open stays, changed tasks are sent when the PC is back, and its terminals go on.
 - The computer's right-click menu adds a project folder of the PC, reconnects, or removes the pairing. The PC lists the
   Macs that may connect, and can remove them.
 
-Plugin panels, and settings that belong to the PC's screen, work only on the PC.
+Not there for a PC's project: plugins, which work on the Mac's own projects; Project Settings; and dropping a file of the
+Mac on a terminal of the PC. Windows does not tell which folder a server works in, so Runtime and Browser list all of the
+PC's servers. Both computers need a version of Architect that knows this: the Mac says so when the PC's is too old.
 
 ## Continue a Mac project on the PC
 
@@ -55,8 +58,11 @@ A paired Mac can do what your Windows account can, because it has terminals. Pai
 
 `link/` is the connection and pairing (its header comments are the protocol). The Windows app has it built in and
 answers in `windows/src-tauri/src/remote.rs`. The Mac app runs it as the helper `architect-link` (`LinkHelper`,
-`LinkClient`). The PC serves its own interface; the Mac shows it in a web view (`RemotePage`) that can load from nowhere
-else, and `windows/src/remote.ts` there does the part of Tauri.
+`LinkClient`). `RemoteComputer` has the connection to one PC, and a `Store` and `Terminals` of its own, so the same views show both
+kinds of project. A path on the PC is written `/pc:<computer>/C:/code/app` (`FarPath`); what reads files, runs git or
+scans asks `Far.at` or `Far.project` first, and calls the PC's commands for such a path. Projects go over as edits, only
+what changed (`FarProjects`, and `far.rs` in the Windows app). Up to Architect 0.7 the Mac showed the PC's own interface in a
+web view; `windows/src/remote.ts` and the `asset` stream are still there for a Mac that was not updated.
 
 Check both ends on a Mac: build the Windows app with `npx tauri build --debug --no-bundle` in `windows` and the helper
 with `cargo build` in `link`, then

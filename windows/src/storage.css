@@ -1,35 +1,59 @@
 .host:has(> .storage) { padding: 0; }
-.storage { display: grid; grid-template-columns: 190px minmax(0, 1fr); height: 100%; }
-.storage .rail { display: flex; flex-direction: column; gap: 2px; padding: 8px; background: var(--window); border-right: 1px solid var(--line); overflow-y: auto; }
-.storage .rail button { display: flex; justify-content: space-between; gap: 8px; border-color: transparent; background: none; text-align: left; }
+.storage { display: grid; grid-template-columns: 210px minmax(0, 1fr); height: 100%; }
+.host > .storage { grid-template-columns: minmax(0, 1fr); }
+.host > .storage > .rail { display: none; }
+.storage-sheet { width: min(1100px, 94vw); height: min(760px, 90vh); max-width: none; max-height: none; padding: 0; overflow: hidden; }
+.storage .rail { display: flex; flex-direction: column; gap: var(--s-xxs); padding: var(--s-l); background: var(--window); border-right: 1px solid var(--line); overflow-y: auto; }
+.storage .rail h2 { margin: 0 0 var(--s-l); padding: 0 var(--s-m); font-size: var(--t-title); font-weight: 600; }
+.storage .rail button { display: flex; flex: none; justify-content: flex-start; align-items: center; gap: var(--s-m); min-height: var(--h-control); padding: 0 var(--s-m); background: none; text-align: left; font-weight: 400; }
+.storage .rail button svg.icon { flex: none; color: var(--secondary); }
+.storage .rail button small { margin-left: auto; font: var(--t-caption) var(--mono); color: var(--secondary); }
 .storage .rail [aria-current] { background: var(--selected); }
-.storage .rail p { margin: auto 0 0; padding: 8px; font-size: 12px; color: var(--secondary); }
-.storage .body { min-width: 0; padding: 16px; overflow: auto; display: flex; flex-direction: column; gap: 14px; }
+.storage .rail [aria-current] svg.icon { color: var(--accent); }
+.storage .foot { display: grid; gap: var(--s-s); margin-top: auto; padding: 0 var(--s-m); font-size: var(--t-caption); color: var(--secondary); }
+.storage .foot b { font-weight: 500; color: var(--primary); }
+.storage .foot p { margin: 0; }
+.storage .foot .bar { height: 6px; }
+.storage .body { min-width: 0; padding: 0 var(--s-xxl) var(--s-xxl); overflow: auto; display: flex; flex-direction: column; gap: var(--s-xl); }
 .storage .body > * { flex: none; }
-.storage .top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.storage .panel { display: grid; gap: 6px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
-.storage .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; align-items: start; }
-.storage .cards > button { display: grid; gap: 4px; padding: 12px; text-align: left; align-content: start; }
-.storage .line { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 3px 0; }
-.storage .line .what { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.storage .line .what small { display: block; }
-.storage .line .what button { padding: 0 4px; border-color: transparent; background: none; text-align: left; }
-.storage .size { min-width: 72px; text-align: right; white-space: nowrap; color: var(--secondary); font-variant-numeric: tabular-nums; }
+.host > .storage .body { padding: 0 0 var(--s-xxl); gap: 0; }
+.storage .top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-l); }
+.storage .top h2 { margin: 0; font-size: var(--t-title); font-weight: 600; }
+.storage .top h3 { margin: 0; font-size: var(--t-large); font-weight: 600; }
+.storage .top small { font-size: var(--t-body); color: var(--secondary); }
+.storage .top.head { padding-top: var(--s-xl); }
+.storage .top.hero { align-items: baseline; padding: var(--s-xl) var(--s-xxl); }
+.storage .top.hero h2 { font-size: var(--t-hero); }
+.storage .rows + .panel { margin: var(--s-xl) var(--s-xxl) 0; }
+.storage .panel { display: grid; gap: var(--s-s); padding: var(--s-xl); background: var(--card); border: 1px solid var(--line); border-radius: var(--r-l); }
+.storage .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: var(--s-xl); align-items: start; }
+.storage .cards > button { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-xs); padding: var(--s-xl); text-align: left; align-content: start; justify-items: stretch; background: var(--card); border: 1px solid var(--line); border-radius: var(--r-l); font-weight: 400; }
+.storage .cards h3 { margin: 0; font-size: var(--t-large); font-weight: 600; }
+.storage .cards small { font-size: var(--t-caption); color: var(--secondary); }
+.storage .line { display: flex; align-items: center; gap: var(--s-l); min-width: 0; padding: var(--s-s) 0; }
+.storage .rows .line { padding: var(--s-s) var(--s-xxl); }
+.storage .line .what { flex: 1; min-width: 0; overflow: hidden; }
+.storage .line .what > * { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.storage .line .what > span, .storage .line .what > button { font: var(--t-large) var(--mono); }
+.storage .line .what small { font-size: var(--t-caption); color: var(--secondary); }
+.storage .line .what button { min-height: 0; padding: 0; background: none; text-align: left; }
+.storage .size { min-width: 72px; text-align: right; white-space: nowrap; font: var(--t-body) var(--mono); color: var(--secondary); }
 .storage .bar { display: flex; height: 8px; overflow: hidden; background: var(--line); border-radius: 4px; }
-.storage .bar.row-bar { width: 110px; height: 4px; flex: none; }
+.storage .bar.row-bar { width: 140px; height: 4px; flex: none; }
 .storage .bar span { background: var(--accent); }
-.storage .bar .c0 { background: var(--accent); }
-.storage .bar .c1, .storage .c1::before { background: color-mix(in srgb, var(--accent) 65%, var(--primary)); }
-.storage .bar .c2, .storage .c2::before { background: color-mix(in srgb, var(--accent) 55%, var(--bg)); }
-.storage .bar .c3, .storage .c3::before { background: var(--primary); }
-.storage .bar .c4, .storage .c4::before { background: var(--secondary); }
-.storage .bar .c5, .storage .c5::before { background: var(--error); }
-.storage .c0::before { background: var(--accent); }
+.storage .bar .c0, .storage .c0::before { background: var(--blue); }
+.storage .bar .c1, .storage .c1::before { background: var(--orange); }
+.storage .bar .c2, .storage .c2::before { background: var(--purple); }
+.storage .bar .c3, .storage .c3::before { background: var(--accent); }
+.storage .bar .c4, .storage .c4::before { background: var(--yellow); }
+.storage .bar .c5, .storage .c5::before { background: var(--green); }
+.storage .foot .bar span, .storage .bar.row-bar span { background: var(--accent); }
 .storage .legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; }
 .storage .legend > *::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 50%; }
 .storage .legend button { padding: 0 4px; border-color: transparent; background: none; }
-.storage .figures { display: flex; flex-wrap: wrap; gap: 24px; }
-.storage .figures b { display: block; font-size: 24px; }
+.storage .figures { display: flex; flex-wrap: wrap; gap: var(--s-xxl); }
+.storage .figures b { display: block; font-size: var(--t-hero); font-weight: 600; }
+.storage .figures small { font-size: var(--t-caption); color: var(--secondary); }
 .storage .warn { margin: 0; color: var(--error); }
 .storage dialog .list { max-height: 50vh; overflow: auto; }
 .storage dialog label { display: flex; align-items: center; gap: 10px; }

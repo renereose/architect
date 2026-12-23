@@ -1,4 +1,8 @@
-.browser .browser-bar { display: flex; flex-wrap: wrap; gap: 8px; }
-.browser .browser-bar input { flex: 1; min-width: 0; }
-.browser h3 { margin: 16px 0 8px; }
-.browser .browser-note { color: var(--secondary); }
+.host.browser { display: flex; flex-direction: column; padding: 0; }
+.browser-bar { display: flex; flex: none; align-items: center; gap: var(--s-xxs); height: var(--h-bar); padding: 0 var(--s-m); background: var(--window); border-bottom: 1px solid var(--line); }
+.browser-address { display: flex; flex: 1; min-width: 0; align-items: center; gap: var(--s-s); height: var(--h-control); margin: 0 var(--s-s); padding: 0 var(--s-m); background: var(--inset); border: 1px solid var(--line); border-radius: var(--r-m); }
+.browser-address:focus-within { border-color: var(--focus); }
+.browser-address > svg.icon { flex: none; font-size: var(--t-tiny); color: var(--secondary); }
+.browser-address input { flex: 1; min-width: 0; min-height: 0; padding: 0; border: 0; background: none; outline: none; }
+.browser-address select { min-height: 0; height: auto; padding: 0; border: 0; background: none; field-sizing: content; appearance: none; font-size: var(--t-caption); color: var(--accent); }
+.browser-body { flex: 1; min-height: 0; overflow: auto; }

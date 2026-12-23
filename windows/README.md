@@ -31,7 +31,8 @@ project, no welcome wizard, and terminals are not reopened after a restart of th
   The browser window (`runtime.rs`) has a label no capability names, so its pages can't call the app.
 
 - `remote.rs` lets paired Macs in ([docs/REMOTE.md](../docs/REMOTE.md)); the connection and the pairing are the crate
-  `../link`, which the Mac app uses too. The same interface runs in the Mac app: `remote.ts` then stands in for Tauri.
+  `../link`, which the Mac app uses too. The Mac calls the same commands as this window; `far.rs` has those only it needs.
+  In Architect 0.7 on the Mac this interface ran itself: `remote.ts` then stands in for Tauri.
   So a new command works from a Mac by itself, unless it shows something on the PC's screen: refuse it in `refused`
   and do it in `remote.ts` instead. An event a Mac should hear goes in `EVENTS`.
 

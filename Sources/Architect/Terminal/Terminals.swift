@@ -697,7 +697,7 @@ final class Terminals: ObservableObject {
                 if self.spinning[id] != working { self.spinning[id] = working }
             }
         }
-        l.onDirectory = { [weak self] folder in if self?.folders[id] != folder { self?.folders[id] = folder } }
+        if far == nil { l.onDirectory = { [weak self] folder in if self?.folders[id] != folder { self?.folders[id] = folder } } }
         l.onLink = { [weak self] request in self?.open(request, from: id, cwd: cwd) }
         let launch = DaemonClient.launch(project: root)
         l.connect = far.map { far in { [weak self, weak view] cols, rows in
