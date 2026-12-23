@@ -1,6 +1,6 @@
 import { app } from "./app";
 import { graph, paint, place, scanned, svg } from "./graph";
-import { button, element, run } from "./ui";
+import { button, element, emptyState, run } from "./ui";
 
 interface Item {
   id: string;
@@ -41,7 +41,7 @@ export const skills = scanned<Item[]>(
     search.setAttribute("aria-label", "Search commands, agents and skills");
     search.value = searches.get(p.id) ?? "";
     search.oninput = () => (searches.set(p.id, search.value), draw(items));
-    const empty = element("p", "", "g-quiet");
+    const empty = emptyState("wand", "");
     const drawing = element("div");
     const cards = element("div", "", "g-cards");
     root.append(element("p", "Read from this project's .claude folder and your own: commands, agents and skills, and who calls whom.", "g-quiet"), search, empty, drawing, cards);
@@ -97,10 +97,16 @@ export const skills = scanned<Item[]>(
       else if (i.kind !== "skill" && i.model) box.append(element("span", i.model, "g-blue"));
       if (i.description) box.append(element("p", i.description));
       if (uses) box.append(element("small", `Uses: ${uses}`));
-      const open = button(i.path ? "Open" : "Show in folder", () => (i.path ? app.openFile(p, i.path) : run("reveal", { path: i.file })));
-      open.dataset.key = `open-${i.id}`;
-      open.setAttribute("aria-label", `${open.textContent}: ${i.name}`);
-      box.append(open);
+      // The whole card opens the file, or shows one that lies outside the project.
+      const open = () => (i.path ? app.openFile(p, i.path) : run("reveal", { path: i.file }));
+      box.dataset.key = `open-${i.id}`;
+      box.tabIndex = 0;
+      box.role = "button";
+      box.title = i.path ? "Open" : "Show in folder";
+      box.onclick = open;
+      box.onkeydown = (e) => {
+        if (e.key === "Enter" || e.key === " ") (e.preventDefault(), open());
+      };
       return box;
     };
 
@@ -109,7 +115,7 @@ export const skills = scanned<Item[]>(
       const q = search.value.trim().toLowerCase();
       const found = items.filter((i) => `${i.name} ${i.description} ${i.kind}`.toLowerCase().includes(q));
       search.hidden = !items.length;
-      empty.textContent = items.length ? "Nothing matches the search." : "No commands, agents or skills in this project's .claude folder or yours yet.";
+      empty.querySelector("p")!.textContent = items.length ? "Nothing matches the search." : "No commands, agents or skills in this project's .claude folder or yours yet.";
       empty.hidden = !!found.length;
       drawing.hidden = !found.length;
       paint(drawing, [found, selected], () => (found.length ? [map(found)] : []));

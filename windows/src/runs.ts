@@ -1,5 +1,5 @@
 import { graph, paint, place, scanned, svg } from "./graph";
-import { button, count, element } from "./ui";
+import { button, count, element, emptyState } from "./ui";
 
 interface Agent {
   id: string;
@@ -64,7 +64,7 @@ export const runs = scanned<Data>(
     const expanded = new Set<string>();
 
     const root = element("div", "", "g-runs");
-    const empty = element("p", "No Claude sessions found for this folder yet.", "g-quiet");
+    const empty = emptyState("runs", "No Claude sessions found for this folder yet.");
     const title = element("h3");
     const about = element("small");
     const sessions = element("select");
