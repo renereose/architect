@@ -168,7 +168,7 @@ body.winchrome #header { padding-right: 146px; }
 #header button.primary { background: var(--accent); }
 .space { flex: 1; }
 /* Each tab is one panel; Sessions, Code and Browser lay out their own. */
-main > section { flex: 1; min-height: 0; margin: 0 var(--s-m) var(--s-m) 0; padding: var(--s-xl); overflow: auto; background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-l); }
+main > section { flex: 1; min-height: 0; margin: 0 var(--s-m) var(--s-m) var(--s-s); padding: var(--s-xl); overflow: auto; background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-l); }
 
 /* Windows' own buttons, over the header (shell.ts). */
 .window-buttons { position: fixed; z-index: 40; top: 0; right: 0; display: flex; }

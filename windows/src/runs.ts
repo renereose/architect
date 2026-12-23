@@ -15,7 +15,7 @@ interface Agent {
   cacheRead: number;
   cacheWrite: number;
 }
-interface Run {
+export interface Run {
   id: string;
   title: string;
   main: Agent;
@@ -36,18 +36,18 @@ const DOWN = 44;
 const PAD = 24;
 
 const shown = (a: Agent) => a.input + a.output + a.cacheWrite;
-const tokens = (n: number) => (n < 1000 ? `${n}` : n < 1_000_000 ? `${Math.round(n / 1000)}k` : `${(n / 1_000_000).toFixed(1)}M`);
+export const tokens = (n: number) => (n < 1000 ? `${n}` : n < 1_000_000 ? `${Math.round(n / 1000)}k` : `${(n / 1_000_000).toFixed(1)}M`);
 const time = (date: string) => (date ? new Date(date).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "");
 
 /** "claude-sonnet-5-5" -> "Sonnet 5.5" */
-function model(id: string) {
+export function model(id: string) {
   const [first, family, ...rest] = id.split("-");
   if (first !== "claude" || !rest.length) return id;
   const version = rest.filter((n) => /^\d{1,3}$/.test(n)).join(".");
   return `${family[0].toUpperCase()}${family.slice(1)} ${version}`.trim();
 }
 
-function duration(a: Agent) {
+export function duration(a: Agent) {
   if (!a.started) return "";
   const n = Math.max(0, Math.floor(((a.finished && a.ended ? Date.parse(a.ended) : Date.now()) - Date.parse(a.started)) / 1000));
   return n < 60 ? `${n}s` : n < 3600 ? `${Math.floor(n / 60)}m` : `${Math.floor(n / 3600)}h ${Math.floor((n % 3600) / 60)}m`;
