@@ -1,6 +1,6 @@
 [package]
 name = "architect"
-version = "0.3.0"
+version = "0.3.1"
 description = "Architect for Windows"
 edition = "2024"
 rust-version = "1.93" # keeps the Tauri crates on the minor versions of package.json
