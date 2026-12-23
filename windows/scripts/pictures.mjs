@@ -178,7 +178,10 @@ try {
     await sleep(500);
     page = await fetch("http://127.0.0.1:9222/json/list").then((r) => r.json()).then((l) => l.find((t) => t.type === "page"), () => undefined);
   }
-  if (!page) throw new Error("the app's window did not open for debugging");
+  if (!page) {
+    desktop("desktop-failed.png");
+    throw new Error(`the app's window did not open for debugging (the app ${app.exitCode === null ? "runs" : `ended with ${app.exitCode}`}): ${JSON.stringify(window_())}`);
+  }
   const ws = new WebSocket(page.webSocketDebuggerUrl), waiting = new Map();
   await new Promise((ok, fail) => ((ws.onopen = ok), (ws.onerror = fail)));
   let id = 0;
