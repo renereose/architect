@@ -24,7 +24,7 @@ import { tabIds } from "./settings-list.ts";
 import { openSettings } from "./settings-window";
 import { checkForUpdates, setupSidebar, toggleSidebar } from "./shell";
 import { skills } from "./skills";
-import { storage } from "./storage";
+import { openStorage, storage } from "./storage";
 import { tabBar } from "./tabbar";
 import * as terminals from "./terminals";
 import { select as selectTheme, themes } from "./theme";
@@ -245,7 +245,7 @@ function projectMenu(e: MouseEvent, p: Project) {
   ]);
 }
 
-/** The free space at the bottom of the sidebar; it opens the Disk tab. */
+/** The free space at the bottom of the sidebar; it opens the storage sheet. */
 let drive: { free: number; total: number } | undefined;
 function storageRow() {
   const row = find<HTMLButtonElement>("#storage");
@@ -260,7 +260,7 @@ function storageRow() {
   used.style.width = `${(1 - drive.free / drive.total) * 100}%`;
   bar.append(used);
   row.replaceChildren(top, bar);
-  row.onclick = () => select(p.id, "Disk");
+  row.onclick = openStorage;
 }
 async function readSpace() {
   const drives = await invoke<{ free: number; total: number }[]>("storage_space").catch(() => null);
