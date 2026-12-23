@@ -152,13 +152,26 @@ public static class U {
   [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(long p);
+  [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h, uint f);
   [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr h, int x, int y, int w, int t, bool r);
 }
 '@
 [U]::SetProcessDPIAware() | Out-Null
-$h = (Get-Process -Id ${app.pid}).MainWindowHandle
+$h = ${handle ? `[IntPtr]${handle}` : `(Get-Process -Id ${app.pid}).MainWindowHandle`}
 function At { $r = New-Object Rect; [U]::GetWindowRect($h, [ref]$r) | Out-Null; $r }
-function Say { $r = At; Write-Output ("{0} {1} {2} {3} {4} {5}" -f $r.L, $r.T, ($r.R - $r.L), ($r.B - $r.T), [U]::IsZoomed($h), [U]::IsIconic($h)) }
+# Whether the middle of the window is seen: its rectangle alone doesn't say that.
+function Seen { $r = At; [long]$x = ($r.L + $r.R) / 2; [long]$y = ($r.T + $r.B) / 2; [U]::GetAncestor([U]::WindowFromPoint(($y -shl 32) -bor ($x -band 0xffffffffL)), 2) -eq $h }
+function Say { $r = At; Write-Output ("{0} {1} {2} {3} {4} {5} {6} {7}" -f $r.L, $r.T, ($r.R - $r.L), ($r.B - $r.T), [U]::IsZoomed($h), [U]::IsIconic($h), (Seen), $h) }
+# The app's button on the taskbar, as a user clicks it.
+function Taskbar {
+  Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+  $bar = [System.Windows.Automation.AutomationElement]::RootElement.FindFirst("Children", (New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ClassNameProperty, "Shell_TrayWnd")))
+  $b = $bar.FindAll("Descendants", [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.Name -like "Architect*" } | Select-Object -First 1
+  if (!$b) { Write-Error "no button on the taskbar"; return }
+  $q = $b.Current.BoundingRectangle
+  Click ($q.X + $q.Width / 2) ($q.Y + $q.Height / 2)
+}
 function Click([int]$x, [int]$y) { [U]::SetCursorPos($x, $y) | Out-Null; Start-Sleep -Milliseconds 150; [U]::mouse_event(2, 0, 0, 0, 0); Start-Sleep -Milliseconds 60; [U]::mouse_event(4, 0, 0, 0, 0) }
 function Drag([int]$x, [int]$y, [int]$dx, [int]$dy) {
   [U]::SetCursorPos($x, $y) | Out-Null; Start-Sleep -Milliseconds 200; [U]::mouse_event(2, 0, 0, 0, 0); Start-Sleep -Milliseconds 200
@@ -171,9 +184,11 @@ ${script}`;
   return r.stdout.trim();
 };
 /** Where the window is after `script`. */
+let handle = 0;
 const window_ = (script = "") => {
-  const [x, y, w, h, big, small] = (ps(`${script}\nSay`).split(/\r?\n/).pop() ?? "").split(" ");
-  return { x: +x, y: +y, w: +w, h: +h, big: big === "True", small: small === "True" };
+  const [x, y, w, h, big, small, seen, id] = (ps(`${script}\nSay`).split(/\r?\n/).pop() ?? "").split(" ");
+  handle ||= +id; // a minimized app's main window is another one, to Windows
+  return { x: +x, y: +y, w: +w, h: +h, big: big === "True", small: small === "True", seen: seen === "True" };
 };
 const failed = [];
 const expect = (what, ok, saw) => (console.log(`${ok ? "ok" : "FAILED"}: ${what} ${JSON.stringify(saw)}`), ok || failed.push(what));
@@ -255,13 +270,13 @@ try {
   expect("dragging its edge resizes it", w.w < was.w - 80 && w.h === was.h, w);
   was = window_(place);
   w = window_(`Click ${button(was, 1)}; Start-Sleep -Milliseconds 900`);
-  expect("Maximize fills the screen", w.big, w);
+  expect("Maximize fills the screen", w.big && w.seen, w);
   desktop("desktop-maximized.png");
   was = window_(`[U]::ShowWindow($h, 9) | Out-Null; ${place}`);
   w = window_(`Click ${button(was, 2)}; Start-Sleep -Milliseconds 900`);
   expect("Minimize hides it", w.small, w);
-  w = window_(`[U]::ShowWindow($h, 9) | Out-Null; [U]::SetForegroundWindow($h) | Out-Null; ${place}`);
-  expect("and it comes back", !w.small && w.x === was.x && w.w === was.w, w);
+  w = window_("Taskbar; Start-Sleep -Milliseconds 1500");
+  expect("the taskbar brings it back", !w.small && w.seen && w.x === was.x && w.w === was.w, w);
   desktop("desktop-back.png");
 
   let page;
