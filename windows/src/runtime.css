@@ -1,12 +1,18 @@
-.runtime .runtime-top { display: flex; }
-.runtime h3 { margin: 12px 0 8px; }
-.runtime-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; align-items: start; }
-.runtime-card { display: grid; gap: 8px; padding: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; min-width: 0; }
-.runtime-card h3 { margin: 0; }
-.runtime-head { display: flex; justify-content: space-between; gap: 8px; }
-.runtime-card code { overflow-wrap: anywhere; font-size: 13px; }
-.runtime-card .row { align-items: center; }
-.runtime-card small { overflow-wrap: anywhere; }
-.runtime-note { color: var(--secondary); white-space: pre-wrap; overflow-wrap: anywhere; }
+.runtime-body { display: flex; flex-direction: column; gap: var(--s-l); min-height: 100%; }
+.runtime-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--s-l); align-items: start; }
+.runtime-card { display: grid; gap: var(--s-m); padding: var(--s-l); background: var(--card); border: 1px solid var(--line); border-radius: var(--r-l); min-width: 0; }
+.runtime-card.docker { border-color: color-mix(in srgb, var(--blue) 50%, transparent); }
+.runtime-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s-m); }
+.runtime-head h3 { margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--t-large); font-weight: 600; }
+.runtime-head small { font-size: var(--t-body); color: var(--secondary); }
+.runtime-card.docker .runtime-head small { color: var(--blue); }
+.runtime-card code { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font: var(--t-body) var(--mono); color: var(--text); }
+.runtime-card .row { gap: var(--s-s); }
+.runtime-card .row:first-of-type button { min-height: 0; padding: 0; background: none; font: var(--t-body) var(--mono); color: var(--accent); }
+.runtime-card .row:last-child { gap: var(--s-m); }
+.runtime-card .row:last-child button { flex: 1; }
+.runtime-card small { overflow-wrap: anywhere; font-size: var(--t-body); color: var(--secondary); }
+.runtime-note { margin: 0; font-size: var(--t-body); color: var(--secondary); white-space: pre-wrap; overflow-wrap: anywhere; }
+.runtime-note.blocked { color: var(--error); }
 .runtime-logs { width: min(900px, 92vw); }
-.runtime-logs pre { height: 60vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
+.runtime-logs pre { height: 60vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: var(--t-body) var(--mono); }
