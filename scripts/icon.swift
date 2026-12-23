@@ -1,44 +1,64 @@
-// Draws the placeholder app icon, a drafting compass that reads as an A: swift scripts/icon.swift
-// Writes assets/AppIcon.icns. To replace it, put a real AppIcon.icns there and delete this file.
+// Draws the app icon: swift scripts/icon.swift
+// A drafting compass that stands as an A: a needle on one leg, a pencil on the other. Writes the icons of both apps, the docs' icon.png
+// and docs/images/mark.svg (the same drawing without its tile, for amber backgrounds).
 import AppKit
 
-func color(_ hex: UInt32, _ alpha: CGFloat = 1) -> CGColor {
-    CGColor(srgbRed: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: alpha)
+let ink = "#1a1305", amber = "#f0a63a", paper = "#f6f1e6"
+
+/// On a 1024-point canvas, 512 its middle. Each leg is drawn hanging straight down from the hinge, then turned outwards.
+struct Compass {
+    var leg = 90, pencil = 72, bar = 52, hinge = 84, hole = 30, handle = 54, lead = 40
+
+    /// 32 pixels and less: heavier, without the details that would blur.
+    static func at(_ px: Int) -> Compass {
+        if px > 32 { return Compass() }
+        if px > 16 { return Compass(leg: 104, pencil: 96, bar: 64, hinge: 92, hole: 32, handle: 64, lead: 0) }
+        return Compass(leg: 112, pencil: 128, bar: 64, hinge: 84, hole: 0, handle: 76, lead: 0)
+    }
 }
 
-/// Drawn on a 1024-point canvas with Apple's 100-point margin, then scaled.
+func mark(_ c: Compass) -> String {
+    let y = 316, joint = y + 318, tip = y + 566, half = c.leg / 2, p = c.pencil / 2, cone = tip - 124
+    let lead = p * c.lead / 124
+    return """
+    <path d="M\(512 - half) \(y)H\(512 + half)V\(joint)L512 \(tip)L\(512 - half) \(joint)Z" transform="rotate(23 512 \(y))" fill="\(ink)"/>
+    <g transform="rotate(-23 512 \(y))">
+    <path d="M\(512 - p) \(joint - 10)H\(512 + p)V\(cone)L512 \(tip)L\(512 - p) \(cone)Z" fill="\(paper)"/>
+    <path d="M\(512 - lead) \(tip - c.lead)H\(512 + lead)L512 \(tip)ZM\(512 - half) \(y)H\(512 + half)V\(joint)H\(512 - half)Z" fill="\(ink)"/>
+    </g>
+    <path d="M400 \(632 - c.bar)H594V632H400ZM\(512 - c.handle / 2) 166H\(512 + c.handle / 2)V\(y)H\(512 - c.handle / 2)Z" fill="\(ink)"/>
+    <circle cx="512" cy="\(y)" r="\(c.hinge)" fill="\(ink)"/>
+    \(c.hole > 0 ? "<circle cx=\"512\" cy=\"\(y)\" r=\"\(c.hole)\" fill=\"\(amber)\"/>" : "")
+    """
+}
+
+func svg(_ body: String, box: String = "0 0 1024 1024") -> String {
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"\(box)\">\n\(body)\n</svg>\n"
+}
+
 func png(_ px: Int) -> Data {
-    let space = CGColorSpace(name: CGColorSpace.sRGB)!
-    let c = CGContext(data: nil, width: px, height: px, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+    let tile = "<rect x=\"100\" y=\"100\" width=\"824\" height=\"824\" rx=\"185\" fill=\"\(amber)\"/>"
+    let image = NSImage(data: Data(svg(tile + mark(.at(px))).utf8))!
+    let c = CGContext(data: nil, width: px, height: px, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-    c.scaleBy(x: CGFloat(px) / 1024, y: CGFloat(px) / 1024)
-    c.addPath(CGPath(roundedRect: CGRect(x: 100, y: 100, width: 824, height: 824), cornerWidth: 185, cornerHeight: 185, transform: nil))
-    c.clip()
-    c.drawLinearGradient(CGGradient(colorsSpace: space, colors: [color(0x232C3A), color(0x0D1117)] as CFArray, locations: nil)!,
-                         start: CGPoint(x: 512, y: 924), end: CGPoint(x: 512, y: 100), options: [])
-    if px >= 128 {  // blueprint grid, only noise when small
-        c.setStrokeColor(color(0x6AA9FF, 0.10)); c.setLineWidth(3)
-        for i in 1..<8 {
-            let p = 100 + CGFloat(i) * 103
-            c.move(to: CGPoint(x: p, y: 100)); c.addLine(to: CGPoint(x: p, y: 924))
-            c.move(to: CGPoint(x: 100, y: p)); c.addLine(to: CGPoint(x: 924, y: p))
-        }
-        c.strokePath()
-    }
-    c.setLineCap(.round)
-    let top = CGPoint(x: 512, y: 700)
-    // The arc the compass draws is the crossbar of the A.
-    c.setStrokeColor(color(0xE6E8EC)); c.setLineWidth(44)
-    c.addArc(center: top, radius: 290, startAngle: -.pi / 2 - 0.62, endAngle: -.pi / 2 + 0.62, clockwise: false)
-    c.strokePath()
-    c.setStrokeColor(color(0xF0A53A)); c.setLineWidth(72)
-    for x in [300.0, 724.0] { c.move(to: top); c.addLine(to: CGPoint(x: x, y: 262)) }
-    c.move(to: top); c.addLine(to: CGPoint(x: 512, y: 800))
-    c.strokePath()
-    c.setFillColor(color(0xF0A53A)); c.fillEllipse(in: CGRect(x: 432, y: 620, width: 160, height: 160))
-    c.setFillColor(color(0x0D1117)); c.fillEllipse(in: CGRect(x: 478, y: 666, width: 68, height: 68))
+    NSGraphicsContext.current = NSGraphicsContext(cgContext: c, flipped: false)
+    image.draw(in: NSRect(x: 0, y: 0, width: px, height: px))
     return NSBitmapImageRep(cgImage: c.makeImage()!).representation(using: .png, properties: [:])!
 }
+
+/// A Windows .ico: a directory of entries, then the PNGs themselves.
+func ico(_ sizes: [Int]) -> Data {
+    func le(_ n: Int, _ bytes: Int) -> [UInt8] { (0..<bytes).map { UInt8(n >> ($0 * 8) & 0xFF) } }
+    let images = sizes.map(png)
+    var out = Data(le(0, 2) + le(1, 2) + le(sizes.count, 2)), offset = 6 + 16 * sizes.count
+    for (size, image) in zip(sizes, images) {
+        out += le(size % 256, 1) + le(size % 256, 1) + le(0, 2) + le(1, 2) + le(32, 2) + le(image.count, 4) + le(offset, 4)
+        offset += image.count
+    }
+    return images.reduce(out, +)
+}
+
+func write(_ data: Data, _ path: String) throws { try data.write(to: URL(fileURLWithPath: path)) }
 
 let set = FileManager.default.temporaryDirectory.appendingPathComponent("AppIcon-\(getpid()).iconset")
 try FileManager.default.createDirectory(at: set, withIntermediateDirectories: true)
@@ -49,4 +69,12 @@ for size in [16, 32, 128, 256, 512] {
 let p = try Process.run(URL(fileURLWithPath: "/usr/bin/iconutil"), arguments: ["-c", "icns", set.path, "-o", "assets/AppIcon.icns"])
 p.waitUntilExit()
 try FileManager.default.removeItem(at: set)
-exit(p.terminationStatus)
+guard p.terminationStatus == 0 else { exit(p.terminationStatus) }
+
+let windows = "windows/src-tauri/icons/"
+try write(Data(contentsOf: URL(fileURLWithPath: "assets/AppIcon.icns")), windows + "icon.icns")
+try write(png(32), windows + "32x32.png")
+try write(png(128), windows + "128x128.png")
+try write(ico([16, 24, 32, 48, 64, 256]), windows + "icon.ico")
+try write(png(256), "docs/images/icon.png")
+try write(Data(svg(mark(Compass()), box: "262 156 500 690").utf8), "docs/images/mark.svg")

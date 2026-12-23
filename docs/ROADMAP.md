@@ -44,5 +44,4 @@ Nothing here has a date.
 - **Architecture graph.** Edge labels keep clear of each other, but not of other edges' lines.
 - **Disk.** A Compose project is matched to a folder by the folder's name; a `name:` key or `COMPOSE_PROJECT_NAME` is ignored.
 - **Plugins.** Turning a plugin off removes its language colouring and snippets, but the editor keeps the language's name until Architect restarts. See [PLUGINS.md](PLUGINS.md#the-security-model) for the rest.
-- **Placeholder icon.**
 - **0.1.0 cannot read a `projects.json` that holds a rejected decision** and starts empty. Do not go back to it with the same data.

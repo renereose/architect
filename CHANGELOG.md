@@ -4,6 +4,10 @@ All notable changes are listed here, in the form of [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Changed
+
+- A new icon for the Mac and Windows apps: the compass that stands as an A, redrawn with a needle on one leg and a pencil on the other.
+
 ## [0.7.0] - 2026-12-23
 
 ### Added
