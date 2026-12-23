@@ -9,7 +9,7 @@ on:
 jobs:
   build:
     runs-on: macos-15
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       # SwiftTerm needs Swift 6.2: the newest Xcode 26 on the image, not its default

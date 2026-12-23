@@ -4,6 +4,12 @@ All notable changes are listed here, in the form of [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-23
+
+### Changed
+
+- A new app icon: the compass that stands as an A, redrawn with a needle on one leg and a pencil on the other.
+
 ## [0.7.0] - 2026-12-23
 
 ### Added
@@ -122,7 +128,9 @@ First release.
 - Git branches and worktrees, a Monaco code editor, and disk usage.
 - Agent runs, skills and agents, runtime (Docker and ports), architecture map, browser, and overview.
 
-[Unreleased]: https://github.com/renereose/architect/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/renereose/architect/compare/v0.7.1...HEAD
+[0.7.1]: https://github.com/renereose/architect/compare/v0.7.0...v0.7.1
+[0.7.0]: https://github.com/renereose/architect/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/renereose/architect/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/renereose/architect/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/renereose/architect/compare/v0.4.0...v0.5.0

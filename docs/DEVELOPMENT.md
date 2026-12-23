@@ -10,7 +10,7 @@ What and why is in [PLAN.md](PLAN.md). This is how to work on it.
 | `swift run Architect` | Runs the app |
 | `swift run Architect --check` | Headless self-test in a throwaway folder, with its own daemon |
 | `scripts/release.sh 0.1.0` | Builds, signs, self-tests and zips `dist/Architect.app` |
-| `swift scripts/icon.swift` | Redraws the placeholder icon, `assets/AppIcon.icns` |
+| `swift scripts/icon.swift` | Redraws the icons of both apps, `docs/images/icon.png` and `mark.svg` |
 
 ## How it fits together
 
@@ -124,4 +124,3 @@ Builds are for the Mac's own architecture, so Apple silicon only so far.
 
 - Much of the interface has only been tested headlessly. PLAN.md says per milestone what has not been clicked through by hand.
 - 0.1.0 can't read a `projects.json` that holds a rejected decision, and starts empty. Don't go back to it with the same data.
-- The icon is a placeholder.

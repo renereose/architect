@@ -9,7 +9,7 @@
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-blue?logo=apple)
 ![Apple silicon](https://img.shields.io/badge/Apple%20silicon-arm64-lightgrey)
 ![Swift 5.9](https://img.shields.io/badge/Swift-5.9-orange?logo=swift)
-[![Release v0.7.0](https://img.shields.io/badge/release-v0.7.0-green)](https://github.com/renereose/architect/releases/latest)
+[![Release v0.7.1](https://img.shields.io/badge/release-v0.7.1-green)](https://github.com/renereose/architect/releases/latest)
 [![MIT license](https://img.shields.io/badge/license-MIT-brightgreen)](LICENSE)
 
 <img src="docs/images/tasks.png" alt="The Tasks board in Architect" width="900">
@@ -18,7 +18,7 @@
 
 Architect is a native SwiftUI Mac app. Each project in the sidebar keeps its own terminals, task board, decisions log, code editor, browser, agent runs, runtime status and architecture diagram. Agents running in Claude Code file their plans and follow-ups on the board themselves, through an MCP server and hooks that Architect sets up per project folder. Every action is a command (⇧⌘P) with a shortcut you can change, every setting is in one file, and plugins can add themes, commands and panels.
 
-> **Release status.** The current release is **v0.7.0**; [CHANGELOG.md](CHANGELOG.md) says what each version added. It is an early version: see the [limitations](#limitations) before relying on it.
+> **Release status.** The current release is **v0.7.1**; [CHANGELOG.md](CHANGELOG.md) says what each version added. It is an early version: see the [limitations](#limitations) before relying on it.
 
 ## Features
 
@@ -151,12 +151,12 @@ Planned: a git worktree per task, a cross-project "needs you" inbox, cost per ta
 - Works with Claude Code only.
 - Sign-in popups in the built-in Browser view don't work.
 - Much of the interface has been tested headlessly but not clicked through by hand.
-- The icon is a placeholder.
 
 The full list is in [docs/ROADMAP.md](docs/ROADMAP.md#limitations).
 
 ## Docs
 
+- [Project page](https://renereose.github.io/architect/): what Architect does, on one page
 - [Features tour](docs/FEATURES.md): every tab with screenshots
 - [Settings](docs/SETTINGS.md): how they work, where they live, and every setting
 - [Tasks](docs/TASKS.md): the task model, views, keys, cycles, milestones, and the agent tools
