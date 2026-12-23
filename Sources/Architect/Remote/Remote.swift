@@ -1,7 +1,6 @@
 import AppKit
 import Network
 import Observation
-import WebKit
 
 /// The paired computers. Nothing runs and nothing connects before the owner paired one.
 @MainActor @Observable
@@ -19,9 +18,8 @@ final class Remote {
     @ObservationIgnored private var network: NWPathMonitor?
     @ObservationIgnored private var started = false
 
-    // The self-test replaces these three, to leave the owner's own settings and data alone.
+    // The self-test replaces these two, to leave the owner's own settings alone.
     static var defaults = UserDefaults.standard
-    static var store: @MainActor (UUID) -> WKWebsiteDataStore = { WKWebsiteDataStore(forIdentifier: $0) }
     /// Whether the owner is at this Mac.
     static var isActive: @MainActor () -> Bool = { NSApp.isActive }
 
@@ -30,8 +28,13 @@ final class Remote {
         get { defaults.string(forKey: "selectedProject").flatMap(RemoteKey.init(text:)) }
         set { defaults.set(newValue?.text ?? "", forKey: "selectedProject") }
     }
+    /// The selected project's id, whichever computer it is on.
+    static var project: UUID? { defaults.string(forKey: "selectedProject").flatMap { UUID(uuidString: $0) ?? RemoteKey(text: $0)?.uuid } }
     /// The computer whose project shows.
     var shown: RemoteComputer? { Self.selected.flatMap { key in computers.first { $0.id == key.computer } } }
+    func computer(_ far: Far?) -> RemoteComputer? { computers.first { $0.id == far?.id } }
+    /// The computer a project is on; nil for this Mac's.
+    func computer(of project: UUID) -> RemoteComputer? { computers.first { $0.far.project(project) != nil } }
 
     func start(browser: BrowserModel) {
         self.browser = browser
@@ -107,33 +110,10 @@ final class Remote {
     /// The projects of the other computers in the command palette.
     func commands() {
         CommandRegistry.shared.replace(source: "remote", with: computers.flatMap { c in
-            c.projects.map { p in
-                Command(id: "project.go.\(RemoteKey(c.id, p.id).text)", title: { "Go to Project: \(p.name) on \(c.name)" }, run: { Self.selected = RemoteKey(c.id, p.id) })
+            c.store.projects.compactMap { p in
+                guard let key = c.key(p.id) else { return nil }
+                return Command(id: "project.go.\(key.text)", title: { "Go to Project: \(p.name) on \(c.name)" }, run: { Self.selected = key })
             }
         })
-    }
-
-    /// A command of the menu bar goes to the page while it shows another computer's project. False: it is this Mac's.
-    func takes(_ command: String) -> Bool {
-        guard let shown else { return false }
-        let own = ["file.goTo": "code.quickOpen", "file.save": "", "file.new": ""]  // the page saves with its own shortcut only
-        guard command.hasPrefix("tab.") || command.hasPrefix("terminal.") || own[command] != nil else { return false }
-        if command == "terminal.new", let tabs = shown.browserTabs { browser?.newTab(in: tabs); return true }
-        if let id = own[command] ?? command as String?, !id.isEmpty { shown.run(id) }
-        return true
-    }
-
-    /// Cmd+W: the browser's tab, else the page's pane; never the window. False when no other computer's project shows.
-    func closeInnermost() -> Bool {
-        guard let shown else { return false }
-        if let tabs = shown.browserTabs { _ = browser?.closeActive(in: tabs) } else { shown.run("window.close") }
-        return true
-    }
-
-    /// The unsaved files in the pages, as "main.py on PC".
-    func unsaved() async -> [String] {
-        var all: [String] = []
-        for c in computers { all += await c.unsaved().map { "\($0) on \(c.name)" } }
-        return all
     }
 }

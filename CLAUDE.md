@@ -12,7 +12,7 @@ decisions and milestones. The clickable design reference is linked at the top of
   - `Tasks/`, `Decisions/`, `Code/`, `Browser/`, `Overview/`, `Skills/`, `Runs/`, `Runtime/`, `Architecture/`, `Disk/`: one tab each
   - `Theme/`: palette, theme settings, shared controls
   - `Settings/`: the Settings window and its shortcut editor, built from the declared settings
-  - `Remote/`: paired computers: the helper's client, their pages, sidebar rows, pairing
+  - `Remote/`: paired computers: the helper's client, their projects, files, terminals and scans (`Far*`), sidebar rows, pairing
   - `Plugins/`: plugins from Git or a folder: reading, install and review, panels and their bridge
 - `windows/` is the separate Windows app (Tauri: Rust and TypeScript), see `windows/README.md`. It reads the same
   `projects.json`, hook payloads and MCP tool calls: change those formats, or the tool texts, in both apps.

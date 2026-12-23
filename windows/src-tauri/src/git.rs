@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
+use std::process::{Output, Stdio};
 use tauri::State;
 
 /// A diff of more than this is not shown: the Code editor's own limit.
@@ -14,9 +14,8 @@ fn limit_mb() -> u64 {
     crate::settings::settings().ok().and_then(|s| s.get("editor.maxFileSizeMB")?.as_u64()).unwrap_or(2).clamp(1, 200)
 }
 
-/// Runs git in `dir` and gives what it printed, or everything it said when it failed. A repository's fsmonitor is a
-/// program its config names, so it never runs from here.
-pub fn git(dir: &Path, args: &[&str], input: Option<&[u8]>) -> Result<Vec<u8>, String> {
+/// Runs git in `dir`. A repository's fsmonitor is a program its config names, so it never runs from here.
+pub fn run(dir: &Path, args: &[&str], input: Option<&[u8]>) -> Result<Output, String> {
     let name = if cfg!(windows) { "git.exe" } else { "git" };
     let mut c = connect::quiet(connect::find_program(&[name]).ok_or("git is not installed.")?);
     c.args(["-c", "core.fsmonitor=false"]).args(args).current_dir(dir);
@@ -27,7 +26,12 @@ pub fn git(dir: &Path, args: &[&str], input: Option<&[u8]>) -> Result<Vec<u8>, S
     if let (Some(input), Some(mut stdin)) = (input, child.stdin.take()) {
         let _ = stdin.write_all(input); // git says itself why it stopped reading
     }
-    let out = child.wait_with_output().map_err(|e| format!("git: {e}"))?;
+    child.wait_with_output().map_err(|e| format!("git: {e}"))
+}
+
+/// Runs git in `dir` and gives what it printed, or everything it said when it failed.
+pub fn git(dir: &Path, args: &[&str], input: Option<&[u8]>) -> Result<Vec<u8>, String> {
+    let out = run(dir, args, input)?;
     if out.status.success() {
         return Ok(out.stdout);
     }

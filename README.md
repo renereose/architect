@@ -4,21 +4,24 @@
 
 # Architect
 
-**One Mac app for every project: terminals, tasks, decisions, code, browser and agent views, built for Claude Code.**
+**One app for every project: terminals, tasks, decisions, code, browser and agent views, built for Claude Code. For Mac and Windows.**
 
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-blue?logo=apple)
 ![Apple silicon](https://img.shields.io/badge/Apple%20silicon-arm64-lightgrey)
-![Swift 5.9](https://img.shields.io/badge/Swift-5.9-orange?logo=swift)
-[![Release v0.7.1](https://img.shields.io/badge/release-v0.7.1-green)](https://github.com/renereose/architect/releases/latest)
+![Windows x64](https://img.shields.io/badge/Windows-x64-0078D4)
+[![Mac v0.8.0](https://img.shields.io/badge/Mac-v0.8.0-green)](https://github.com/renereose/architect/releases/latest)
+[![Windows v0.4.0](https://img.shields.io/badge/Windows-v0.4.0-green)](https://github.com/renereose/architect/releases/tag/windows-v0.4.0)
 [![MIT license](https://img.shields.io/badge/license-MIT-brightgreen)](LICENSE)
+
+[**Download for Mac**](https://github.com/renereose/architect/releases/latest) · [**Download for Windows**](https://github.com/renereose/architect/releases/download/windows-v0.4.0/Architect_0.4.0_x64-setup.exe) · [Project page](https://renereose.github.io/architect/)
 
 <img src="docs/images/tasks.png" alt="The Tasks board in Architect" width="900">
 
 </div>
 
-Architect is a native SwiftUI Mac app. Each project in the sidebar keeps its own terminals, task board, decisions log, code editor, browser, agent runs, runtime status and architecture diagram. Agents running in Claude Code file their plans and follow-ups on the board themselves, through an MCP server and hooks that Architect sets up per project folder. Every action is a command (⇧⌘P) with a shortcut you can change, every setting is in one file, and plugins can add themes, commands and panels.
+Architect is a native SwiftUI app on the Mac, and a [Tauri app](windows/README.md) with the same tabs on Windows. Each project in the sidebar keeps its own terminals, task board, decisions log, code editor, browser, agent runs, runtime status and architecture diagram. Agents running in Claude Code file their plans and follow-ups on the board themselves, through an MCP server and hooks that Architect sets up per project folder. Every action is a command (⇧⌘P) with a shortcut you can change, every setting is in one file, and plugins can add themes, commands and panels.
 
-> **Release status.** The current release is **v0.7.1**; [CHANGELOG.md](CHANGELOG.md) says what each version added. It is an early version: see the [limitations](#limitations) before relying on it.
+> **Release status.** The current releases are **v0.8.0** for Mac and **v0.4.0** for Windows; [CHANGELOG.md](CHANGELOG.md) says what each version added. It is an early version: see the [limitations](#limitations) before relying on it.
 
 ## Features
 
@@ -35,8 +38,26 @@ Also:
 - **Settings** (⌘,): sections, search, live previews, a shortcut editor and a project scope, backed by one `settings.json` that applies when you save it. See [docs/SETTINGS.md](docs/SETTINGS.md).
 - **Plugins**: Git repositories that add themes, commands, icons, languages, snippets, settings, shortcuts and panels. See [docs/PLUGINS.md](docs/PLUGINS.md).
 - **A Claude command per project**: run an alias such as `claude-personal` instead of `claude`, for a second account. Send to dev, Resume and the board connection all use it.
-- **Your Windows PC from the Mac**: pair the two with a 6-digit number and work on the PC's projects, terminals and web servers from the Mac, over an encrypted connection. See [docs/REMOTE.md](docs/REMOTE.md).
 - **Update notices**: Architect tells you when a new release is out, with its notes and a download.
+
+## Your Windows PC, from your Mac
+
+Pair the two with a 6-digit number, without an account. The PC's projects show in the Mac's sidebar and in the same tabs, and everything in them runs on the PC: terminals, Claude, git, and its GPU. A site you build there opens in the Mac's Browser tab as `localhost`, over the encrypted connection. For every paired Mac you choose on the PC whether it may use everything or only the projects in some folders. See [docs/REMOTE.md](docs/REMOTE.md).
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/pc-browser.png" alt="A photo search site served on the PC, shown in the Mac's Browser tab"><br><sub><b>A site on the PC, seen on the Mac.</b> The server runs in a terminal of the PC.</sub></td>
+<td width="50%"><img src="docs/images/windows-access.png" alt="The Windows app asking what a paired Mac may use"><br><sub><b>Access per Mac.</b> Everything, or only the projects in some folders.</sub></td>
+</tr>
+</table>
+
+## On Windows
+
+<img src="docs/images/windows-tasks.png" alt="The Tasks board in Architect for Windows" width="900">
+
+The same tabs, board, themes, plugins and connection to Claude Code, in an app of its own. What differs is in [windows/README.md](windows/README.md).
+
+## The tabs
 
 A tour of every tab is in [docs/FEATURES.md](docs/FEATURES.md), and the task model and board in [docs/TASKS.md](docs/TASKS.md).
 
@@ -124,9 +145,11 @@ The board has single-key actions (`c` new task, `j` and `k` move, `s` `p` `l` `a
 
 ## Install
 
+### Mac
+
 Needs an Apple silicon Mac with macOS 14 or later. Coming from 0.1.0: choose "Quit and Stop All Terminals" first, and do not go back to 0.1.0 with the same data afterwards.
 
-1. Download the zip from [Releases](https://github.com/renereose/architect/releases) and unzip it.
+1. Download the zip of the [latest Mac release](https://github.com/renereose/architect/releases/latest) and unzip it.
 2. Move `Architect.app` to Applications **before opening it**. Architect registers its own location with Claude Code, and macOS runs a downloaded app from a temporary one until it is moved.
 3. Open it. The app is not notarized, so macOS blocks it the first time: go to System Settings → Privacy & Security and choose Open Anyway.
 
@@ -134,9 +157,19 @@ The first run asks for a theme, whether to connect your projects to Claude Code,
 
 Before updating, choose "Quit and Stop All Terminals" in the app menu. Terminals run in a background process that survives quitting, and it would otherwise stay on the old version.
 
+### Windows
+
+Needs Windows on x64, and Claude Code installed separately.
+
+1. Download [Architect_0.4.0_x64-setup.exe](https://github.com/renereose/architect/releases/download/windows-v0.4.0/Architect_0.4.0_x64-setup.exe) and run it. Quit Architect first when you update.
+2. The installer is not signed, so SmartScreen warns: choose More info, then Run anyway.
+3. If Windows asks whether Architect may use the network, allow it on private networks. It is only used once you pair a Mac.
+
 ## Run from source
 
     swift run Architect
+
+The Windows app is built from [windows/](windows/README.md).
 
 Needs a Swift toolchain (Xcode or the Command Line Tools). You can also open `Package.swift` in Xcode. See [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for testing without touching your own data.
 
@@ -146,8 +179,8 @@ Planned: a git worktree per task, a cross-project "needs you" inbox, cost per ta
 
 ## Limitations
 
-- Not notarized: macOS blocks the first open.
-- Apple silicon only. Updates are downloaded for you but installed by hand.
+- Not notarized or signed: macOS blocks the first open, and Windows SmartScreen warns.
+- Apple silicon Macs and x64 PCs only. Updates are downloaded for you but installed by hand.
 - Works with Claude Code only.
 - Sign-in popups in the built-in Browser view don't work.
 - Much of the interface has been tested headlessly but not clicked through by hand.
@@ -158,6 +191,8 @@ The full list is in [docs/ROADMAP.md](docs/ROADMAP.md#limitations).
 
 - [Project page](https://renereose.github.io/architect/): what Architect does, on one page
 - [Features tour](docs/FEATURES.md): every tab with screenshots
+- [Architect for Windows](windows/README.md): what differs, and how to build it
+- [Working on another computer](docs/REMOTE.md): pairing, access, websites on the PC, security
 - [Settings](docs/SETTINGS.md): how they work, where they live, and every setting
 - [Tasks](docs/TASKS.md): the task model, views, keys, cycles, milestones, and the agent tools
 - [Plugins](docs/PLUGINS.md): write, test, share and list a plugin; permissions and security

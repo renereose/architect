@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import "./changes.css";
 import { app } from "./app";
+import { icon } from "./icons";
 import type { Project } from "./model";
 import { button, confirm, element } from "./ui";
 
@@ -49,7 +50,7 @@ addEventListener("focus", () => {
 
 function draw(id: string, menu: HTMLDetailsElement, git: State) {
   const summary = menu.querySelector("summary")!;
-  summary.textContent = `⎇ ${git.branch}`;
+  summary.replaceChildren(icon("branch"), element("span", git.branch), icon("down"));
   summary.setAttribute("aria-label", `Branch ${git.branch}. Switch branch or worktree`);
   const items = menu.querySelector("div")!;
   const focused = (document.activeElement as HTMLElement | null)?.dataset.key;

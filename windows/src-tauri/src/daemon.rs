@@ -4,7 +4,8 @@
 //! It listens on daemon.sock in the data folder. A connection starts with one line of JSON from the app, and the
 //! daemon answers with one line of JSON, `{"version":1}` with more in it, or `{"version":1,"error":"…"}`:
 //!
-//!   {"version":1,"op":"list"}                          answer: "terminals": [{"id","project","name","task"}], oldest first
+//!   {"version":1,"op":"list"}                          answer: "terminals": [{"id","project","name","task","cwd"}], oldest first
+//!     ("cwd", where it was opened, is missing from an older daemon)
 //!   {"version":1,"op":"rename","id":"…","name":"…"}
 //!   {"version":1,"op":"close","id":"…"}                ends the shell
 //!   {"version":1,"op":"stop"}                          ends every terminal, and then the daemon
@@ -66,6 +67,7 @@ struct Terminal {
     id: String,
     project: String,
     task: Value,
+    cwd: String,
     name: Mutex<String>,
     /// Read by a thread of its own, so a program that does not read its input holds up nothing else.
     input: Sender<Vec<u8>>,
@@ -195,7 +197,7 @@ impl Daemon {
         let (terminal, window) = match text(&m, "op") {
             "list" => {
                 let all = self.state.lock().unwrap().terminals.clone();
-                let say = |t: &Arc<Terminal>| json!({ "id": t.id, "project": t.project, "name": *t.name.lock().unwrap(), "task": t.task });
+                let say = |t: &Arc<Terminal>| json!({ "id": t.id, "project": t.project, "name": *t.name.lock().unwrap(), "task": t.task, "cwd": t.cwd });
                 return answer(json!({ "terminals": all.iter().map(say).collect::<Vec<_>>() }));
             }
             "rename" => {
@@ -280,7 +282,7 @@ impl Daemon {
 
         let (input, typed) = channel::<Vec<u8>>();
         let terminal = Arc::new(Terminal {
-            id: text(m, "id").into(), project: text(m, "project").into(), task: m["task"].clone(),
+            id: text(m, "id").into(), project: text(m, "project").into(), task: m["task"].clone(), cwd: text(m, "cwd").into(),
             name: Mutex::new(text(m, "name").into()), input, master: Mutex::new(Some(pair.master)),
             killer: Mutex::new(child.clone_killer()), screen: Mutex::default(),
         });

@@ -55,9 +55,9 @@ export function askText(title: string, info: string, ok: string, value: string, 
 export function popup(event: MouseEvent, items: ([string, () => unknown] | null)[]) {
   event.preventDefault();
   event.stopPropagation();
-  document.querySelector(".code-popup")?.remove();
+  document.querySelector(".popup")?.remove();
   const from = document.activeElement as HTMLElement | null;
-  const menu = element("div", "", "code-popup");
+  const menu = element("div", "", "popup");
   menu.setAttribute("role", "menu");
   const close = (back = true) => {
     removeEventListener("pointerdown", outside, true);

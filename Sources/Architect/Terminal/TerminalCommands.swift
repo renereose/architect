@@ -11,28 +11,31 @@ extension Terminals {
                               "terminal.focusUp", "terminal.focusDown", "terminal.moveLeft", "terminal.moveRight", "terminal.moveUp",
                               "terminal.moveDown", "terminal.equalize", "terminal.rename", "terminal.kill"]
 
+    /// The terminals of the computer whose project shows. Only this Mac's register the commands.
+    var front: Terminals { Remote.shared.shown?.terminals ?? self }
+
     func registerCommands() {
         func add(_ id: String, _ title: @escaping @autoclosure () -> String, _ keys: String?, panes: Int = 1, run: @escaping (UUID, String) -> Void) {
             CommandRegistry.shared.register(Command(id: id, title: title, group: "Terminal", shortcut: keys.flatMap { Shortcut($0) },
-                enabled: { [weak self] in self?.current.map { self?.paneIDs($0.project).count ?? 0 >= panes } ?? false },
-                run: { [weak self] in if let c = self?.current { run(c.project, c.pane) } }))
+                enabled: { [weak self] in self?.front.current.map { self?.front.paneIDs($0.project).count ?? 0 >= panes } ?? false },
+                run: { [weak self] in if let c = self?.front.current { run(c.project, c.pane) } }))
         }
-        add("terminal.find", "Find in Terminal…", "cmd+f") { [weak self] in self?.find($1) }
-        add("terminal.clear", "Clear Terminal", "cmd+k") { [weak self] in self?.clear($1) }
+        add("terminal.find", "Find in Terminal…", "cmd+f") { [weak self] in self?.front.find($1) }
+        add("terminal.clear", "Clear Terminal", "cmd+k") { [weak self] in self?.front.clear($1) }
         add("terminal.textBigger", "Bigger Terminal Text", "cmd+=") { _, _ in Self.textSize(by: 1) }
         add("terminal.textSmaller", "Smaller Terminal Text", "cmd+-") { _, _ in Self.textSize(by: -1) }
         add("terminal.textReset", "Default Terminal Text Size", "cmd+0") { _, _ in Self.textSize(by: nil) }
-        add("terminal.zoom", self.current.flatMap { self.zoomedPane($0.project) } == nil ? "Zoom Pane" : "Unzoom Pane", "shift+cmd+↩", panes: 2) { [weak self] p, _ in self?.toggleZoom(p) }
-        add("terminal.focusNext", "Focus Next Pane", "cmd+]", panes: 2) { [weak self] p, _ in self?.focusPane(step: 1, in: p) }
-        add("terminal.focusPrevious", "Focus Previous Pane", "cmd+[", panes: 2) { [weak self] p, _ in self?.focusPane(step: -1, in: p) }
+        add("terminal.zoom", self.front.current.flatMap { self.front.zoomedPane($0.project) } == nil ? "Zoom Pane" : "Unzoom Pane", "shift+cmd+↩", panes: 2) { [weak self] p, _ in self?.front.toggleZoom(p) }
+        add("terminal.focusNext", "Focus Next Pane", "cmd+]", panes: 2) { [weak self] p, _ in self?.front.focusPane(step: 1, in: p) }
+        add("terminal.focusPrevious", "Focus Previous Pane", "cmd+[", panes: 2) { [weak self] p, _ in self?.front.focusPane(step: -1, in: p) }
         for (edge, name, key) in [(PaneEdge.left, "Left", "←"), (.right, "Right", "→"), (.top, "Up", "↑"), (.bottom, "Down", "↓")] {
             let place = edge == .top ? "Above" : edge == .bottom ? "Below" : "on the \(name)"
-            add("terminal.focus\(name)", "Focus Pane \(place)", "alt+cmd+\(key)", panes: 2) { [weak self] p, _ in self?.focusPane(edge, in: p) }
-            add("terminal.move\(name)", "Move Pane \(name)", "shift+alt+cmd+\(key)", panes: 2) { [weak self] p, _ in self?.movePane(edge, in: p) }
+            add("terminal.focus\(name)", "Focus Pane \(place)", "alt+cmd+\(key)", panes: 2) { [weak self] p, _ in self?.front.focusPane(edge, in: p) }
+            add("terminal.move\(name)", "Move Pane \(name)", "shift+alt+cmd+\(key)", panes: 2) { [weak self] p, _ in self?.front.movePane(edge, in: p) }
         }
-        add("terminal.equalize", "Equalize Panes", "ctrl+cmd+=", panes: 2) { [weak self] p, _ in self?.equalize(p) }
-        add("terminal.rename", "Rename Terminal…", nil) { [weak self] in self?.renaming = $1 }
-        add("terminal.kill", "Kill Terminal…", nil) { [weak self] in self?.end($1) }
+        add("terminal.equalize", "Equalize Panes", "ctrl+cmd+=", panes: 2) { [weak self] p, _ in self?.front.equalize(p) }
+        add("terminal.rename", "Rename Terminal…", nil) { [weak self] in self?.front.renaming = $1 }
+        add("terminal.kill", "Kill Terminal…", nil) { [weak self] in self?.front.end($1) }
     }
 
     /// ⌘+ and ⌘- change the size setting by a point (so every terminal follows), ⌘0 puts back the default.
@@ -44,8 +47,8 @@ extension Terminals {
 
     /// The command a key press runs, if it is one of ours and may run where the keyboard is.
     func command(for e: NSEvent) -> Command? {
-        guard let w = e.window, w.isKeyWindow, w.attachedSheet == nil, showsTerminals(in: w), !CommandRegistry.shared.paletteOpen else { return nil }
-        let registry = CommandRegistry.shared, inTerminal = hasKeyFocus(in: w)
+        guard let w = e.window, w.isKeyWindow, w.attachedSheet == nil, front.showsTerminals(in: w), !CommandRegistry.shared.paletteOpen else { return nil }
+        let registry = CommandRegistry.shared, inTerminal = front.hasKeyFocus(in: w)
         for id in Self.ids {
             guard let c = registry.command(id), let keys = registry.shortcut(for: c), Self.matches(keys, e) else { continue }
             // a text field elsewhere (a rename, a search) keeps its keys

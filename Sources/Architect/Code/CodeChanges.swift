@@ -116,11 +116,12 @@ enum CodeChanges {
                          staged: parseNumstat(Git.raw(diff + ["-M", "--cached", "--numstat"], in: root).out),
                          unstaged: parseNumstat(Git.raw(diff + ["--numstat"], in: root).out), prefix: prefix)
         // Git has no numstat for files it does not track: count their lines (ponytail: the first 100, up to 256 KB each).
-        for i in list.untracked.indices.prefix(100) {
+        // Not on another computer, where each is a call.
+        for i in list.untracked.indices.prefix(Far.at(root) == nil ? 100 : 0) {
             let path = root + "/" + list.untracked[i].path
-            guard ((try? FileManager.default.attributesOfItem(atPath: path.realPath)[.size]) as? Int ?? 0) <= 256_000 else { continue }
+            guard CodeFiles.size(path) ?? 0 <= 256_000 else { continue }
             switch CodeFiles.read(path) {
-            case .text(let t): list.untracked[i].added = t.isEmpty ? 0 : t.split(separator: "\n", omittingEmptySubsequences: false).count - (t.hasSuffix("\n") ? 1 : 0); list.untracked[i].removed = 0
+            case .text(let t): list.untracked[i].added = t.utf8.count { $0 == 10 } + (t.isEmpty || t.utf8.last == 10 ? 0 : 1); list.untracked[i].removed = 0
             case .binary: list.untracked[i].binary = true
             default: break
             }

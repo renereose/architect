@@ -7,7 +7,9 @@ final class DiskModel: ObservableObject {
     @Published private(set) var reports: [UUID: DiskReport] = [:]
     @Published private(set) var unclaimed: [DiskItem] = []
     @Published private(set) var dockerNote: String?
-    @Published private(set) var scanning = false
+    /// The computers being scanned, "" for this Mac.
+    @Published private var busy: Set<String> = []
+    var scanning: Bool { !busy.isEmpty }
     @Published private(set) var machine: [DiskItem] = []
     private(set) var machineScanned: Date?
     @Published private(set) var machineScanning = false
@@ -34,8 +36,8 @@ final class DiskModel: ObservableObject {
 
     /// Scans Docker once, then each project in turn, publishing each report as it finishes.
     func scan(projects: [Project]) {
-        guard !scanning else { return }
-        scanning = true
+        if let first = projects.first, let (far, _) = Far.at(first.path) { return scan(projects, on: far) }
+        guard busy.insert("").inserted else { return }
         let list = projects.map { ($0.id, $0.path) }
         Task.detached(priority: .utility) {
             let docker = DiskScan.docker()
@@ -53,6 +55,17 @@ final class DiskModel: ObservableObject {
                 await self.publish(id, DiskReport(items: items, scanned: Date()))
             }
             await self.finish(rest.map { DiskScan.rows($0) })
+        }
+    }
+
+    private func scan(_ projects: [Project], on far: Far) {
+        guard busy.insert(far.id).inserted else { return }
+        Task {
+            for p in projects {
+                guard let id = far.project(p.id), let rows = await Task.detached(operation: { far.disk(id) }).value else { continue }
+                publish(p.id, DiskReport(items: rows, scanned: Date()))
+            }
+            busy.remove(far.id)
         }
     }
 
@@ -126,13 +139,18 @@ final class DiskModel: ObservableObject {
     private func publish(_ id: UUID, _ r: DiskReport) { reports[id] = r; save() }
     private func finish(_ rows: [DiskItem]?) {
         if let rows { unclaimed = rows }
-        scanning = false
+        busy.remove("")
         save()
     }
 
     /// Removes the item after the user confirmed it. Returns an error message, or nil.
     func remove(_ item: DiskItem, roots: [String]) async -> String? {
         let error: String?
+        if let path = item.path, let (far, there) = Far.at(path) {
+            error = await Task.detached { far.remove(item, at: there) }.value
+            if error == nil { for k in reports.keys { reports[k]?.items.removeAll { $0.path == path && $0.id == item.id } }; save() }
+            return error
+        }
         switch item.removal {
         case .none: return "Nothing to remove"
         case .trash:

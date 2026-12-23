@@ -8,6 +8,15 @@ final class RunsModel: ObservableObject {
     @Published var selected: [UUID: String] = [:]
 
     func refresh(_ project: Project) async {
+        if let (far, id) = Far.project(project.path) {
+            let file = selected[project.id]
+            guard let (list, run) = await Task.detached(operation: { Far.sure { far.runs(id, file: file) } }).value else { return }
+            if sessions[project.id] != list { sessions[project.id] = list }
+            guard let run else { return }
+            if runs[run.file] != run { runs[run.file] = run }
+            if selected[project.id] == nil { selected[project.id] = run.file }
+            return
+        }
         let dirs = project.worktree == nil ? [project.path] : [project.path, project.activePath]
         let claude = project.claude
         let list = await Task.detached { RunsScan.list(dirs: dirs, claude: claude).map { Item(id: $0.id, file: $0.file, modified: $0.modified) } }.value
@@ -23,6 +32,12 @@ final class RunsModel: ObservableObject {
 
     /// The sessions touched in the last 10 minutes (at most 4), or else the latest one, parsed.
     func recent(_ project: Project) async -> [Run] {
+        if let (far, id) = Far.project(project.path) {
+            return await Task.detached {
+                let (list, newest) = far.runs(id)
+                return [newest].compactMap { $0 } + list.dropFirst().prefix(3).filter { Date().timeIntervalSince($0.modified) < 600 }.compactMap { far.runs(id, file: $0.file).run }
+            }.value
+        }
         let dirs = project.worktree == nil ? [project.path] : [project.path, project.activePath]
         let claude = project.claude
         let list = await Task.detached { RunsScan.list(dirs: dirs, claude: claude) }.value

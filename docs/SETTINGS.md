@@ -4,7 +4,7 @@ Everything you choose in Architect is a setting: a dotted key such as `terminal.
 
 ## The Settings window
 
-- A sidebar of sections (General, Appearance, Terminal, Editor, Keyboard, Agents, Notifications, Browser, Plugins, Advanced) with a search field above it. A search finds settings in every section and lets you change them in the results.
+- A sidebar of sections (General, Appearance, Terminal, Editor, Keyboard, Agents, Notifications, Browser, Storage, Remote access, Plugins, Advanced) with a search field above it. A search finds settings in every section and lets you change them in the results.
 - A changed setting has a dot and a Reset button. A value in the file that cannot be used is shown in red with the reason.
 - The Terminal and Editor sections have live previews that follow the values as you change them.
 - **Keyboard** lists every command with its shortcut. Click a row and press the new keys; Delete removes the shortcut, Escape cancels. A shortcut another command already has is only taken after asking. The shortcuts you change are saved in the `keys` setting.

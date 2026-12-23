@@ -30,9 +30,22 @@ extension CodeModel {
         }
     }
 
+    /// Where an untitled tab goes on another computer, whose folders the Mac's own panel can't show.
+    func askPath(_ path: String, in root: String) -> URL? {
+        var chosen: URL?
+        ask("Save as", "Where in \((root as NSString).lastPathComponent)?", button: "Save", text: relativePath(path, in: root)) {
+            if let why = CodeFiles.problem($0) { return why }
+            let to = root + "/" + $0
+            if CodeFiles.isFolder(to) != nil { return "\u{201C}\($0)\u{201D} already exists." }
+            chosen = URL(fileURLWithPath: to)
+            return nil
+        }
+        return chosen
+    }
+
     func askTrash(_ path: String, in root: String) {
         let n = unsaved(at: path), alert = NSAlert()
-        alert.messageText = "Move \u{201C}\((path as NSString).lastPathComponent)\u{201D} to the Trash?"
+        alert.messageText = "Move \u{201C}\((path as NSString).lastPathComponent)\u{201D} to the \(Far.at(path) == nil ? "Trash" : "computer's Recycle Bin")?"
         alert.informativeText = "You can put it back from there." + (n == 0 ? "" : " Unsaved changes in \(n == 1 ? "1 file" : "\(n) files") are lost.")
         alert.addButton(withTitle: "Move to Trash")
         alert.addButton(withTitle: "Cancel")
@@ -43,8 +56,7 @@ extension CodeModel {
     /// "src/app/" for a folder, or for a file in it. Empty at the top of the project.
     private func startFolder(_ path: String?, in root: String) -> String {
         guard let path else { return "" }
-        var isDir: ObjCBool = false
-        let dir = FileManager.default.fileExists(atPath: path, isDirectory: &isDir) && isDir.boolValue ? path : (path as NSString).deletingLastPathComponent
+        let dir = CodeFiles.isFolder(path) == true ? path : (path as NSString).deletingLastPathComponent
         return dir.hasPrefix(root + "/") ? relativePath(dir, in: root) + "/" : ""
     }
 

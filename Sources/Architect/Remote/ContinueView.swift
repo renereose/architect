@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// "Continue on <PC>": what goes there and what does not. The PC's page then asks for the folder and gets the code.
+/// "Continue on <PC>": what goes there and what does not, then where it goes.
 struct ContinueView: View {
     let project: Project
     let computer: RemoteComputer
@@ -8,6 +8,9 @@ struct ContinueView: View {
     @State private var check: ContinueCheck?
     @State private var busy = false
     @State private var problem: String?
+    /// A project there with the same remote.
+    @State private var known: (name: String, tasks: Int)?
+    @State private var choosing: FolderChoice?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.l) {
@@ -41,6 +44,11 @@ struct ContinueView: View {
         .font(.ui(.body)).padding(Space.xxl).frame(width: 560).background(Theme.window)
         .buttonStyle(ArchButton())
         .onAppear(perform: look)
+        .sheet(item: $choosing) { FolderPicker(computer: computer, choice: $0) }
+        .confirmationDialog("\(known?.name ?? "") is on \(computer.name) already", isPresented: Binding(get: { known != nil }, set: { if !$0 { known = nil } })) {
+            Button("Replace Its Tasks With This Mac's", role: .destructive) { hand(over: true) }
+            Button("Keep Its Tasks") { hand(over: false) }
+        } message: { Text("It gets the branch either way. There are \(known?.tasks ?? 0) tasks there and \(project.tasks.count) here.") }
     }
 
     private func list(_ title: String, _ items: [String]) -> some View {
@@ -65,8 +73,28 @@ struct ContinueView: View {
         Task {
             defer { busy = false }
             if c.toPush, let why = await Task.detached(operation: { ContinueCheck.push(c.branch, in: folder) }).value { problem = why; return }
-            computer.take(project, remote: c.remote, branch: c.branch)
-            dismiss()
+            do {
+                if let there = try await computer.far.ask("continue_known", ["remote": c.remote]) as? [String: Any] {
+                    known = (there["name"] as? String ?? project.name, there["tasks"] as? Int ?? 0)
+                } else {
+                    choosing = FolderChoice(title: "Where should \(project.name) go?", button: "Put It Here") { parent in
+                        try await computer.take(project, remote: c.remote, branch: c.branch, parent: parent, board: true)
+                        dismiss()
+                    }
+                }
+            } catch { problem = error.localizedDescription }
+        }
+    }
+
+    private func hand(over board: Bool) {
+        guard let c = check else { return }
+        busy = true
+        Task {
+            defer { busy = false }
+            do {
+                try await computer.take(project, remote: c.remote, branch: c.branch, parent: "", board: board)
+                dismiss()
+            } catch { problem = error.localizedDescription }
         }
     }
 }

@@ -23,6 +23,14 @@ enum TerminalLink: Equatable {
             if scheme == "file" { text = url.path }  // percent-decoded
         }
         for (path, line, column) in candidates(text) {
+            if let (far, _) = Far.at(cwd) {  // where a path may start with a drive
+                let whole = path.hasPrefix("/") || path.dropFirst().first == ":" || path.hasPrefix(#"\\"#)
+                let full = (whole ? FarPath.here(path, on: far.id) : cwd + "/" + path.replacingOccurrences(of: #"\"#, with: "/")) as NSString
+                guard let folder = CodeFiles.isFolder(full.standardizingPath) else { continue }
+                if !folder { return .file(full.standardizingPath, line: line, column: column) }
+                if line == nil { return .folder(full.standardizingPath) }
+                continue
+            }
             let full = (path.hasPrefix("/") || path.hasPrefix("~") ? (path as NSString).expandingTildeInPath : cwd + "/" + path) as NSString
             var isDir: ObjCBool = false
             guard FileManager.default.fileExists(atPath: full.standardizingPath, isDirectory: &isDir) else { continue }

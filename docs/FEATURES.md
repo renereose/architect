@@ -1,6 +1,6 @@
 # Features
 
-A tour of Architect per tab. Screenshots are of 0.3.0 in the Architect Dark theme, with a demo project. Back to the [README](../README.md).
+A tour of Architect per tab. Screenshots are of 0.8.0 in the Architect Dark theme, with demo projects. The [Windows app](../windows/README.md) has the same tabs. Back to the [README](../README.md).
 
 Tabs are icons in the header; ⌘1 to ⌘9 pick the first nine, in the order Overview, Tasks, Sessions, Code, Browser, Agent runs, Skills & agents, Decisions, Runtime. The sidebar (⌘B) lists projects, folds per project and shows each project's terminals and Claude session topics. Every action is also a command in the command palette (⇧⌘P), and every shortcut can be changed in Settings.
 
@@ -83,6 +83,16 @@ Not shown, because they are empty with demo data.
 - **Runtime:** `docker ps`, `docker compose ps` and the processes in your terminals, with listening ports mapped to projects.
 - **Disk:** each project's folder by the usual culprits (`node_modules`, `.build`, `target`, `dist`, caches, logs), git worktrees and Docker data. Delete actions always ask first; folders go to the Trash, and only when git ignores them.
 - **Storage** (the sidebar's bottom row, which shows the free space): developer storage on the whole Mac, in views. Overview, your projects, their git worktrees with whether main already has their commits, package caches (npm, pnpm, Yarn, Bun, Cargo, pip, Gradle, Xcode, Homebrew and more), build folders next to your projects (`node_modules`, `target`, `.godot`, `.venv`), installed versions (Node, Rust toolchains, Python, Godot export templates), Claude transcripts of folders that are gone, Docker, and large cache folders it does not know. Every row says what cleaning costs: it downloads again, rebuilds, or has to be installed again. Folders go to the Trash; "Clean all" covers only what downloads again or rebuilds, and asks first with the list. "Remove merged" removes worktrees whose commits are all in main and that have nothing uncommitted, and keeps their branches. A notice warns when the disk falls under 10 GB free.
+
+## 🖧 Your Windows PC
+
+![The board of a project on a paired PC, in the Mac app](images/pc-tasks.png)
+
+Pair a PC that runs Architect for Windows with a 6-digit number, and its projects show in the Mac's sidebar, in these same tabs. Files, git, terminals and Claude all run on the PC. A site you serve there opens in the Mac's Browser tab as `localhost`:
+
+![A site served on the PC, in the Mac's Browser tab](images/pc-browser.png)
+
+On the PC you choose per Mac whether it may use everything or only the projects in some folders. See [REMOTE.md](REMOTE.md).
 
 ## 🌿 Branches and worktrees
 

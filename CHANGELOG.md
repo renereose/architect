@@ -4,6 +4,28 @@ All notable changes are listed here, in the form of [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-24
+
+### Added
+
+- Choose what each paired Mac may use on your PC: everything, or only the projects in some folders, without terminals, Claude and web servers. In Architect on the PC: Settings › Remote access, for the next Mac before you pair it, and for each paired one with Access…. Macs paired before keep everything.
+- Settings › Remote access on the Mac: pair another computer, see how each paired one is connected, reconnect it or remove it.
+
+### Changed
+
+- The projects of a paired PC now show in the Mac's own tabs, instead of the Windows app's interface: the board, terminals, code with search, changes and branches, agent runs, runtime, architecture and disk. Folders of the PC are chosen in a Mac window too. Both computers need the new version: 0.8.0 on the Mac, 0.4.0 on the PC.
+- Windows: the app looks like the Mac app: the same window layout, sidebar, header and tabs, controls, colors and type on every screen.
+
+### Fixed
+
+- The editor marks every changed part of a file with Windows line endings, not only the first.
+- Windows: the Code tab shows which files and lines changed since the last commit, and offers Compare with HEAD. It always said "No changes".
+
+### Known limits
+
+- Working on a paired PC is tested by programs, not yet by hand on many PCs. Please report what does not work.
+- When the two computers cannot reach each other directly, the encrypted traffic passes through the public relays of iroh, which are meant for testing: they cannot read it, but may be slow or away.
+
 ## [0.7.1] - 2026-12-23
 
 ### Changed
@@ -128,7 +150,8 @@ First release.
 - Git branches and worktrees, a Monaco code editor, and disk usage.
 - Agent runs, skills and agents, runtime (Docker and ports), architecture map, browser, and overview.
 
-[Unreleased]: https://github.com/renereose/architect/compare/v0.7.1...HEAD
+[Unreleased]: https://github.com/renereose/architect/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/renereose/architect/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/renereose/architect/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/renereose/architect/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/renereose/architect/compare/v0.5.1...v0.6.0

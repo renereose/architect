@@ -32,6 +32,8 @@ pub struct Pairing {
     number: String,
     secret: String,
     name: String,
+    /// What the computer that pairs may use.
+    folders: Option<Vec<String>>,
     pub(super) until: Instant,
     left: u8,
     /// Who came in with it.
@@ -108,8 +110,8 @@ fn share(said: &Value) -> Result<Vec<u8>, String> {
 impl Link {
     // MARK: the host
 
-    /// Shows a new number. `name` is what the other computer calls this one.
-    pub fn start_pairing(&self, name: &str) {
+    /// Shows a new number. `name` is what the other computer calls this one, `folders` what it may use here (see `Peer`).
+    pub fn start_pairing(&self, name: &str, folders: Option<Vec<String>>) {
         let name = clean(name);
         let nearby = MdnsAddressLookup::builder().service_name(SERVICE).build(self.endpoint.id()).ok();
         if let Some(nearby) = &nearby {
@@ -117,7 +119,7 @@ impl Link {
             nearby.publish(&name.parse().map_or(data.clone(), |n| data.with_user_data(n)));
         }
         *self.pairing.lock().unwrap() =
-            Some(Pairing { number: number(), secret: hex(&random::<{ SECRET / 2 }>()), name, until: Instant::now() + TIME, left: TRIES, done: None, _nearby: nearby });
+            Some(Pairing { number: number(), secret: hex(&random::<{ SECRET / 2 }>()), name, folders, until: Instant::now() + TIME, left: TRIES, done: None, _nearby: nearby });
     }
 
     pub fn stop_pairing(&self) {
@@ -170,11 +172,12 @@ impl Link {
         if !proves(&key, "asks", &read_line(stream).await?) {
             return Err("That is not the number.".into());
         }
-        let peer = Peer { id: id.to_string(), name: clean(ask["name"].as_str().unwrap_or_default()) };
+        let mut peer = Peer { id: id.to_string(), name: clean(ask["name"].as_str().unwrap_or_default()), folders: None };
         {
             // Not when the owner has closed the window meanwhile.
             let mut all = self.pairing.lock().unwrap();
             let p = all.as_mut().filter(|p| p.done.is_none()).ok_or("Pairing was stopped.")?;
+            peer.folders = p.folders.clone();
             self.add(peer.clone())?;
             p.done = Some(peer);
         }
@@ -220,7 +223,7 @@ impl Link {
             if !proves(&key, "answers", &last) {
                 return Err("That computer does not know the number either. It may not be yours.".to_string());
             }
-            let peer = Peer { id: id.to_string(), name: clean(last["name"].as_str().unwrap_or_default()) };
+            let peer = Peer { id: id.to_string(), name: clean(last["name"].as_str().unwrap_or_default()), folders: None };
             self.add(peer.clone())?;
             Ok(peer)
         };

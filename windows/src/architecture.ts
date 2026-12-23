@@ -1,6 +1,6 @@
 import { app } from "./app";
 import { graph, paint, place, scanned, svg } from "./graph";
-import { button, element } from "./ui";
+import { button, element, emptyState } from "./ui";
 
 interface Box {
   id: string;
@@ -74,10 +74,8 @@ export const architecture = scanned<Data>(
     return (data) =>
       paint(root, data, () => {
         if (!data) {
-          return [
-            element("p", "No architecture map yet. An agent can draw one from the compose file, package scripts and imports.", "g-quiet"),
-            generate("Generate with Claude"),
-          ];
+          const none = emptyState("stack", "No architecture map yet. An agent can draw one from the compose file, package scripts and imports.", ["Generate with Claude", () => app.runInTerminal(p, "Architecture map", `claude "${prompt}"`)]);
+          return [none];
         }
         const head = element("div", "", "g-head");
         head.append(

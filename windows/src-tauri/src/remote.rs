@@ -1,10 +1,11 @@
-//! Lets paired Macs in: Architect on the Mac shows this app's own interface and works through it. The connection and
-//! the pairing are the crate `link/`; this file answers a paired Mac's streams and keeps the PC reachable (tray, start
-//! at sign-in, staying awake).
+//! Lets paired Macs in: Architect on the Mac shows this PC's projects in its own tabs, and works through the commands of
+//! this app (far.rs has those only a Mac calls). The connection and the pairing are the crate `link/`; this file answers
+//! a paired Mac's streams and keeps the PC reachable (tray, start at sign-in, staying awake).
 //!
-//! A stream that asks `{"op": "asset", "path"}` is answered with `{"ok": true, "mime"}` and that file of the interface.
+//! A stream that asks `{"op": "asset", "path"}` is answered with `{"ok": true, "mime"}` and that file of the interface,
+//! which Architect 0.7 on the Mac showed instead.
 //!
-//! `{"op": "ui"}` is one window on the Mac. After `{"ok": true, "version": …}` the Mac sends calls, each a length
+//! `{"op": "ui"}` is one Mac at work. After `{"ok": true, "version": …}` the Mac sends calls, each a length
 //! (4 bytes, big-endian) and that much JSON: `{"id", "cmd", "args"}`, a command of main.rs. They run in their order.
 //! Back come frames of a kind (1 byte), a length (4 bytes) and:
 //! - kind 0: JSON. `{"id", "ok": …}` or `{"id", "error": …}` answers a call; `{"event", "payload"}` is an event;
@@ -12,9 +13,10 @@
 //! - kind 1: a channel's id and index (4 bytes each), then bytes, such as what a terminal printed.
 //!
 //! A paired Mac can do what the owner's Windows account can: it has terminals. What is refused is what would show on
-//! the PC's screen, where nobody looks, and the pairing itself.
+//! the PC's screen, where nobody looks, and the pairing itself. One that the owner gave only some folders is held to
+//! them by access.rs, call by call.
 
-use architect_link::{Handler, Link, Offer, Stream, paired_in};
+use architect_link::{Handler, Link, Offer, Peer, Stream, paired_in};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -103,10 +105,20 @@ fn refused(cmd: &str) -> Option<&'static str> {
     own_screen.then_some("That works only on the PC itself.")
 }
 
+/// What a Mac may do at this moment, not when it connected. Changes the arguments where only a part of them is allowed.
+fn allowed(webview: &Webview, peer: &str, cmd: &str, args: &mut Value) -> Result<(), String> {
+    if let Some(why) = refused(cmd) {
+        return Err(why.into());
+    }
+    let link = webview.state::<Remote>().now.lock().unwrap().clone();
+    let now = link.and_then(|l| l.peers().into_iter().find(|p| p.id == peer)).ok_or("This Mac is not paired any more.")?;
+    now.folders.map_or(Ok(()), |folders| crate::access::allow(&webview.state::<crate::Shared>(), &folders, cmd, args))
+}
+
 /// Runs a command as the app's own window would, and sends the answer.
-fn call(webview: &Webview, key: &str, frames: &UnboundedSender<Vec<u8>>, ask: Value) {
+fn call(webview: &Webview, key: &str, peer: &str, frames: &UnboundedSender<Vec<u8>>, mut ask: Value) {
     let (id, cmd) = (ask["id"].clone(), ask["cmd"].as_str().unwrap_or_default().to_string());
-    if let Some(why) = refused(&cmd) {
+    if let Err(why) = allowed(webview, peer, &cmd, &mut ask["args"]) {
         let _ = frames.send(said(json!({ "id": id, "error": why })));
         return;
     }
@@ -133,7 +145,7 @@ fn channels(ask: &Value) -> Vec<u32> {
     all.filter_map(|(_, v)| v.as_str()?.strip_prefix("__CHANNEL__:")?.parse().ok()).collect()
 }
 
-async fn window(app: AppHandle, peer: String, mut stream: Stream) {
+async fn window(app: AppHandle, peer: Peer, mut stream: Stream) {
     let Some(webview) = app.get_webview_window("main").map(|w| AsRef::<Webview>::as_ref(&w).clone()) else { return };
     let hello = json!({ "ok": true, "version": env!("CARGO_PKG_VERSION") });
     if stream.write_all(format!("{hello}\n").as_bytes()).await.is_err() || stream.flush().await.is_err() {
@@ -143,11 +155,14 @@ async fn window(app: AppHandle, peer: String, mut stream: Stream) {
     let me = NEXT.fetch_add(1, Ordering::Relaxed);
     let (frames, mut waiting) = unbounded_channel::<Vec<u8>>();
     let remote = app.state::<Remote>();
-    remote.clients.lock().unwrap().insert(me, Client { peer, frames: frames.clone(), channels: vec![] });
-    let listening = EVENTS.map(|name| {
+    // One with some folders hears nothing of terminals, and has no channel, which could be another Mac's.
+    let limited = peer.folders.is_some();
+    remote.clients.lock().unwrap().insert(me, Client { peer: peer.id.clone(), frames: frames.clone(), channels: vec![] });
+    let events = if limited { &EVENTS[..1] } else { &EVENTS[..] };
+    let listening: Vec<_> = events.iter().map(|&name| {
         let frames = frames.clone();
         app.listen_any(name, move |e| drop(frames.send(said(json!({ "event": name, "payload": json_of(e.payload()) })))))
-    });
+    }).collect();
     // A thread of its own: a command that is not async runs right in the call, and in the order of the calls.
     let (calls, asked) = queue::<Value>();
     {
@@ -155,7 +170,7 @@ async fn window(app: AppHandle, peer: String, mut stream: Stream) {
         std::thread::spawn(move || {
             let key = app.invoke_key().to_string();
             for ask in asked {
-                call(&webview, &key, &frames, ask);
+                call(&webview, &key, &peer.id, &frames, ask);
             }
         });
     }
@@ -175,7 +190,7 @@ async fn window(app: AppHandle, peer: String, mut stream: Stream) {
                 return;
             }
             let Ok(ask) = serde_json::from_slice::<Value>(&data) else { return };
-            if let Some(client) = remote.clients.lock().unwrap().get_mut(&me) {
+            if !limited && let Some(client) = remote.clients.lock().unwrap().get_mut(&me) {
                 client.channels.extend(channels(&ask));
             }
             if calls.send(ask).is_err() {
@@ -214,7 +229,7 @@ fn handler(app: &AppHandle) -> Handler {
         let app = app.clone();
         Box::pin(async move {
             match ask["op"].as_str().unwrap_or_default() {
-                "ui" => window(app, peer.id, stream).await,
+                "ui" => window(app, peer, stream).await,
                 "asset" => asset(app, ask, stream).await,
                 other => {
                     let error = json!({ "error": format!("Architect on this PC does not know \"{other}\". Update it.") });
@@ -376,7 +391,7 @@ pub fn remote_state(remote: State<Remote>) -> Value {
     let link = remote.now.lock().unwrap().clone();
     let clients = remote.clients.lock().unwrap();
     let peers = link.as_ref().map_or_else(|| paired_in(&crate::home()), |l| l.peers());
-    let paired: Vec<Value> = peers.iter().map(|p| json!({ "id": p.id, "name": p.name, "connected": clients.values().any(|c| c.peer == p.id) })).collect();
+    let paired: Vec<Value> = peers.iter().map(|p| json!({ "id": p.id, "name": p.name, "folders": p.folders, "connected": clients.values().any(|c| c.peer == p.id) })).collect();
     let offer = match link.map_or(Offer::None, |l| l.offer()) {
         Offer::None => Value::Null,
         Offer::Open { number, code, seconds, tries_left } => json!({ "state": "open", "number": number, "code": code, "seconds": seconds, "tries": tries_left }),
@@ -387,10 +402,29 @@ pub fn remote_state(remote: State<Remote>) -> Value {
     json!({ "paired": paired, "offer": offer, "error": *remote.error.lock().unwrap() })
 }
 
+fn checked(folders: Option<Vec<String>>) -> Result<Option<Vec<String>>, String> {
+    crate::access::checked(folders, &std::env::home_dir().unwrap_or_default(), &crate::home())
+}
+
+/// Why these folders can't be shared, before a Mac is paired with them.
+#[tauri::command(async)]
+pub fn remote_check_access(folders: Option<Vec<String>>) -> Result<(), String> {
+    checked(folders).map(drop)
+}
+
+/// `folders`: all the Mac that pairs may use; without them it may use everything.
 #[tauri::command]
-pub async fn remote_pair(app: AppHandle) -> Result<(), String> {
-    go_online(&app).await?.start_pairing(&computer());
+pub async fn remote_pair(app: AppHandle, folders: Option<Vec<String>>) -> Result<(), String> {
+    let folders = checked(folders)?;
+    go_online(&app).await?.start_pairing(&computer(), folders);
     Ok(())
+}
+
+/// Changes what a paired Mac may use. It is cut off, and connects again with that.
+#[tauri::command]
+pub async fn remote_access(app: AppHandle, id: String, folders: Option<Vec<String>>) -> Result<(), String> {
+    let folders = checked(folders)?;
+    go_online(&app).await?.set_folders(&id, folders)
 }
 
 #[tauri::command(async)]

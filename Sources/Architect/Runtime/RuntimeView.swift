@@ -12,7 +12,7 @@ struct RuntimeView: View {
         ScrollView {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: Space.l, alignment: .top)], spacing: Space.l) {
                 ForEach(cards) { c in
-                    RuntimeCardView(card: c, open: { c in
+                    RuntimeCardView(card: c, root: project.path, open: { c in
                         if let s = c.session { terminals.show(s, in: project.id); tab = .sessions }
                     }, done: { tick += 1 })
                 }

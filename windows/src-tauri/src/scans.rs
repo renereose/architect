@@ -31,6 +31,8 @@ struct Transcript {
     model: String,
     brief: String,
     result: String,
+    /// The last tool call, as "Edit store.rs".
+    doing: String,
     started: String,
     ended: String,
     usage: HashMap<String, [u64; 4]>,
@@ -71,6 +73,12 @@ impl Transcript {
             let key = message["id"].as_str().map_or_else(|| format!("row{}", self.usage.len()), String::from);
             let n = |k: &str| u.get(k).and_then(Value::as_u64).unwrap_or(0);
             self.usage.insert(key, [n("input_tokens"), n("output_tokens"), n("cache_read_input_tokens"), n("cache_creation_input_tokens")]);
+        }
+        for block in message["content"].as_array().into_iter().flatten().filter(|b| b["type"] == "tool_use") {
+            let i = &block["input"];
+            let file = i["file_path"].as_str().and_then(|f| f.rsplit(['/', '\\']).next());
+            let what = file.or(i["description"].as_str()).or(i["pattern"].as_str()).unwrap_or_default();
+            self.doing = head(&format!("{} {what}", text(block, "name")), 60);
         }
         for block in message["content"].as_array().into_iter().flatten().filter(|b| b["type"] == "text") {
             if !text(block, "text").is_empty() { self.result = head(text(block, "text"), 4000) }
@@ -113,7 +121,7 @@ impl Transcript {
 
     fn json(&self, id: &str, name: &str, kind: &str, finished: bool) -> Value {
         let sum = |i: usize| self.usage.values().map(|u| u[i]).sum::<u64>();
-        json!({ "id": id, "name": name, "type": kind, "model": self.model, "brief": self.brief, "result": self.result,
+        json!({ "id": id, "name": name, "type": kind, "model": self.model, "brief": self.brief, "result": self.result, "doing": self.doing,
             "started": self.started, "ended": self.ended, "finished": finished,
             "input": sum(0), "output": sum(1), "cacheRead": sum(2), "cacheWrite": sum(3) })
     }

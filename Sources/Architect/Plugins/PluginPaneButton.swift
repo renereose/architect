@@ -22,6 +22,6 @@ struct PluginPaneButton: View {
 extension MountedPanel {
     /// The panes' buttons of the plugins that are on, for one project.
     @MainActor static func paneButtons(for project: UUID) -> [MountedPanel] {
-        paneButtons.all.filter { $0.project == nil || $0.project == project }
+        paneButtons.shown(in: project).filter { $0.project == nil || $0.project == project }
     }
 }

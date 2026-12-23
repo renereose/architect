@@ -86,6 +86,7 @@ enum RuntimeScan {
     }
 
     static func snapshot(roots: [String], sessions: [SessionInfo]) -> [RuntimeCard] {
+        if let root = roots.first, let (far, id) = Far.project(root) { return far.runtime(id) }
         var docker: [RuntimeCard] = []
         if let bin = DiskScan.dockerBinary() {
             let r = DiskScan.run(bin, ["ps", "-a", "--no-trunc", "--format", "{{json .}}"])

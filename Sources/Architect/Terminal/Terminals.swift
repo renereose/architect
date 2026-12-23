@@ -6,11 +6,11 @@ import SwiftTerm
 @MainActor
 final class LiveTerminal: TerminalViewDelegate {
     let view: TerminalView
-    var conn: Attached?
+    var conn: TerminalLine?
     /// Set until the first attach. Attaching waits for the view's real size: the daemon replays the session's
     /// saved output, which was drawn for a terminal of that size, and a view still at its default 80 columns
     /// would wrap it into garbage.
-    var connect: ((Int, Int) -> Attached?)?
+    var connect: ((Int, Int) -> TerminalLine?)?
     var onTitle: ((String) -> Void)?
     /// A key typed (or a path dropped) into the terminal. Not for escape sequences: arrow keys, and the mouse and
     /// focus reports a full-screen program asks for, are no answer to a question.
@@ -149,10 +149,16 @@ final class Terminals: ObservableObject {
     private var started = false
     /// The daemon answered once: before that, every terminal would look gone.
     @Published private(set) var loaded = false
+    /// The paired computer these terminals run on; nil for this Mac's, which the daemon has.
+    let far: Far?
+    /// Terminals of another computer that its own window, or another Mac, shows now instead of this one.
+    @Published private(set) var taken: Set<String> = []
+    /// Those whose view stopped with a lost connection.
+    private var lost: Set<String> = []
     /// Terminals Claude was seen running in since launch. One where it no longer runs has ended its session.
     private var claudeSeen: Set<String> = []
     /// What comes back after the daemon stopped, as last written to disk.
-    private var saved = SavedTerminals.load()
+    private var saved: SavedTerminals
     /// The daemon was not there since its last list, so terminals missing from its next one ended with it, not by
     /// themselves.
     var stopped = false
@@ -163,10 +169,15 @@ final class Terminals: ObservableObject {
 
     /// Posted with "path", and "line" and "column" when the link had them: SessionsView opens it in the Code tab.
     static let openFile = Notification.Name("Terminals.openFile")
-    private static var orderFile: URL { supportDir.appendingPathComponent("terminal-order.json") }
+    private var orderFile: URL { supportDir.appendingPathComponent("terminal-order\(files).json") }
+    /// Part of the names of the files this is kept in.
+    private var files: String { far.map { "-" + $0.id.prefix(16) } ?? "" }
 
-    init() {
-        order = (try? JSONDecoder().decode([String].self, from: Data(contentsOf: Self.orderFile))) ?? []
+    init(far: Far? = nil) {
+        self.far = far
+        saved = SavedTerminals()
+        saved = SavedTerminals.load(files)
+        order = (try? JSONDecoder().decode([String].self, from: Data(contentsOf: orderFile))) ?? []
         panes = saved.panes
     }
 
@@ -174,7 +185,7 @@ final class Terminals: ObservableObject {
     func start() {
         guard !started else { return }
         started = true
-        // A click inside a terminal focuses its pane (TerminalView's becomeFirstResponder is not open to override).
+        // Coming back to the app is looking at what is on screen. A click inside a terminal focuses its pane (TerminalView's becomeFirstResponder is not open to override).
         NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] e in
             var v = e.window?.contentView?.hitTest(e.locationInWindow)
             while let cur = v, !(cur is TerminalView) { v = cur.superview }
@@ -183,23 +194,24 @@ final class Terminals: ObservableObject {
             }
             return e
         }
-        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
-            guard let self, let c = self.command(for: e) else { return e }
-            CommandRegistry.shared.run(c)
-            return nil
-        }
-        registerCommands()
-        // Hook events come from Store, which receives them; coming back to the app is looking at what is on screen.
-        NotificationCenter.default.addObserver(forName: HookServer.received, object: nil, queue: .main) { [weak self] n in
-            let payload = n.userInfo as? [String: Any] ?? [:]
-            MainActor.assumeIsolated { self?.hook(payload) }
-        }
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.work.keys.filter { self?.inView($0) == true }.forEach { self?.seen($0) } }
         }
         // Panes and folders changed since the last poll.
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: nil) { [weak self] _ in
             MainActor.assumeIsolated { self?.keep() }
+        }
+        guard far == nil else { return }  // the computer tells what changes, and the keys are taken care of below, once
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
+            guard let self, let c = self.command(for: e) else { return e }
+            CommandRegistry.shared.run(c)
+            return nil
+        }
+        registerCommands()
+        // Hook events come from Store, which receives them.
+        NotificationCenter.default.addObserver(forName: HookServer.received, object: nil, queue: .main) { [weak self] n in
+            let payload = n.userInfo as? [String: Any] ?? [:]
+            MainActor.assumeIsolated { self?.hook(payload) }
         }
         Task {
             stopped = await Task.detached {
@@ -233,7 +245,7 @@ final class Terminals: ObservableObject {
 
     private func saveOrder() {
         guard let data = try? JSONEncoder().encode(order) else { return }
-        try? data.write(to: Self.orderFile, options: .atomic)
+        try? data.write(to: orderFile, options: .atomic)
     }
 
     // MARK: Names
@@ -266,6 +278,7 @@ final class Terminals: ObservableObject {
     func rename(_ id: String, to name: String) {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         renamed[id] = name
+        if let far { return far.send("rename_terminal", ["id": id, "name": name.isEmpty ? "Terminal" : name]) }
         Task.detached { DaemonClient.rename(id, name) }
     }
 
@@ -282,6 +295,17 @@ final class Terminals: ObservableObject {
         guard var next = WorkState.after(payload, work[id]) else { return }
         if !next.seen, inView(id) { next.seen = true }
         if work[id] != next { work[id] = next }
+    }
+
+    func set(_ new: WorkState, of id: String) {
+        var new = new
+        if !new.seen, inView(id) { new.seen = true }
+        if work[id] != new { work[id] = new }
+    }
+
+    /// A Claude there started a session, see `claudeStarted`.
+    func farStarted(_ session: String, in id: String) {
+        if let s = sessions.first(where: { $0.id == id }) { claudeStarted(["session_id": session], in: s) }
     }
 
     /// The owner typed into a terminal that waited for an answer: that was the answer, and Claude carries on.
@@ -320,8 +344,7 @@ final class Terminals: ObservableObject {
     /// The project on screen with its Sessions tab in front, and its focused pane.
     var current: (project: UUID, pane: String)? {
         guard UserDefaults.standard.string(forKey: "tab") == ProjectTab.sessions.rawValue,
-              let project = UserDefaults.standard.string(forKey: "selectedProject").flatMap(UUID.init(uuidString:)),
-              let pane = focusedPane(project) else { return nil }
+              let project = Remote.project, let pane = focusedPane(project) else { return nil }
         return (project, pane)
     }
 
@@ -367,10 +390,15 @@ final class Terminals: ObservableObject {
         if isOpen(c) { show(c.terminal, in: project.id); return c.terminal }
         guard let line = Resume.line(c) else { return nil }
         let id = c.running ? c.terminal : UUID().uuidString  // the gone terminal's id keeps its pane, name and place
-        let cwd = FileManager.default.fileExists(atPath: c.cwd) ? c.cwd : project.activePath
-        _ = view(for: id, project: project.id, root: project.path, cwd: cwd, attachNow: true)
+        let cwd = far != nil || FileManager.default.fileExists(atPath: c.cwd) ? c.cwd : project.activePath
+        if far != nil {
+            taken.remove(id)
+            live[id] = nil
+            epoch[id, default: 0] += 1
+        }
+        _ = view(for: id, project: project.id, root: project.path, cwd: cwd, claude: ["--resume", c.id], attachNow: true)
         guard let conn = live[id]?.conn else { live[id] = nil; return nil }
-        conn.send(Array(line.utf8)[...])
+        if far == nil { conn.send(Array(line.utf8)[...]) }
         remember(c.id, in: id, project: project, cwd: c.cwd, command: c.command, name: c.name, task: c.task)
         rename(again: id)
         show(id, in: project.id)
@@ -410,7 +438,7 @@ final class Terminals: ObservableObject {
                 claudeSeen.insert(s.id)
                 let name = self.name(s)
                 if name != "claude", projects[p].claudeSessions![i].name != name { projects[p].claudeSessions![i].name = name }
-            } else if first || claudeSeen.contains(s.id) {
+            } else if far == nil ? first || claudeSeen.contains(s.id) : work[s.id]?.status == .exited {
                 claudeSeen.remove(s.id)
                 projects[p].claudeSessions![i].running = false
             }
@@ -432,7 +460,7 @@ final class Terminals: ObservableObject {
         let now = SavedTerminals(terminals: ranked(all), panes: panes)
         guard now != saved else { return }
         saved = now
-        now.save()
+        now.save(files)
     }
 
     /// Takes the saved terminals that come back out of `gone`. With `shells` (the daemon had stopped) each starts again
@@ -469,6 +497,7 @@ final class Terminals: ObservableObject {
     /// Types dropped files into a terminal as a paste, and focuses it.
     func paste(files paths: [String], into id: String) {
         guard !paths.isEmpty, let view = live[id]?.view else { return }
+        if far != nil { return Toast.shared.show("That file is on this Mac, not on the computer of this terminal", icon: "exclamationmark.triangle") }
         view.pasteText(paths.map { DropFiles.escape($0) + " " }.joined())
         focus(id)
         NSApp.activate(ignoringOtherApps: true)
@@ -576,6 +605,7 @@ final class Terminals: ObservableObject {
     /// New shell in the project's folder, where the setting puts it unless `place` says: in the focused pane's place
     /// (the terminal that was there keeps running in the sidebar), or beside or below the pane `from` (or the focused one).
     func newTerminal(in project: UUID, _ place: Place? = nil, from: String? = nil) {
+        guard mayRun() else { return }
         let id = UUID().uuidString
         if let from { focused = from }
         put(id, place ?? Place(rawValue: Preferences.shared[.terminalNewPlacement]) ?? .here, in: project)
@@ -586,7 +616,16 @@ final class Terminals: ObservableObject {
     /// sidebar; it becomes a pane when picked there. Returns nil if the daemon could not be reached.
     @discardableResult
     func startClaude(in project: Project, prompt: String, with: String = "", name: String? = nil, task: UUID? = nil) -> String? {
+        guard mayRun() else { return nil }
         let id = UUID().uuidString
+        if far != nil {
+            let session = UUID().uuidString.lowercased()
+            let args = ["--session-id", session] + Self.farPrompt(prompt, task: task.flatMap(project.tasks.task), in: project, with: with)
+            _ = view(for: id, project: project.id, root: project.path, cwd: project.activePath, claude: args, attachNow: true)
+            remember(session, in: id, project: project, cwd: project.activePath, command: project.claude,
+                     name: name ?? String(prompt.prefix { $0 != "\n" }.prefix(80)), task: task)
+            return id
+        }
         // The prompt goes through a file: typed straight into the shell, a long plan would overflow the
         // terminal's 1024-byte input line and any quote in it would need escaping.
         let dir = supportDir.appendingPathComponent("prompts", isDirectory: true)
@@ -609,7 +648,7 @@ final class Terminals: ObservableObject {
         setRunning(false, terminals: [id])
         guard exists(id) else { return forget(id) }  // a pane whose Claude waited to be resumed
         Task {
-            await Task.detached { DaemonClient.kill(id) }.value
+            if let far { _ = try? await far.ask("close_terminal", ["id": id]) } else { await Task.detached { DaemonClient.kill(id) }.value }
             await refresh()
         }
     }
@@ -619,7 +658,7 @@ final class Terminals: ObservableObject {
     func end(_ id: String) {
         guard Preferences.shared[.generalConfirmCloseRunning] else { return kill(id) }
         Task {
-            let now = await Task.detached { DaemonClient.list() }.value
+            let now = await list()
             guard let s = (now ?? sessions).first(where: { $0.id == id }), !isShell(s) else { return kill(id) }
             let alert = NSAlert()
             alert.messageText = "End \(name(s))?"
@@ -639,7 +678,8 @@ final class Terminals: ObservableObject {
 
     /// The cached view for a session, attaching to the daemon (which creates the session if new) on first use.
     /// `root` is the project's folder, for its own settings.
-    func view(for id: String, project: UUID, root: String, cwd: String, attachNow: Bool = false) -> TerminalView {
+    /// `claude`: what Claude starts with in a new terminal of another computer.
+    func view(for id: String, project: UUID, root: String, cwd: String, claude: [String]? = nil, attachNow: Bool = false) -> TerminalView {
         if let l = live[id] { return l.view }
         let look = TerminalLook.current
         let view = TerminalView(frame: .zero, font: look.font, options: TerminalOptions(cursorStyle: look.cursor, scrollback: look.scrollback))
@@ -659,10 +699,13 @@ final class Terminals: ObservableObject {
                 if self.spinning[id] != working { self.spinning[id] = working }
             }
         }
-        l.onDirectory = { [weak self] folder in if self?.folders[id] != folder { self?.folders[id] = folder } }
+        if far == nil { l.onDirectory = { [weak self] folder in if self?.folders[id] != folder { self?.folders[id] = folder } } }
         l.onLink = { [weak self] request in self?.open(request, from: id, cwd: cwd) }
         let launch = DaemonClient.launch(project: root)
-        l.connect = { [weak self, weak view, weak l] cols, rows in
+        l.connect = far.map { far in { [weak self, weak view] cols, rows in
+            FarLine(far: far, id: id, project: far.project(project) ?? "", name: claude == nil ? "Terminal" : "Claude", folder: FarPath.split(cwd)?.there ?? "",
+                    claude: claude, cols: cols, rows: rows, onData: { view?.feed(byteArray: $0[...]) }, onEnd: { self?.farEnded(id, $0) })
+        } } ?? { [weak self, weak view, weak l] cols, rows in
             Attached(id: id, project: project.uuidString, cwd: cwd, cols: cols, rows: rows, launch: launch, onData: { bytes in
                 DispatchQueue.main.async { view?.feed(byteArray: bytes[...]) }
             }, onClose: {
@@ -685,17 +728,58 @@ final class Terminals: ObservableObject {
 
     func showsTerminals(in window: NSWindow) -> Bool { live.values.contains { $0.view.window === window } }
 
+    /// Another window shows it now, or it could not be opened.
+    private func farEnded(_ id: String, _ end: FarLine.End) {
+        switch end {
+        case .taken: taken.insert(id)
+        case .failed(let why):
+            Toast.shared.show(why, icon: "exclamationmark.triangle")
+            forget(id)
+        }
+    }
+
+    /// Shows a terminal here that another window took.
+    func takeBack(_ id: String) {
+        taken.remove(id)
+        renew([id])
+    }
+
+    /// The connection was lost, and every view with it.
+    func farLost() {
+        lost.formUnion(live.keys)
+        live.values.forEach { $0.conn?.close() }
+    }
+
+    /// Views again after a lost connection. Showing a terminal takes it from the computer's own window, so this waits
+    /// until the owner is at this Mac.
+    func farBack() {
+        guard !lost.isEmpty else { return }
+        let ids = lost.subtracting(taken)
+        lost = []
+        renew(ids)
+    }
+
+    private func renew(_ ids: Set<String>) {
+        for id in ids {
+            live[id] = nil
+            epoch[id, default: 0] += 1
+        }
+    }
+
     /// ⌘-click: a web address opens in the browser (SwiftTerm asks first for other schemes), a file in the Code
     /// tab at its line, a folder in the Finder.
     private func open(_ request: TerminalLinkRequest, from id: String, cwd: String) {
         let here = sessions.first { $0.id == id }.map(folder) ?? cwd
         switch TerminalLink.resolve(request.link, cwd: here) {
-        case .web(let address): request.openDefault(address)
+        case .web(let address):
+            guard let url = URL(string: address), let computer = Remote.shared.computer(far), url.scheme?.hasPrefix("http") == true else { return request.openDefault(address) }
+            computer.browse(url)
         case .file(let path, let line, let column):
             var info: [String: Any] = ["path": path]
             info["line"] = line
             info["column"] = column
             NotificationCenter.default.post(name: Self.openFile, object: nil, userInfo: info)
+        case .folder where far != nil: NSSound.beep()
         case .folder(let path): NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
         case nil: NSSound.beep()
         }
@@ -754,8 +838,13 @@ final class Terminals: ObservableObject {
     }
 
     func refresh(eof: String? = nil) async {
-        guard let new = await Task.detached(operation: { DaemonClient.list() }).value else { stopped = true; return }
+        guard let new = await list() else { stopped = far == nil; return }
         update(new, eof: eof)
+    }
+
+    private func list() async -> [SessionInfo]? {
+        if let far { return await farList(far) }
+        return await Task.detached { DaemonClient.list() }.value
     }
 
     /// Takes a session list from the daemon.
@@ -777,7 +866,7 @@ final class Terminals: ObservableObject {
         for s in new where renamed[s.id] == s.name ?? "" { renamed[s.id] = nil }  // the daemon has it
         // Claude Code has no hook that is sure to run when it ends (a crash, a kill), so the shell in front again
         // says it. Not for a few seconds after an event: this list may be older than the Claude that sent it.
-        for s in new where isShell(s) {
+        for s in new where far == nil && isShell(s) {
             if let w = work[s.id], w.status != .exited, Date().timeIntervalSince(w.at) > 3 {
                 work[s.id] = inView(s.id) ? nil : WorkState(status: .exited, seen: false)
             }
@@ -802,6 +891,8 @@ final class Terminals: ObservableObject {
         work[id] = nil
         spinning[id] = nil
         claudeSeen.remove(id)
+        taken.remove(id)
+        lost.remove(id)
     }
 
     private func closePane(_ id: String) {

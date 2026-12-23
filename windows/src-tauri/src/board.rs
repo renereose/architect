@@ -86,7 +86,7 @@ fn default_key(name: &str) -> String {
 
 /// Fills in what every task needs here (an old file may only hold titles), and numbers the ones without a number.
 /// Numbers count on from the highest ever given, so a deleted task's number never comes back.
-fn normalize(project: &mut Value) {
+pub fn normalize(project: &mut Value) {
     if text(project, "key").is_empty() {
         project["key"] = default_key(text(project, "name")).into();
     }

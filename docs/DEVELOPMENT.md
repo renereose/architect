@@ -116,6 +116,8 @@ Every change people can see gets a line under Unreleased in `CHANGELOG.md` when 
 3. Commit, then `git tag v<version>` and `git push origin main v<version>`.
 4. `gh release create v<version> dist/*.zip --verify-tag --notes "…"`.
 
+For the Windows app, set the version in `windows/package.json`, `package-lock.json` and `src-tauri/tauri.conf.json`, `Cargo.toml` and `Cargo.lock`. After CI passed on `main`, download its artifact `architect-windows`, and `gh release create windows-v<version> <installer> --latest=false`: the Mac app asks GitHub for the release marked Latest, so that has to stay the Mac's. Then change the installer's link in `README.md` and twice in `docs/index.html`. CI also checks the window with a real mouse and photographs the app (`windows/scripts/pictures.mjs`, artifact `pictures`): the docs' `windows-*.png` come from there.
+
 The signature is ad-hoc. Notarizing needs an Apple Developer ID certificate and a `notarytool` step in the script. Until then macOS blocks the first open, and can ask for folder permissions again after an update.
 
 Builds are for the Mac's own architecture, so Apple silicon only so far.

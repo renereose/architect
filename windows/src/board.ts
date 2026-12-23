@@ -13,7 +13,8 @@ import {
 import { addCommands } from "./commands";
 import { type BoardState, type Project, type Task, canSend, ref, statuses } from "./model";
 import { setting } from "./settings";
-import { button, confirm, element } from "./ui";
+import { type IconName, icon } from "./icons";
+import { button, confirm, element, emptyState, iconButton } from "./ui";
 
 let dragged: string[] | null = null;
 export const isDragging = () => dragged !== null;
@@ -56,7 +57,9 @@ body.setAttribute("aria-label", "Tasks");
 peek.setAttribute("aria-label", "Peek");
 options.hidden = true;
 options.setAttribute("aria-label", "Display options");
-tools.append(search, chips);
+const searchBox = element("label", "", "tsk-search");
+searchBox.append(icon("search"), search);
+tools.append(searchBox, chips);
 root.append(top, tools, body, peek, options);
 
 export const tasks: View = {
@@ -117,7 +120,9 @@ function draw(p: Project) {
   const ids = new Set(p.tasks.map((t) => t.id));
   for (const id of here.selection) if (!ids.has(id)) here.selection.delete(id);
 
-  top.replaceChildren(viewTabs(p, state), element("span", "", "space"), cycleStrip(p));
+  const add = button("New task", () => newTask(p.id), "primary");
+  add.dataset.fk = "add-task";
+  top.replaceChildren(viewTabs(p, state), element("span", "", "space"), cycleStrip(p), add);
   drawTools(p, state);
   const blocked = blockedIds(p);
   const groups = arranged(p, state, here.query, blocked);
@@ -140,7 +145,7 @@ function viewTabs(p: Project, state: BoardState) {
   const changed = !same(state.filters.values, picked.filters.values) || (own && !same(state.options, picked.options));
   const out = element("div", "", "tsk-views");
   for (const v of views) {
-    const b = button(v.name, () => pickView(p.id, v.id), "tsk-plain");
+    const b = button(v.name, () => pickView(p.id, v.id), "tsk-view");
     b.dataset.fk = `view${v.id}`;
     if (v.id === picked.id) b.setAttribute("aria-current", "true");
     if (!builtIn.some((x) => x.id === v.id)) {
@@ -158,8 +163,7 @@ function viewTabs(p: Project, state: BoardState) {
   if (changed && own) {
     out.append(button(`Save changes to “${picked.name}”`, () => updateView(p.id, picked.id)), button("Discard", () => pickView(p.id, picked.id)));
   }
-  const add = button(changed ? "Save view…" : "+", () => saveView(p.id));
-  add.title = "Save what the board shows as a new view";
+  const add = changed ? button("Save View…", () => saveView(p.id), "link tsk-save") : iconButton("plus", "Save what the board shows as a new view…", () => saveView(p.id));
   add.setAttribute("aria-label", "Save view");
   out.append(add);
   return out;
@@ -244,7 +248,8 @@ function drawTools(p: Project, state: BoardState) {
     chip.dataset.fk = `chip${f}`;
     return chip;
   });
-  const add = button("Filter", () => {});
+  const add = button("", () => {}, "link tsk-filter");
+  add.append(icon("filter"), "Filter", icon("down"));
   add.onclick = (e) => filterMenu(p.id, undefined, under(e));
   add.title = "Add a filter (F)";
   add.dataset.fk = "filter";
@@ -259,9 +264,16 @@ function drawTools(p: Project, state: BoardState) {
   if (here.selection.size) {
     out.push(element("small", `${here.selection.size} selected`), button("Actions…", () => actionsMenu(p.id, targets(p.id), (id) => open(p.id, id))));
   }
-  const layout = button(state.options.layout === "board" ? "Show as list" : "Show as board", () => toggleLayout(p.id));
-  layout.dataset.fk = "layout";
-  const display = button("Display", () => {
+  const layout = element("div", "", "segmented");
+  layout.setAttribute("role", "group");
+  layout.setAttribute("aria-label", "Show as list or board");
+  for (const [kind, name, title] of [["list", "list", "List"], ["board", "columns", "Board"]] as const) {
+    const b = iconButton(name, title, () => state.options.layout === kind || toggleLayout(p.id));
+    b.setAttribute("aria-pressed", String(state.options.layout === kind));
+    b.dataset.fk = `layout-${kind}`;
+    layout.append(b);
+  }
+  const display = iconButton("sliders", "Display options", () => {
     options.hidden = !options.hidden;
     if (!options.hidden) drawOptions(project(p.id));
     display.setAttribute("aria-expanded", String(!options.hidden));
@@ -373,12 +385,12 @@ function boardView(p: Project, state: BoardState, groups: Group[], blocked: Set<
       out.append(groupHead(p, lane, lane.tasks.length, [lane]), row);
     }
   }
-  if (!groups.length) out.append(element("p", "No tasks match the search and filters.", "fact"));
+  if (!groups.length) out.append(emptyState("filter", "No tasks match the search and filters."));
   return out;
 }
 
 function list(p: Project, state: BoardState, groups: Group[], blocked: Set<string>): HTMLElement[] {
-  if (!groups.length) return [element("p", "No tasks match the search and filters.", "fact")];
+  if (!groups.length) return [emptyState("filter", "No tasks match the search and filters.")];
   const parents = subProgress(p);
   return groups.map((g) => {
     const section = element("section", "", "tsk-list");
@@ -398,11 +410,10 @@ function list(p: Project, state: BoardState, groups: Group[], blocked: Set<strin
 
 function groupHead(p: Project, g: Group, n: number, into: Group[]) {
   const head = element("h3", "", "tsk-head");
-  const add = button("+", () => newTask(p.id, into));
-  add.title = `New task in ${g.title}`;
-  add.setAttribute("aria-label", add.title);
+  const add = iconButton("plus", `New task in ${g.title}`, () => newTask(p.id, into));
   add.dataset.fk = `new${into.map((x) => x.value).join()}`;
-  head.append(element("span", g.title), element("small", String(n)), add);
+  const tint = g.field === "status" ? element("i", "", `tsk-dot ${g.value}`) : g.field === "priority" ? icon("flag", `solid tsk-${g.value}`) : icon(g.field === "assignee" ? "person" : "estimate");
+  head.append(tint, element("span", g.title), element("small", String(n)), add);
   return head;
 }
 
@@ -430,52 +441,69 @@ function card(p: Project, state: BoardState, t: Task, column: number, blocked: S
   if (here.selection.has(t.id)) c.setAttribute("aria-pressed", "true");
   if (t.status === "canceled") c.classList.add("canceled");
 
-  const marks = element("span", "", "tsk-marks");
-  const mark = (text: string, title = "", className = "") => {
-    const m = element("span", text, className);
-    if (title) m.title = title;
-    marks.append(m);
+  const listed = state.options.layout === "list";
+  const span = (text: string, className = "", title = "") => Object.assign(element("span", text, className), { title });
+  const mark = (name: IconName, text: string, title: string, className = "") => {
+    const m = span("", `tsk-mark ${className}`, `${title}: ${text}`);
+    m.append(icon(name), text);
+    return m;
   };
-  if (shown.has("id")) mark(ref(p, t));
-  if (shown.has("priority") && t.priority && t.priority !== "none") mark(priorityTitle(t.priority), "Priority", `tsk-${t.priority}`);
-  if (state.options.layout === "list" && state.options.group !== "status") mark(statuses.find((s) => s[0] === t.status)?.[1] ?? t.status);
-  if (blocked.has(t.id)) mark("Blocked", "", "blocked");
-  if (t.status === "dev" && t.session) mark("● terminal", `Being worked on in ${t.session.name}`, "tsk-running");
-
-  const more = element("span", "", "tsk-marks");
-  const facts: [boolean, string, string?][] = [
-    [shown.has("assignee") && t.assignee !== undefined, assigneeTitle(t.assignee), "Assignee"],
-    [shown.has("subtasks") && parents.has(t.id), parents.get(t.id)?.join("/") ?? "", "Sub-tasks done"],
-    [shown.has("estimate") && !!t.estimate, `${t.estimate} pt`, "Estimate"],
-    [!!t.cycle, p.cycles?.find((x) => x.id === t.cycle)?.name ?? "", "Cycle"],
-  ];
-  for (const [on, text, title] of facts) if (on && text) more.append(Object.assign(element("span", text), { title }));
-  if (shown.has("dueDate") && t.dueDate && t.status !== "done" && t.status !== "canceled") {
-    const days = daysUntil(t.dueDate);
-    // On a card only when near or past; in the list always.
-    if (days <= 7 || state.options.layout === "list") {
-      more.append(element("span", days === 0 ? "Due today" : days === 1 ? "Due tomorrow" : `${days < 0 ? "Overdue" : "Due"} ${shortDay(t.dueDate)}`, days < 0 ? "blocked" : ""));
-    }
-  }
-  if (shown.has("labels")) {
-    more.append(...(t.labels ?? []).slice(0, 3).map((l) => element("span", l, "tsk-label")));
-    if ((t.labels?.length ?? 0) > 3) more.append(element("span", `+${t.labels!.length - 3}`));
-  }
-
-  c.append(marks, element("span", t.title, "tsk-title"));
-  // Every step of a plan would preview the same lines.
-  if (state.options.layout === "board" && shown.has("description") && t.detail && !t.agentKey?.includes(":plan:")) {
-    c.append(element("span", t.detail.slice(0, 240).replace(/[#*`>]+/g, ""), "tsk-preview"));
-  }
-  c.append(more);
+  const priority = t.priority ?? "none";
+  const flag = () => {
+    const f = span("", `tsk-flag tsk-${priority}`, priorityTitle(priority));
+    f.append(icon(priority === "none" ? "minus" : "flag", priority === "none" ? "" : "solid"));
+    return f;
+  };
+  const stuck = () => {
+    const b = span("", "blocked", "Blocked");
+    b.append(icon("blocked"));
+    b.setAttribute("aria-label", "Blocked");
+    return b;
+  };
+  const due = shown.has("dueDate") && t.dueDate && t.status !== "done" && t.status !== "canceled" ? daysUntil(t.dueDate) : null;
+  // On a card only when near or past; in the list always.
+  const dueMark = due !== null && (due <= 7 || listed)
+    ? mark("calendar", due === 0 ? "Today" : due === 1 ? "Tomorrow" : shortDay(t.dueDate!), due < 0 ? "Overdue" : "Due", due < 0 ? "blocked" : "")
+    : null;
+  const labels = shown.has("labels") ? (t.labels ?? []).slice(0, 3).map((l) => span(l, "tsk-label")) : [];
+  if (shown.has("labels") && (t.labels?.length ?? 0) > 3) labels.push(span(`+${t.labels!.length - 3}`, "tsk-mark"));
+  const subtasks = shown.has("subtasks") && parents.has(t.id) ? mark("tasks", parents.get(t.id)!.join("/"), "Sub-tasks done") : null;
+  const estimate = shown.has("estimate") && t.estimate ? mark("estimate", String(t.estimate), t.estimate === 1 ? "Point" : "Points") : null;
+  const title = span(t.title, "tsk-title");
+  const present = (...e: (Node | null | false)[]) => e.filter((x): x is Node => !!x);
+  let send: HTMLElement | null = null;
   if (canSend(t)) {
-    const send = button("Send", () => {}, "tsk-send");
-    send.title = "Send to dev";
-    send.onclick = (e) => {
+    send = iconButton("send", "Send to dev", (e) => {
       e.stopPropagation();
       app.send(project(p.id), t);
-    };
-    c.append(send);
+    });
+    send.classList.add("tsk-send");
+  }
+
+  if (listed) {
+    const status = span("", `tsk-dot ${t.status}`, statuses.find((s) => s[0] === t.status)?.[1] ?? t.status);
+    c.append(...present(
+      shown.has("priority") && flag(), shown.has("id") && span(ref(p, t), "tsk-id"), status, title, blocked.has(t.id) && stuck(),
+      span("", "space"), ...labels, subtasks, estimate, dueMark,
+      shown.has("assignee") && span(t.assignee === undefined ? "" : assigneeTitle(t.assignee), "tsk-who", "Assignee"), send));
+  } else {
+    const head = span("", "tsk-marks");
+    head.append(...present(shown.has("id") && span(ref(p, t), "tsk-id"), blocked.has(t.id) && stuck(), span("", "space")));
+    if (t.status === "dev" && t.session) head.append(icon("terminal", "tsk-running"));
+    if (send) head.append(send);
+    const line = span("", "tsk-line-title");
+    if (shown.has("priority") && priority !== "none") line.append(flag());
+    line.append(title);
+    const meta = span("", "tsk-marks");
+    const source = t.source && !t.source.startsWith("Added by") ? mark(t.source.toLowerCase().includes("claude") ? "asterisk" : "globe", "", "Source") : null;
+    if (source) source.title = t.source!;
+    const cycle = p.cycles?.find((x) => x.id === t.cycle)?.name;
+    meta.append(...present(source, !!cycle && mark("refresh", cycle!, "Cycle"),
+      shown.has("assignee") && t.assignee !== undefined && mark("person", assigneeTitle(t.assignee), "Assignee"), subtasks, dueMark, estimate, ...labels));
+    c.append(head, line);
+    // Every step of a plan would preview the same lines.
+    if (shown.has("description") && t.detail && !t.agentKey?.includes(":plan:")) c.append(span(t.detail.slice(0, 160).replace(/[#*`>]+/g, ""), "tsk-preview"));
+    c.append(meta);
   }
 
   c.onfocus = () => {

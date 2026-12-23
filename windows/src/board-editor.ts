@@ -5,7 +5,8 @@ import { markdown } from "./board-markdown";
 import { quickMenu } from "./board-menu";
 import { ME, NONE, allLabels, assigneeTitle, assignees, dayOf, estimates, priorityTitle } from "./board-rules";
 import { type Project, type Task, blockers, canSend, priorities, ref, statuses } from "./model";
-import { button, count, element, find } from "./ui";
+import { icon } from "./icons";
+import { button, count, element, find, iconButton } from "./ui";
 
 export type Actions = Pick<App, "change" | "send" | "showTerminal" | "hasTerminal">;
 
@@ -13,7 +14,13 @@ const dialog = find<HTMLDialogElement>("#task");
 const form = dialog.querySelector("form")!;
 const more = find("#task-more");
 const preview = find("#task-preview");
-const toggle = find<HTMLButtonElement>("#task-toggle");
+const editing = find<HTMLButtonElement>("#task-edit");
+const showing = find<HTMLButtonElement>("#task-show");
+const triage = find("#task-triage");
+const history = find("#task-history");
+const back = find<HTMLButtonElement>("#task-back");
+back.prepend(icon("left"));
+find("#task-delete").append(icon("trash"));
 const parentButton = find<HTMLButtonElement>("#task-parent");
 const suggestions = find("#task-labels");
 const names = ["title", "detail", "status", "priority", "assignee", "estimate", "dueDate", "parent", "cycle", "milestone", "labels"] as const;
@@ -32,13 +39,15 @@ function showPreview(on: boolean) {
   const detail = input("detail");
   preview.hidden = !on;
   detail.hidden = on;
-  toggle.textContent = on ? "Edit" : "Preview";
+  editing.setAttribute("aria-pressed", String(!on));
+  showing.setAttribute("aria-pressed", String(on));
   if (on) preview.replaceChildren(detail.value.trim() ? markdown(detail.value) : element("p", "No description.", "fact"));
 }
-toggle.onclick = () => {
-  showPreview(!!preview.hidden);
-  if (preview.hidden) input("detail").focus();
+editing.onclick = () => {
+  showPreview(false);
+  input("detail").focus();
 };
+showing.onclick = () => showPreview(true);
 
 /** Opens the task in the editor, or an empty one with `preset` for a new task. */
 export function openEditor(p: Project, t: Task | null, actions: Actions, preset: Record<string, string> = {}) {
@@ -67,7 +76,7 @@ export function openEditor(p: Project, t: Task | null, actions: Actions, preset:
 
   const showParent = () => {
     const parent = project(pid).tasks.find((o) => o.id === input("parent").value);
-    parentButton.textContent = parent ? `${ref(p, parent)} ${parent.title}` : "Set parent…";
+    parentButton.textContent = parent ? `${ref(p, parent)} ${parent.title}` : "Set parent";
   };
   showParent();
   parentButton.onclick = () => {
@@ -111,6 +120,9 @@ export function openEditor(p: Project, t: Task | null, actions: Actions, preset:
     await then(id as string);
   };
 
+  // Back keeps what was typed, as on the Mac; a draft is given up. Escape closes without saving.
+  back.title = t ? "Save and go back to the board" : "Discard (Esc)";
+  back.onclick = () => (t ? leave() : dialog.close());
   const del = find<HTMLButtonElement>("#task-delete");
   const send = find<HTMLButtonElement>("#task-send");
   del.hidden = !t;
@@ -139,11 +151,14 @@ export function openEditor(p: Project, t: Task | null, actions: Actions, preset:
   };
 
   const extra = () => {
-    if (!t) return more.replaceChildren();
+    if (!t) return [more, triage, history].forEach((e) => e.replaceChildren());
     const now = project(pid);
     const task = now.tasks.find((o) => o.id === t.id);
     if (!task) return dialog.close();
-    more.replaceChildren(...details(now, task, actions, extra, leave));
+    const parts = details(now, task, actions, extra, leave);
+    triage.replaceChildren(...parts.triage);
+    more.replaceChildren(...parts.side);
+    history.replaceChildren(...parts.history);
   };
   extra();
   dialog.showModal();
@@ -153,8 +168,9 @@ export function openEditor(p: Project, t: Task | null, actions: Actions, preset:
 const linkKinds: [string, string][] = [["blocks", "Blocks"], ["blockedBy", "Blocked by"], ["related", "Related"], ["duplicateOf", "Duplicate of"]];
 
 /** Triage, relations, sub-tasks and history. These write at once, as the Mac app's properties do. */
-function details(p: Project, t: Task, actions: Actions, redraw: () => void, leave: (then: (id: string) => unknown) => void): HTMLElement[] {
+function details(p: Project, t: Task, actions: Actions, redraw: () => void, leave: (then: (id: string) => unknown) => void) {
   const out: HTMLElement[] = [];
+  const top: HTMLElement[] = [];
   const open = (id: string) => leave(() => {
     const now = project(p.id);
     const other = now.tasks.find((o) => o.id === id);
@@ -166,15 +182,18 @@ function details(p: Project, t: Task, actions: Actions, redraw: () => void, leav
   };
   const taskRow = (kind: string, other: Task, unlink: boolean) => {
     const row = element("div", "", "tsk-link");
-    const name = button(`${ref(p, other)} ${other.title}`, () => open(other.id));
+    const name = button("", () => open(other.id), "link");
+    name.append(element("span", ref(p, other), "tsk-id"), element("span", other.title));
     name.title = `Open ${ref(p, other)}`;
-    row.append(element("small", kind), name);
-    if (unlink) {
-      const x = button("×", () => link(other.id, ""));
-      x.setAttribute("aria-label", `Remove the link to ${ref(p, other)}`);
-      row.append(x);
-    }
+    if (kind) row.append(element("small", kind));
+    row.append(name);
+    if (unlink) row.append(iconButton("close", `Remove the link to ${ref(p, other)}`, () => link(other.id, "")));
     return row;
+  };
+  const section = (title: string, ...rows: HTMLElement[]) => {
+    const box = element("section", "", "task-section");
+    box.append(element("h4", title), ...rows);
+    out.push(box);
   };
 
   if (t.status === "inbox") {
@@ -186,59 +205,75 @@ function details(p: Project, t: Task, actions: Actions, redraw: () => void, leav
       button("Accept into Ready", then(() => move(p.id, [t.id], "ready"))),
       button("Decline…", then(() => decline(p.id, [t.id]))),
       button("Duplicate of…", then(() => pickDuplicate(p.id, t.id))));
-    out.push(bar);
+    top.push(bar);
   }
 
-  out.push(element("h3", "Relations"));
+  const relations: HTMLElement[] = [];
   for (const r of t.relations ?? []) {
     const other = p.tasks.find((o) => o.id === r.task);
-    if (other) out.push(taskRow({ blocks: "Blocks", related: "Related" }[r.kind] ?? "Duplicate of", other, true));
+    if (other) relations.push(taskRow({ blocks: "Blocks", related: "Related" }[r.kind] ?? "Duplicate of", other, true));
   }
   for (const other of p.tasks) {
     for (const r of other.relations ?? []) {
-      if (r.task === t.id && other.id !== t.id) out.push(taskRow({ blocks: "Blocked by", related: "Related" }[r.kind] ?? "Duplicated by", other, true));
+      if (r.task === t.id && other.id !== t.id) relations.push(taskRow({ blocks: "Blocked by", related: "Related" }[r.kind] ?? "Duplicated by", other, true));
     }
   }
-  out.push(button("Add relation…", () =>
+  const add = button("Add relation", () =>
     quickMenu("Add relation", () => linkKinds.map(([kind, title]) => ({
       title: `${title}…`,
       run: () => pickTask(project(p.id), title, (o) => o.id !== t.id, (other) => link(other, kind)),
-    })))));
+    }))), "link");
+  add.append(icon("down"));
+  section("Relations", ...relations, add, ...blockers(p, t).map((b) => element("p", `Blocked by ${ref(p, b)} ${b.title}`, "fact blocked")));
 
   const subs = p.tasks.filter((o) => o.parent === t.id);
   const counted = subs.filter((s) => s.status !== "canceled");
-  out.push(element("h3", subs.length ? `Sub-tasks ${counted.filter((s) => s.status === "done").length}/${counted.length}` : "Sub-tasks"));
-  out.push(...subs.map((s) => taskRow(statuses.find((x) => x[0] === s.status)?.[1] ?? "", s, false)));
-  out.push(button("Add sub-task", () => leave(() => openEditor(project(p.id), null, actions, { parent: t.id }))));
+  section(subs.length ? `Sub-tasks ${counted.filter((s) => s.status === "done").length}/${counted.length}` : "Sub-tasks",
+    ...subs.map((s) => {
+      const row = taskRow("", s, false);
+      row.prepend(Object.assign(element("i", "", `tsk-dot ${s.status}`), { title: statuses.find((x) => x[0] === s.status)?.[1] ?? "" }));
+      return row;
+    }),
+    button("Add sub-task", () => leave(() => openEditor(project(p.id), null, actions, { parent: t.id })), "link"));
 
-  out.push(...blockers(p, t).map((b) => element("p", `Blocked by ${ref(p, b)} ${b.title}`, "fact blocked")));
   const session = t.session;
   if (session && actions.hasTerminal(session.id)) {
     out.push(button("Go to its terminal", () => (dialog.close(), actions.showTerminal(session.id))));
   }
-  out.push(element("p", `${t.source ?? "Added by you"}${t.createdAt ? ` · created ${new Date(t.createdAt).toLocaleString()}` : ""}`, "fact"));
+  const facts = element("div", "", "task-facts");
+  if (t.createdAt) facts.append(element("p", `Created ${new Date(t.createdAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`, "fact"));
+  facts.append(element("p", t.source ?? "Added by you", "fact"));
+  out.push(facts);
 
-  const history = element("details");
-  history.open = t.activity?.some((a) => a.comment) ?? false;
-  const n = t.activity?.length ?? 0;
-  history.append(element("summary", `Activity (${n} ${n === 1 ? "entry" : "entries"})`));
-  for (const a of [...(t.activity ?? [])].reverse()) {
-    history.append(element("p", `${new Date(a.date).toLocaleString()} · ${a.who} ${a.what}`, "fact"));
-    if (a.comment) history.append(element("p", a.comment, "comment"));
-  }
+  const entries = [...(t.activity ?? [])].map((a) => {
+    const row = element("div", "", a.comment ? "task-entry said" : "task-entry");
+    const line = element("p");
+    line.append(element("strong", a.who), ` ${a.what}`);
+    const when = element("small", new Date(a.date).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }));
+    row.append(line, when);
+    if (a.comment) row.append(element("p", a.comment, "comment"));
+    return row;
+  });
   const comment = element("input");
-  comment.placeholder = "Leave a comment and press Enter";
+  comment.placeholder = "Leave a comment…";
   comment.setAttribute("aria-label", "Comment");
-  comment.onkeydown = async (e) => {
-    if (e.key !== "Enter" || e.isComposing || e.ctrlKey || e.metaKey) return;
-    e.preventDefault(); // not the form's Save
+  const send = async () => {
     const text = comment.value.trim();
     if (!text) return;
     if ((await app.change("comment_task", { project: p.id, id: t.id, comment: text })) === undefined) return;
     comment.value = "";
-    history.open = true;
-    history.querySelector("summary")!.after(element("p", `you: ${text}`, "comment"));
+    const row = element("div", "", "task-entry said");
+    const line = element("p");
+    line.append(element("strong", "you"), " commented");
+    row.append(line, element("small", "now"), element("p", text, "comment"));
+    write.before(row);
   };
-  out.push(history, comment);
-  return out;
+  comment.onkeydown = (e) => {
+    if (e.key !== "Enter" || e.isComposing || e.ctrlKey || e.metaKey) return;
+    e.preventDefault(); // not the form's Save
+    send();
+  };
+  const write = element("div", "", "task-write");
+  write.append(comment, button("Comment", send));
+  return { triage: top, side: out, history: [element("h4", "Activity"), ...entries, write] };
 }

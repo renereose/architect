@@ -1,35 +1,47 @@
 import AppKit
 import Observation
-import WebKit
 
-/// A paired computer: its connection, and the page that is Architect's interface there. The page stays loaded also
-/// while it is not shown, because it tells the sidebar what goes on; while the connection is lost it keeps what was typed.
+/// A paired computer: the connection to it, and its projects and terminals, which the same views show as this Mac's own.
 @MainActor @Observable
 final class RemoteComputer: Identifiable {
-    enum State: Equatable { case connecting, online, offline(String) }
+    enum State: Equatable {
+        case connecting, online, offline(String)
+        /// Its Architect is from before this Mac could show its projects.
+        case outdated
+    }
     struct Route: Equatable { let direct: Bool, milliseconds: Int }
-    /// Where this Mac's own browser goes over the page, and the servers its project has running.
-    struct Browser: Equatable { let project: String, top: Double, servers: [BrowserServer] }
 
     let id: String
     let name: String
     private(set) var state = State.connecting
-    private(set) var projects: [RemoteProject] = []
-    private(set) var browser: Browser?
     var route: Route?
+    /// It shares only some folders with this Mac (see `Far.limited`).
+    private(set) var limited = false
+    /// Asks for a folder there, for a new project or one that goes on there.
+    var choosing: FolderChoice?
 
-    @ObservationIgnored private(set) lazy var page = RemotePage(self)
+    @ObservationIgnored let far: Far
+    @ObservationIgnored let store: Store
+    @ObservationIgnored let terminals: Terminals
     @ObservationIgnored private var connecting: Task<Void, Never>?
     @ObservationIgnored private var tries = 0
     @ObservationIgnored private var closed = false
-    /// The project the page shows, as far as this side told it.
-    @ObservationIgnored private var at: String?
-    /// The tab to show a project on, once: after a click on a notice.
-    @ObservationIgnored var tab: String?
     /// The ports of the computer that are there on this Mac, and as which port. Each lasts as long as its stream.
-    @ObservationIgnored private var ports: [Int: (here: Int, stream: LinkStream)] = [:]
+    private(set) var ports: [Int: Int] = [:]
+    @ObservationIgnored private var streams: [Int: LinkStream] = [:]
+    @ObservationIgnored private var names: [String] = []
 
-    init(id: String, name: String) { self.id = id; self.name = name }
+    init(id: String, name: String) {
+        self.id = id
+        self.name = name
+        far = Far(id)
+        store = Store(far: far)
+        terminals = Terminals(far: far)
+        terminals.store = store
+        store.there?.failed = { Toast.shared.show($0, icon: "exclamationmark.triangle") }
+        far.onEvent = { [weak self] event, payload in DispatchQueue.main.async { self?.heard(event, payload) } }
+        far.onEnd = { [weak self] in DispatchQueue.main.async { self?.lost() } }
+    }
 
     // MARK: connection
 
@@ -44,13 +56,23 @@ final class RemoteComputer: Identifiable {
                 do {
                     let stream = try await LinkClient.open(["op": "open", "id": self.id, "ask": ["op": "ui"]]).stream
                     if Task.isCancelled || self.closed { return stream.end() }
-                    self.tries += 1  // until the page is there, see arrived()
+                    self.far.use(stream)
+                    try await self.store.there?.sync(roll: true)
+                    self.limited = self.far.limited
+                    if self.limited { self.forgetPorts() }
+                    await self.terminals.farBegin(self.far)
+                    if Task.isCancelled || self.closed { return }
+                    self.tries = 0
                     self.connecting = nil
                     self.state = .online
-                    self.at = nil
-                    self.page.use(stream)
+                    self.terminals.start()
+                    self.listed()
                     self.show()
                     return await self.measure()
+                } catch let e as FarError {
+                    if Task.isCancelled { return }
+                    self.far.end()
+                    self.state = e.text.contains("not found") ? .outdated : .offline(e.text)
                 } catch {
                     if Task.isCancelled { return }
                     self.state = .offline(error.localizedDescription)
@@ -63,14 +85,12 @@ final class RemoteComputer: Identifiable {
 
     private static func pause(_ tries: Int) -> Duration { .seconds(tries == 0 ? 0 : min(30, 1 << min(tries, 5))) }
 
-    /// The page runs.
-    func arrived() { tries = 0 }
-
-    func lost() {
-        guard state == .online else { return }
+    private func lost() {
+        terminals.farLost()
+        guard state == .online else { return }  // it was still connecting, which goes on by itself
         state = .connecting
         route = nil
-        browser = nil
+        tries = 1
         connect(now: false)
     }
 
@@ -88,129 +108,104 @@ final class RemoteComputer: Identifiable {
     func close() {
         closed = true
         connecting?.cancel()
+        far.end()
         forgetPorts()
-        for p in projects { Remote.shared.browser?.closeAll(in: RemoteKey(id, p.id).uuid) }
-        page.close()
+        for p in store.projects { Remote.shared.browser?.closeAll(in: p.id) }
     }
 
-    // MARK: what shows
+    // MARK: what it tells
 
-    /// Brings the page to the selected project. Showing one takes its terminals from the computer's own window, so
-    /// after a lost connection that waits until the owner is at this Mac.
+    private func heard(_ event: String, _ payload: Any) {
+        switch event {
+        case "changed":
+            Task { try? await store.there?.sync(); listed() }
+        case "terminals", "terminal-ended": Task { await terminals.refresh() }
+        case "work-status":
+            guard let (event, project) = terminals.farHeard(payload as? [String: Any] ?? [:]), let p = store.projects.first(where: { $0.id == project }) else { return }
+            store.notify(event, for: p, on: name)
+        default: break
+        }
+    }
+
+    /// The names of its projects may have changed, which the palette lists.
+    private func listed() {
+        let now = store.projects.map { $0.id.uuidString + $0.name }
+        if now != names { names = now; Remote.shared.commands() }
+    }
+
+    /// Its project shows, or the owner is back at this Mac.
     func show() {
         guard state == .online else { return }
-        let project = Remote.selected.flatMap { $0.computer == id ? $0.project : nil } ?? ""
-        if project.isEmpty {
-            forgetPorts()
-            if at != "" { page.call("hide()") }
-            at = ""
-        } else if (at != project || tab != nil), Remote.isActive() {
-            page.call("select(\(RemotePage.quoted(project))\(tab.map { ", " + RemotePage.quoted($0) } ?? ""))")
-            (at, tab) = (project, nil)
-        }
+        if Remote.shared.shown !== self { forgetPorts() } else if Remote.isActive() { terminals.farBack() }
     }
 
-    func addProject() {
-        Remote.selected = RemoteKey(id)
-        page.call("addProject()")
+    /// The key a project has in `selectedProject`.
+    func key(_ project: UUID) -> RemoteKey? { far.project(project).map { RemoteKey(id, $0) } }
+
+    // MARK: projects
+
+    /// Makes a folder there a project, and shows it. Throws what the computer says.
+    func add(_ folder: String) async throws {
+        let project = try await far.ask("add_project", ["path": folder]) as? String ?? ""
+        try await opened(project)
     }
 
-    /// Hands a project of this Mac over; the page asks for the rest.
-    func take(_ project: Project, remote: String, branch: String) {
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601  // as projects.json, which both apps read
-        guard let data = try? encoder.encode(project), let board = try? JSONSerialization.jsonObject(with: data),
-              let all = try? JSONSerialization.data(withJSONObject: ["id": project.id.uuidString, "name": project.name, "remote": remote, "branch": branch, "board": board]) else { return }
-        Remote.selected = RemoteKey(id)
-        page.call("continueHere(\(String(decoding: all, as: UTF8.self)))")
+    /// Hands a project of this Mac over: it gets the code with git, into a new folder in `parent`. Without `board`, the
+    /// board that is there already stays.
+    func take(_ project: Project, remote: String, branch: String, parent: String, board: Bool) async throws {
+        var ask: [String: Any] = ["parent": parent, "name": project.name, "remote": remote, "branch": branch]
+        if board { ask["board"] = FarProjects.there(project, id: project.id.uuidString) }
+        try await opened(far.ask("continue_project", ask) as? String ?? "")
+        Remote.shared.continued = (project.id, name)
     }
 
-    func run(_ command: String) { page.call("run(\(RemotePage.quoted(command)))") }
-
-    /// Also of a page that lost its connection: it still has what was typed.
-    func unsaved() async -> [String] { await page.value("unsaved()") as? [String] ?? [] }
-
-    /// The browser tabs that show, if they do.
-    var browserTabs: UUID? { browser.map { RemoteKey(id, $0.project).uuid } }
-
-    // MARK: what the page says
-
-    /// The page comes from the other computer, so it is not trusted with this Mac: what it asks for is done only while
-    /// the owner looks at it.
-    func heard(_ said: [String: Any]) {
-        let shown = Remote.shared.shown === self, active = shown && Remote.isActive()
-        if let list = said["projects"] as? [[String: Any]] {
-            let new = list.compactMap(RemoteProject.init)
-            for gone in projects where !new.contains(where: { $0.id == gone.id }) { Remote.shared.browser?.closeAll(in: RemoteKey(id, gone.id).uuid) }
-            let named = projects.map(\.name) != new.map(\.name)
-            projects = new
-            if named { Remote.shared.commands() }
-        }
-        if let project = said["selected"] as? String, Remote.selected?.computer == id {
-            at = project
-            Remote.selected = RemoteKey(id, project)
-        }
-        if let b = said["browser"] { place(shown ? b as? [String: Any] : nil) }
-        if let text = said["go"] as? String, let url = URL(string: text), ["http", "https"].contains(url.scheme?.lowercased()), let key = Remote.selected, key.computer == id, let model = Remote.shared.browser {
-            let tabs = model.tabs(of: key.uuid)
-            (tabs.active.url == nil ? tabs.active : model.newTab(in: key.uuid, home: false)).go(text)
-        }
-        if active, let text = said["open"] as? String, let url = URL(string: text), ["http", "https", "mailto"].contains(url.scheme?.lowercased()) { NSWorkspace.shared.open(url) }
-        if active, let text = said["copy"] as? String {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(text, forType: .string)
-        }
-        if let n = said["notify"] as? [String: Any], let project = n["project"] as? String {
-            Notices.shared.post(n["body"] as? String ?? "", title: "\(n["title"] as? String ?? "Architect") on \(name)", project: RemoteKey(id, project).text, sound: n["sound"] as? Bool ?? true)
-        }
-        if let text = said["continued"] as? String, let project = UUID(uuidString: text) { Remote.shared.continued = (project, name) }
-        if said["reload"] != nil { page.reload() }
-    }
-
-    private func place(_ b: [String: Any]?) {
-        guard let b, let project = b["project"] as? String, let top = b["top"] as? Double else { return browser = nil }
-        let servers = (b["servers"] as? [[String: Any]] ?? []).prefix(40).compactMap { s in
-            (s["port"] as? Int).map { BrowserServer(name: s["name"] as? String ?? "Server", port: $0, here: ports[$0]?.here) }
-        }
-        browser = Browser(project: project, top: top, servers: servers)
-        // All of them: a page of one often asks another one for its data, by its port.
-        for s in servers where s.here == nil { Task { _ = try? await bring(s.port) } }
+    private func opened(_ project: String) async throws {
+        try await store.there?.sync()
+        listed()
+        Remote.selected = RemoteKey(id, project)
+        if let p = store.projects.first(where: { far.project($0.id) == project }) { store.installHooks(in: p.activePath, claude: p.claude) }
     }
 
     // MARK: ports
 
     /// Makes a port of the computer reachable on this Mac: as the same port, or 10000 beside it when this Mac uses that
     /// one itself. Returns the port here.
+    @discardableResult
     func bring(_ port: Int) async throws -> Int {
-        if let known = ports[port] { return known.here }
+        if let known = ports[port] { return known }
         let other = port > 40000 ? port - 10000 : port + 10000
         for here in port < 1024 ? [other] : [port, other] {
             do {
                 let stream = try await LinkClient.open(["op": "forward", "id": id, "port": port, "at": here]).stream
-                if let known = ports[port] { return known.here }  // asked for twice at once
-                ports[port] = (here, stream)
-                if let b = browser {
-                    browser = Browser(project: b.project, top: b.top, servers: b.servers.map { $0.port == port ? BrowserServer(name: $0.name, port: port, here: here) : $0 })
-                }
+                if let known = ports[port] { return known }  // asked for twice at once
+                (ports[port], streams[port]) = (here, stream)
                 return here
             } catch let e as LinkError where e.taken {
-                if let known = ports[port] { return known.here }
+                if let known = ports[port] { return known }
             }
         }
         throw LinkError(text: "This Mac uses the ports \(port) and \(other) itself.")
     }
 
     /// So this Mac's own servers can have them again.
-    func forgetPorts() { ports = [:] }
+    func forgetPorts() { (ports, streams) = ([:], [:]) }
 
     /// An address typed or clicked in the browser: one of the computer itself leads through the connection.
     func address(_ url: URL) async -> URL {
         guard let host = url.host()?.lowercased(), host == "localhost" || host == "0.0.0.0" || host == "[::1]" || host == "::1" || host.hasPrefix("127."),
               var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
         let port = parts.port ?? (parts.scheme == "https" ? 443 : 80)
-        guard !ports.values.contains(where: { $0.here == port }) || ports[port] != nil, let here = try? await bring(port) else { return url }
+        guard !ports.values.contains(port) || ports[port] != nil, let here = try? await bring(port) else { return url }
         parts.port = here
         if host == "0.0.0.0" { parts.host = "localhost" }
         return parts.url ?? url
+    }
+
+    /// Opens an address from a terminal or a server's card in this Mac's browser tab of the project that shows.
+    func browse(_ url: URL) {
+        guard let project = Remote.project, store.projects.contains(where: { $0.id == project }), let model = Remote.shared.browser else { return }
+        let tabs = model.tabs(of: project)
+        (tabs.active.url == nil ? tabs.active : model.newTab(in: project, home: false)).go(url.absoluteString)
+        UserDefaults.standard.set(ProjectTab.browser.rawValue, forKey: "tab")
     }
 }

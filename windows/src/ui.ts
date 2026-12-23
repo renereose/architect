@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { ask, message } from "@tauri-apps/plugin-dialog";
+import { type IconName, icon } from "./icons";
 
 export function element<K extends keyof HTMLElementTagNameMap>(tag: K, text = "", className = ""): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -29,4 +30,23 @@ export async function run<T>(command: string, args: Record<string, unknown> = {}
   } catch (error) {
     await fail(error);
   }
+}
+
+/** A borderless button that is only an icon, with its name for the pointer and for screen readers. */
+export function iconButton(name: IconName, label: string, action: (e: MouseEvent) => unknown) {
+  const b = element("button", "", "icon-button");
+  b.type = "button";
+  b.onclick = action;
+  b.title = label;
+  b.setAttribute("aria-label", label);
+  b.append(icon(name));
+  return b;
+}
+
+/** What a tab shows when it has nothing yet: an icon, one line, at most one action. */
+export function emptyState(name: IconName, text: string, action?: [string, () => unknown]) {
+  const box = element("div", "", "empty-state");
+  box.append(icon(name), element("p", text));
+  if (action) box.append(button(action[0], action[1], "primary"));
+  return box;
 }

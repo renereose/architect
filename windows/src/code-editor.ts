@@ -86,7 +86,7 @@ export function fromSettings(): Extension {
   const whitespace = setting<string>("editor.renderWhitespace", "selection");
   return [
     EditorView.theme({
-      "&": { fontSize: `${setting("editor.fontSize", 12.5)}pt` },
+      "&": { fontSize: `${setting("editor.fontSize", 12.5)}px` },
       ".cm-scroller": {
         fontFamily: family || 'ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace',
         lineHeight: String(setting("editor.lineHeight", 1.6)),

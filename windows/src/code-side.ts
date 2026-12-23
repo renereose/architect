@@ -4,9 +4,29 @@ import { invoke } from "@tauri-apps/api/core";
 import { hiddenFolders, maxBytes } from "./code-editor";
 import { askText, popup } from "./code-ui";
 import type { Project } from "./model";
-import { button, confirm, count, element, fail, run } from "./ui";
+import { type IconName, icon } from "./icons";
+import { button, confirm, count, element, fail, iconButton, run } from "./ui";
 
 interface Entry { name: string; dir: boolean }
+/** A file's icon and its colour by type, as the Mac app's FileIcon.swift has them. */
+export function fileIcon(name: string): SVGSVGElement {
+  const lower = name.toLowerCase(), ext = lower.includes(".") ? lower.slice(lower.lastIndexOf(".") + 1) : "";
+  const look = byExtension.find(([exts]) => exts.split(" ").includes(ext));
+  const [shape, color] = look ? [look[1], look[2]]
+    : lower.startsWith(".git") ? ["branch" as const, "secondary"]
+    : lower.startsWith(".env") ? ["gear" as const, "purple"]
+    : ["doc" as const, "secondary"];
+  const svg = icon(shape, "file");
+  svg.style.color = `var(--${color})`;
+  return svg;
+}
+const byExtension: [string, IconName, string][] = [
+  ["ts tsx mts cts", "code", "blue"], ["js jsx mjs cjs", "code", "yellow"], ["swift py rb go rs java kt c h cpp cs php", "code", "teal"],
+  ["html xml vue svelte", "code", "orange"], ["css scss less", "hash", "blue"], ["json jsonc", "braces", "yellow"],
+  ["yml yaml toml ini env plist conf", "gear", "purple"], ["md mdx txt rst", "lines", "blue"], ["png jpg jpeg gif webp svg ico heic", "image", "green"],
+  ["sh zsh bash fish ps1 cmd bat", "terminal", "green"], ["sql db sqlite", "stack", "purple"], ["lock resolved", "lock", "secondary"],
+];
+
 /** Changed files by path, as git has it: M, A, U or D. */
 export type Marks = Map<string, string>;
 
@@ -18,13 +38,6 @@ const absolute = (p: Project, path: string) => {
   const sep = folder.includes("\\") ? "\\" : "/";
   return path ? `${folder.replace(/[\\/]+$/, "")}${sep}${path.split("/").join(sep)}` : folder;
 };
-
-function icon(text: string, label: string, action: () => unknown) {
-  const b = button(text, action, "code-icon");
-  b.title = label;
-  b.setAttribute("aria-label", label);
-  return b;
-}
 
 // MARK: files
 
@@ -53,13 +66,10 @@ export class Tree {
     head.append(
       this.title,
       element("span", "", "space"),
-      icon("+", "New file…", () => this.create(false)),
-      icon("⊞", "New folder…", () => this.create(true)),
-      icon("⤒", "Collapse all folders", () => (this.folders.expanded.clear(), this.draw())),
-      icon("…", "Actions for the selected file or folder", () => {}),
+      iconButton("newfile", "New file…", () => this.create(false)),
+      iconButton("newfolder", "New folder…", () => this.create(true)),
+      iconButton("collapse", "Collapse all folders", () => (this.folders.expanded.clear(), this.draw())),
     );
-    const more = head.lastElementChild as HTMLButtonElement;
-    more.onclick = (e) => this.menu(e, this.folders.selected);
     this.rows.setAttribute("role", "tree");
     this.rows.setAttribute("aria-label", "Files");
     this.rows.onkeydown = (e) => this.key(e);
@@ -136,7 +146,11 @@ export class Tree {
       ...(note ? [element("p", note, folders.error ? "code-note code-error" : "code-note")] : []),
       ...entries.map(([path, e, depth]) => {
         const open = folders.expanded.has(path);
-        const row = button(`${e.dir ? (open ? "▾" : "▸") : " "} ${e.name}`, () => {}, "code-row");
+        const row = button("", () => {}, "code-row");
+        const fold = element("span", "", "code-fold");
+        if (e.dir) fold.append(icon(open ? "down" : "right"));
+        const kind = e.dir ? icon("folder", open ? "file" : "file solid") : fileIcon(e.name);
+        row.append(...Array.from({ length: depth }, () => element("span", "", "code-guide")), fold, kind, element("span", e.name, "name"));
         // The second click of a double click keeps the tab.
         row.onclick = (event) => this.pick(path, e.dir, event.detail > 1);
         const mark = e.dir ? undefined : this.marks.get(path);
@@ -145,7 +159,6 @@ export class Tree {
           row.append(element("small", mark));
           row.setAttribute("aria-label", `${e.name}, ${{ M: "modified", A: "added", U: "untracked", D: "deleted" }[mark]}`);
         } else if (e.dir && [...this.marks.keys()].some((f) => f.startsWith(`${path}/`))) row.classList.add("code-mark-M");
-        row.style.paddingLeft = `${8 + depth * 14}px`;
         row.dataset.path = path;
         row.title = path;
         row.tabIndex = path === selected ? 0 : -1;
@@ -423,7 +436,7 @@ export class QuickOpen {
     const d = element("dialog", "", "code-dialog code-quick");
     d.setAttribute("aria-label", "Go to file");
     const input = element("input");
-    input.placeholder = "Go to file…";
+    input.placeholder = "Go to File…";
     input.setAttribute("aria-label", "Go to file");
     input.spellcheck = false;
     const list = element("div", "", "code-list");
@@ -439,6 +452,7 @@ export class QuickOpen {
       list.replaceChildren(
         ...results.map((path, i) => {
           const row = button(path.slice(path.lastIndexOf("/") + 1), () => choose(path), "code-row");
+          row.prepend(fileIcon(path.slice(path.lastIndexOf("/") + 1)));
           row.append(element("small", parentOf(path)));
           row.setAttribute("aria-selected", String(i === picked));
           return row;

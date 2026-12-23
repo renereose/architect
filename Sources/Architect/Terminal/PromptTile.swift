@@ -38,5 +38,5 @@ struct PromptTile: View {
 }
 
 extension String {
-    var abbreviatingHome: String { (self as NSString).abbreviatingWithTildeInPath }
+    var abbreviatingHome: String { hasPrefix("/pc:") ? FarPath.native(self) : (self as NSString).abbreviatingWithTildeInPath }
 }

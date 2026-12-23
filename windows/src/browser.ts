@@ -2,7 +2,8 @@ import type { View } from "./app";
 import { type Scan, isClaude, openPort, poller, replace, scan } from "./runtime";
 import { remote, tell } from "./remote";
 import { onSettings, setting } from "./settings";
-import { button, element, fail, run } from "./ui";
+import { type IconName, icon } from "./icons";
+import { element, emptyState, fail, iconButton, run } from "./ui";
 import "./browser.css";
 
 /** Pages show in a window of their own, not in a frame: see runtime.rs. */
@@ -22,7 +23,7 @@ const input = element("input");
 input.placeholder = "Type an address or a port";
 input.setAttribute("aria-label", "Address or port");
 input.spellcheck = false;
-const links = element("div");
+const links = element("div", "", "browser-body");
 let drawn = "";
 
 function go(text: string) {
@@ -37,12 +38,7 @@ form.onsubmit = (e) => {
   e.preventDefault();
   go(input.value);
 };
-const act = (action: string, label: string, sign: string) => {
-  const b = button(sign, () => run("browser_do", { action }));
-  b.title = label;
-  b.setAttribute("aria-label", label);
-  return b;
-};
+const act = (action: string, label: string, sign: IconName) => iconButton(sign, label, () => run("browser_do", { action }));
 
 /** The page the window is on, else the one typed. */
 async function openOutside() {
@@ -51,14 +47,15 @@ async function openOutside() {
   else input.focus();
 }
 
-form.append(
-  act("back", "Back", "←"),
-  act("forward", "Forward", "→"),
-  act("reload", "Reload", "⟳"),
-  input,
-  element("button", "Go", "primary"),
-  button("Open in default browser", openOutside),
-);
+const field = element("div", "", "browser-address");
+const running = element("select");
+running.setAttribute("aria-label", "Running servers");
+running.onchange = () => {
+  openPort(Number(running.value));
+  running.selectedIndex = 0;
+};
+field.append(icon("globe"), input, running);
+form.append(act("back", "Back", "left"), act("forward", "Forward", "right"), act("reload", "Reload", "refresh"), field, iconButton("external", "Open in your default browser", openOutside));
 
 function draw() {
   const found = seen.get(project);
@@ -70,17 +67,15 @@ function draw() {
   const now = JSON.stringify([!!found, ports, home]);
   if (now === drawn) return;
   drawn = now;
-  const row = element("div", "", "row");
-  for (const { name, port } of ports) {
-    const b = button(`${name} :${port}`, () => openPort(port));
-    b.dataset.key = `${name}-${port}`;
-    row.append(b);
-  }
-  const nodes: Node[] = [];
-  if (home) nodes.push(button(`Home page: ${home}`, () => go(home)));
-  nodes.push(element("h3", found?.everywhere ? "Running servers on this computer" : "Running servers"));
-  nodes.push(ports.length ? row : element("p", found ? "Start a server in this project: its port shows up here." : "Loading…", "browser-note"));
-  replace(links, nodes);
+  running.replaceChildren(new Option(`${ports.length} running`, ""), ...ports.map(({ name, port }) => new Option(`${name} :${port}`, `${port}`)));
+  running.hidden = !ports.length;
+  const first = ports[0];
+  const hint = emptyState(
+    "globe",
+    "Type an address, or start a server in this project: its port shows up here. Pages open in Architect's browser window.",
+    home ? [`Home page: ${home}`, () => go(home)] : first && [`Open ${first.name} :${first.port}`, () => openPort(first.port)],
+  );
+  replace(links, [hint]);
 }
 
 /** On a Mac its own browser goes over this tab, and reaches these servers through the connection. */
@@ -101,7 +96,7 @@ export const browser: View = {
   show(p, host) {
     if (!host.firstChild) {
       host.classList.add("browser");
-      host.append(form, element("p", "Pages open in Architect's browser window.", "browser-note"), links);
+      host.append(form, links);
     }
     if (p.id !== project) {
       project = p.id;

@@ -1,11 +1,20 @@
-.overview-columns { columns: 340px 4; column-gap: 12px; }
-.overview-card { break-inside: avoid; margin-bottom: 12px; padding: 8px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; }
-.overview-card h3 { margin: 0 0 4px; padding: 2px 6px; }
-.overview-card h3 button { margin: -3px -7px; width: calc(100% + 14px); padding: 2px 6px; text-align: left; border-color: transparent; background: none; font-weight: 600; }
-.overview-row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; width: 100%; padding: 4px 8px; text-align: left; border-color: transparent; background: none; }
-.overview-text { display: grid; min-width: 0; }
+.overview-columns { position: relative; }
+.overview-card { position: absolute; top: 0; left: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-xxs); padding: var(--s-m); background: var(--card); border: 1px solid var(--line); border-radius: var(--r-l); }
+.overview-card h3 { display: flex; align-items: center; gap: var(--s-m); min-height: var(--h-control); margin: 0; font-size: var(--t-large); font-weight: 600; }
+.overview-card h3 > button { flex: 1; display: flex; align-items: center; justify-content: flex-start; gap: var(--s-m); padding: 0 var(--s-m); background: none; font: inherit; text-align: left; }
+.overview-card h3:not(:has(button)) { padding: 0 var(--s-m); }
+.overview-card h3 button:hover, button.overview-row:hover { background: var(--hover); }
+.overview-card h3 small { font-size: var(--t-body); font-weight: 400; color: var(--secondary); }
+.overview-card h3 svg.icon { margin-left: auto; font-size: var(--t-tiny); color: var(--secondary); }
+.overview-row { display: flex; justify-content: flex-start; align-items: flex-start; gap: var(--s-m); width: 100%; min-height: 0; padding: var(--s-xs) var(--s-m); text-align: left; background: none; font-size: var(--t-body); font-weight: 400; line-height: 1.35; color: var(--text); }
+.overview-row > svg.icon { flex: none; width: 14px; margin-top: 2px; }
+.overview-text { flex: 1; display: grid; gap: var(--s-xxs); min-width: 0; }
 .overview-text > * { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.overview-text small, .overview-row > small { font-size: var(--t-caption); color: var(--secondary); }
 .overview-row > small { flex: none; }
-.overview-quiet { margin: 0; padding: 4px 8px; color: var(--secondary); overflow-wrap: anywhere; }
-.overview-progress { display: grid; padding: 2px 8px 6px; }
-.overview-progress progress { width: 100%; accent-color: var(--accent); }
+.overview-quiet { margin: 0; padding: 0 var(--s-m) var(--s-m); font-size: var(--t-body); color: var(--secondary); overflow-wrap: anywhere; }
+.overview-progress { display: grid; gap: var(--s-xs); padding: 0 var(--s-m) var(--s-s); font-size: var(--t-caption); color: var(--secondary); }
+.overview-progress small { font-size: var(--t-caption); }
+.overview-progress progress { width: 100%; }
+.overview-progress progress::-webkit-progress-value { background: var(--accent); }
+.overview-progress.green progress::-webkit-progress-value { background: var(--green); }

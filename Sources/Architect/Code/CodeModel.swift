@@ -177,7 +177,7 @@ final class CodeModel: ObservableObject {
     /// ⌘N, as in VS Code: an empty tab named Untitled-1 with no file behind it. `dir` is where saving starts.
     func addUntitled(in dir: String, root: String) {
         let taken = Set(states.values.flatMap(\.open))
-        let path = (1...).lazy.map { "\(dir)/Untitled-\($0)" }.first { !taken.contains($0) && !FileManager.default.fileExists(atPath: $0) }!
+        let path = (1...).lazy.map { "\(dir)/Untitled-\($0)" }.first { !taken.contains($0) && CodeFiles.isFolder($0) == nil }!
         untitled.insert(path)
         files[path] = .text("")
         states[root, default: State()].open.append(path)
@@ -191,7 +191,8 @@ final class CodeModel: ObservableObject {
     private func fetch(_ path: String) {
         let force = openAnyway.contains(path)
         Task {
-            let r = await Task.detached { (CodeFiles.read(path, force: force), CodeFiles.modified(path)) }.value
+            let found = await Task.detached { Far.sure { (CodeFiles.read(path, force: force), CodeFiles.modified(path)) } }.value
+            guard let r = found else { try? await Task.sleep(for: .seconds(2)); if states.values.contains(where: { $0.open.contains(path) }) { fetch(path) }; return }
             guard files[path] == nil, states.values.contains(where: { $0.open.contains(path) }) else { return }
             files[path] = r.0
             dates[path] = r.1
@@ -285,7 +286,8 @@ final class CodeModel: ObservableObject {
 
     /// Asks for the name, writes the file, and carries the tab with its undo history over to that name.
     private func saveUntitled(_ path: String) async -> String? {
-        guard let root = states.first(where: { $0.value.open.contains(path) })?.key, !saving.contains(path), let url = askName(path) else { return nil }
+        guard let root = states.first(where: { $0.value.open.contains(path) })?.key, !saving.contains(path),
+              let url = Far.at(path) == nil ? askName(path) : askPath(path, in: root) else { return nil }
         // The folder as the tree spells it (/tmp, not /private/tmp), so the file and its tab are one path.
         let dir = (path as NSString).deletingLastPathComponent
         let same = url.deletingLastPathComponent().resolvingSymlinksInPath() == URL(fileURLWithPath: dir).resolvingSymlinksInPath()
@@ -392,7 +394,7 @@ final class CodeModel: ObservableObject {
     /// Settles a conflict with the text on disk. ⌘Z in the editor brings the edits back.
     func takeDisk(_ path: String) async {
         let force = openAnyway.contains(path)
-        let r = await Task.detached { (CodeFiles.read(path, force: force), CodeFiles.modified(path)) }.value
+        guard let r = await Task.detached(operation: { Far.sure { (CodeFiles.read(path, force: force), CodeFiles.modified(path)) } }).value else { return problem = "The computer can't be reached." }
         files[path] = r.0
         dates[path] = r.1
         conflicts[path] = nil
@@ -468,7 +470,7 @@ final class CodeModel: ObservableObject {
 
     /// Moves a file or folder to the Trash and closes its tabs, unsaved or not. The self-test passes its own `discard`.
     func trash(_ path: String, in root: String,
-               discard: (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }) throws {
+               discard: (URL) throws -> Void = { try CodeFiles.trash($0) }) throws {
         func inside(_ p: String) -> Bool { p == path || p.hasPrefix(path + "/") }
         if saving.contains(where: inside) { throw CocoaError(.fileWriteUnknown) }  // the save would bring it back
         try discard(URL(fileURLWithPath: path))
@@ -505,8 +507,7 @@ final class CodeModel: ObservableObject {
     /// Unfolds the tree down to a file or folder and selects it (a click in the breadcrumb).
     func revealInTree(_ path: String, in root: String) {
         reveal(path, in: root)
-        var isDir: ObjCBool = false
-        if FileManager.default.fileExists(atPath: path, isDirectory: &isDir), isDir.boolValue, !state(root).expanded.contains(path) { toggle(path, in: root) }
+        if CodeFiles.isFolder(path) == true, !state(root).expanded.contains(path) { toggle(path, in: root) }
         states[root, default: State()].selected = path
         searching = false
         changes.open = false
@@ -529,10 +530,9 @@ final class CodeModel: ObservableObject {
     private func reload(_ path: String, in root: String) async {
         let old = dates[path]
         guard files[path] != nil, !saving.contains(path), !untitled.contains(path) else { return }
-        let new = await Task.detached { CodeFiles.modified(path) }.value
-        guard new != old else { return }
+        guard let new = await Task.detached(operation: { Far.sure { CodeFiles.modified(path) } }).value, new != old else { return }
         let force = openAnyway.contains(path)
-        let r = await Task.detached { CodeFiles.read(path, force: force) }.value
+        guard let r = await Task.detached(operation: { Far.sure { CodeFiles.read(path, force: force) } }).value else { return }
         guard let base = files[path], dates[path] == old, !saving.contains(path) else { return }  // closed or saved meanwhile
         if r == base {
             conflicts[path] = nil
@@ -555,9 +555,9 @@ final class CodeModel: ObservableObject {
     func refresh(_ root: String) async {
         if let a = state(root).active { await reload(a, in: root) }
         let dirs = [root] + state(root).expanded, hidden = Preferences.shared[.editorHiddenFolders, project: root]
-        let (m, l) = await Task.detached { () -> (Marks, [String: [DirEntry]]) in
-            (CodeFiles.marks(in: root), Dictionary(dirs.map { ($0, CodeFiles.list($0, hidden: hidden)) }, uniquingKeysWith: { a, _ in a }))
-        }.value
+        guard let (m, l) = await Task.detached(operation: { () -> (Marks, [String: [DirEntry]])? in
+            Far.sure { (CodeFiles.marks(in: root), Dictionary(dirs.map { ($0, CodeFiles.list($0, hidden: hidden)) }, uniquingKeysWith: { a, _ in a })) }
+        }).value else { return }
         if marks[root] != m {
             // The file's status changed under the editor (a commit, a checkout, an agent): its gutter marks are stale.
             if let a = state(root).active, marks[root]?.files[relativePath(a, in: root)] != m.files[relativePath(a, in: root)] { refreshGutter(a, in: root) }

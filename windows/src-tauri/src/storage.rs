@@ -823,7 +823,12 @@ pub fn storage_folder(store: State<crate::Shared>, project: String, path: String
 }
 
 #[tauri::command(async)]
-pub fn storage_remove(store: State<crate::Shared>, id: String) -> Result<(), String> {
+pub fn storage_remove(store: State<crate::Shared>, id: String, path: Option<String>) -> Result<(), String> {
+    // A paired Mac may hold rows from before this app started again, when the ids did too.
+    if let Some(path) = path {
+        let slashes = |p: &str| p.replace('\\', "/");
+        if listed(&id)?.1.path.is_none_or(|p| !slashes(&p.to_string_lossy()).eq_ignore_ascii_case(&slashes(&path))) { return Err("That list is out of date. Scan again.".into()) }
+    }
     remove(&id, &project_folders(&store)?, &home_dir())
 }
 

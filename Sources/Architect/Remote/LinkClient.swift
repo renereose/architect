@@ -20,6 +20,16 @@ final class LinkStream: @unchecked Sendable {
         }
     }
 
+    /// Exactly this many bytes; nil when it ends before.
+    func exactly(_ count: Int) -> [UInt8]? {
+        var data = [UInt8](repeating: 0, count: count), have = 0
+        while have < count {
+            let n = data.withUnsafeMutableBytes { Darwin.read(fd, $0.baseAddress! + have, count - have) }
+            if n > 0 { have += n } else if n == 0 || errno != EINTR { return nil }
+        }
+        return data
+    }
+
     func write(_ data: Data) -> Bool { Daemon.writeAll(fd, [UInt8](data)) }
 
     /// A line of JSON. Read a byte at a time: what follows the line belongs to whoever reads next.

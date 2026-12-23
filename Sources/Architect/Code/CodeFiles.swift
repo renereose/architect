@@ -77,24 +77,12 @@ enum CodeFiles {
     static func marks(in root: String) -> Marks {
         let prefix = Git.run(["rev-parse", "--show-prefix"], in: root)
         guard prefix.ok else { return Marks() }  // not a repository
-        return parseStatus(rawStatus(root), prefix: prefix.out)
-    }
-
-    // Git.run trims whitespace, which would eat the leading space of " M file", so this reads the output as is.
-    private static func rawStatus(_ root: String) -> String {
-        let p = Process(), out = Pipe()
-        p.executableURL = URL(fileURLWithPath: "/usr/bin/git")
-        p.arguments = ["-C", root, "status", "--porcelain", "-z", "-uall"]
-        p.standardOutput = out
-        p.standardError = FileHandle.nullDevice
-        guard (try? p.run()) != nil else { return "" }
-        let data = out.fileHandleForReading.readDataToEndOfFile()
-        p.waitUntilExit()
-        return String(decoding: data, as: UTF8.self)
+        return parseStatus(Git.raw(["status", "--porcelain", "-z", "-uall"], in: root).out, prefix: prefix.out)  // not `run`: " M file" starts with a space
     }
 
     /// Children of a folder: folders first, then files, each case-insensitively by name. Names in `hidden` are left out.
     static func list(_ dir: String, hidden: [String] = [".git"]) -> [DirEntry] {
+        if let (far, there) = Far.at(dir) { return far.list(there, hidden: hidden) }
         let url = URL(fileURLWithPath: dir)
         let urls = (try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: [.isDirectoryKey])) ?? []
         return urls.compactMap { u -> DirEntry? in
@@ -111,6 +99,7 @@ enum CodeFiles {
     /// The text comes without its byte order mark; `save` puts it back.
     /// `force` reads a file over the size limit (the owner asked for that one file).
     static func read(_ path: String, force: Bool = false) -> Loaded {
+        if let (far, there) = Far.at(path) { return far.read(there, max: force ? 60_000_000 : maxBytes) }
         let path = path.realPath  // the size and date of a link are its own, not the file's
         guard let size = (try? FileManager.default.attributesOfItem(atPath: path)[.size]) as? Int else { return .missing }
         if size > maxBytes && !force { return .tooLarge }
@@ -120,18 +109,30 @@ enum CodeFiles {
         return .text(text)
     }
 
-    static func size(_ path: String) -> Int? { (try? FileManager.default.attributesOfItem(atPath: path.realPath)[.size]) as? Int }
+    static func size(_ path: String) -> Int? {
+        if let (far, there) = Far.at(path) { return far.stat([there])[0]?.size }
+        return (try? FileManager.default.attributesOfItem(atPath: path.realPath)[.size]) as? Int
+    }
+
+    /// Nil when nothing is there.
+    static func isFolder(_ path: String) -> Bool? {
+        if let (far, there) = Far.at(path) { return far.stat([there])[0]?.isDir }
+        var folder: ObjCBool = false
+        return FileManager.default.fileExists(atPath: path, isDirectory: &folder) ? folder.boolValue : nil
+    }
 
     /// "1.4 MB", for the notice about a file over the limit.
     static func sizeText(_ bytes: Int) -> String { ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file) }
 
     static func modified(_ path: String) -> Date? {
-        (try? FileManager.default.attributesOfItem(atPath: path.realPath)[.modificationDate]) as? Date
+        if let (far, there) = Far.at(path) { return far.stat([there])[0]?.modified }
+        return (try? FileManager.default.attributesOfItem(atPath: path.realPath)[.modificationDate]) as? Date
     }
 
     /// Writes an edited file. `base` is the text the edits started from: when the file no longer holds it, someone
     /// else (an agent, git) changed it since, and nothing is written. Without a base it overwrites.
     static func save(_ text: String, to path: String, base: String?) -> Saved {
+        if let (far, there) = Far.at(path) { return far.save(text, to: there, base: base) }
         if let base, read(path) != .text(base) { return .conflict }
         let file = path.realPath, fm = FileManager.default
         // An atomic write replaces the file, which would get around its being read-only.
@@ -152,6 +153,7 @@ enum CodeFiles {
 
     /// Makes an empty file or a folder, and the folders on the way there. Never replaces anything. Returns why it could not, or nil.
     static func create(_ path: String, folder: Bool) -> String? {
+        if let (far, there) = Far.at(path) { return far.create(there, folder: folder) }
         let fm = FileManager.default
         if (try? fm.attributesOfItem(atPath: path)) != nil { return taken(path) }  // also a link that leads nowhere
         do {
@@ -163,12 +165,18 @@ enum CodeFiles {
 
     /// Renames a file or folder. The file system itself refuses when the new name is taken, so nothing is ever replaced.
     static func rename(_ old: String, to new: String) -> String? {
+        if let (far, there) = Far.at(old) { return far.rename(there, to: (new as NSString).lastPathComponent) }
         if renamex_np(old, new, UInt32(RENAME_EXCL)) == 0 { return nil }
         if errno == EEXIST { return taken(new) }
         guard errno == ENOTSUP else { return String(cString: strerror(errno)) + "." }
         // Some network and USB disks can't refuse by themselves.
         if (try? FileManager.default.attributesOfItem(atPath: new)) != nil { return taken(new) }
         return Darwin.rename(old, new) == 0 ? nil : String(cString: strerror(errno)) + "."
+    }
+
+    /// Moves a file or folder to the Trash, or to the Recycle Bin of the computer it is on.
+    static func trash(_ url: URL) throws {
+        if let (far, there) = Far.at(url.path) { try far.trash(there) } else { try FileManager.default.trashItem(at: url, resultingItemURL: nil) }
     }
 
     /// "12" or "12:5" (spaces allowed around the parts) as a line and a column, which is 1 when not given.
@@ -184,6 +192,7 @@ enum CodeFiles {
     /// Files of the project, relative to `root`. Folders named in `hidden` are left out, and the scan of a plain folder
     /// also skips node_modules and .build for speed.
     static func candidates(in root: String, hidden: [String] = [".git"]) -> [String] {
+        if let (far, there) = Far.at(root) { return far.files(in: there, hidden: hidden) }
         let git = Git.run(["ls-files", "--cached", "--others", "--exclude-standard"], in: root)
         if git.ok {
             return git.out.split(separator: "\n").map(String.init).filter { path in

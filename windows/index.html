@@ -9,14 +9,17 @@
   </head>
   <body>
     <nav aria-label="Projects">
-      <h1>Projects</h1>
+      <div class="side-top" data-tauri-drag-region>
+        <button type="button" id="settings" class="icon-button" title="Settings (Ctrl+,)" aria-label="Settings"></button>
+        <button type="button" id="hide-sidebar" class="icon-button" title="Hide sidebar (Ctrl+B)" aria-label="Hide sidebar"></button>
+        <button type="button" id="add" class="icon-button" title="Add a project folder or another computer" aria-label="Add"></button>
+      </div>
       <ul id="projects"></ul>
-      <button id="add">Add folder…</button>
-      <button id="settings">Settings…</button>
+      <button type="button" id="storage" class="storage-row" title="Developer storage on this computer" hidden></button>
     </nav>
     <div id="resize" role="separator" aria-label="Sidebar width" aria-orientation="vertical" aria-valuemin="160" aria-valuemax="480" tabindex="0"></div>
     <main>
-      <header id="header"></header>
+      <header id="header" data-tauri-drag-region></header>
       <section id="page"></section>
       <section id="terminals" hidden></section>
     </main>
@@ -32,33 +35,38 @@
     </dialog>
     <dialog id="task" aria-labelledby="task-title">
       <form method="dialog">
-        <h2 id="task-title"></h2>
-        <label>Title <input name="title" required maxlength="300" /></label>
-        <div class="tsk-detail">
-          <button type="button" id="task-toggle">Preview</button>
-          <label>Description <textarea name="detail" rows="9"></textarea></label>
-          <div id="task-preview" hidden></div>
-        </div>
-        <div class="row">
-          <label>Column <select name="status"></select></label>
-          <label>Priority <select name="priority"></select></label>
-          <label>Assignee <select name="assignee"></select></label>
-          <label>Estimate <select name="estimate"></select></label>
-          <label>Due date <input name="dueDate" type="date" /></label>
-          <label>Cycle <select name="cycle"></select></label>
-          <label>Milestone <select name="milestone"></select></label>
-        </div>
-        <label>Parent <button type="button" id="task-parent"></button><input name="parent" type="hidden" /></label>
-        <label>Labels <input name="labels" placeholder="bug, ui" /></label>
-        <div id="task-labels" class="row"></div>
-        <div id="task-more"></div>
-        <menu>
-          <button type="button" id="task-delete">Delete…</button>
+        <header>
+          <button type="button" id="task-back" class="link">Board</button>
+          <h2 id="task-title"></h2>
           <span class="space"></span>
-          <button type="button" class="cancel">Cancel</button>
           <button type="button" id="task-send">Send to Dev</button>
           <button class="primary" id="task-save">Save</button>
-        </menu>
+          <button type="button" id="task-delete" class="icon-button" title="Delete task…" aria-label="Delete task…"></button>
+        </header>
+        <div class="task-main">
+          <div id="task-triage"></div>
+          <input name="title" required maxlength="300" aria-label="Title" placeholder="Task title" />
+          <div class="task-switch">
+            <span>Description</span>
+            <span class="segmented"><button type="button" id="task-edit">Edit</button><button type="button" id="task-show">Preview</button></span>
+          </div>
+          <textarea name="detail" rows="9" aria-label="Description" placeholder="Describe the task. Markdown works."></textarea>
+          <div id="task-preview" hidden></div>
+          <div id="task-history"></div>
+        </div>
+        <aside>
+          <label>Status <select name="status"></select></label>
+          <label>Priority <select name="priority"></select></label>
+          <label>Assignee <select name="assignee"></select></label>
+          <label>Labels <input name="labels" placeholder="bug, ui" /></label>
+          <div id="task-labels" class="row"></div>
+          <label>Estimate <select name="estimate"></select></label>
+          <label>Cycle <select name="cycle"></select></label>
+          <label>Milestone <select name="milestone"></select></label>
+          <label>Due date <input name="dueDate" type="date" /></label>
+          <label>Parent <button type="button" id="task-parent" class="link"></button><input name="parent" type="hidden" /></label>
+          <div id="task-more"></div>
+        </aside>
       </form>
     </dialog>
   </body>

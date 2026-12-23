@@ -65,9 +65,9 @@ struct BranchMenu: View {
 
     private func refresh() async {
         // A worktree removed behind our back: fall back to the main checkout.
-        if let w = project.worktree, !FileManager.default.fileExists(atPath: w) { project.worktree = nil }
+        if let w = project.worktree, await Task.detached(operation: { Far.sure { CodeFiles.isFolder(w) } }).value == .some(nil), project.worktree == w { project.worktree = nil }
         let dir = project.activePath
-        let state = await Task.detached { Git.state(in: dir) }.value
+        guard let state = await Task.detached(operation: { Far.sure { Git.state(in: dir) } }).value else { return }
         if state != git { git = state }
     }
 

@@ -89,6 +89,9 @@ final class Mounted<Entry> {
         all = builtIn + joined.flatMap(\.entries)
     }
 
+    /// Without what plugins added in a paired computer's project: they work with this Mac's projects.
+    func shown(in project: UUID) -> [Entry] { Remote.shared.computer(of: project) == nil ? all : builtIn }
+
     var sources: [String] { joined.map(\.source) }
 }
 
