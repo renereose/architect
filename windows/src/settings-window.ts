@@ -12,6 +12,7 @@ import { type Setting, check, settingsList } from "./settings-list.ts";
 import { onSettings, pluginSettings, setSetting, setting, stored } from "./settings";
 import { chosen, current, custom, select, themes } from "./theme";
 import { button, confirm, element, fail, run } from "./ui";
+import { type IconName, icon } from "./icons";
 import "./settings-window.css";
 
 /** The sections, and the start of their settings' keys. */
@@ -31,8 +32,13 @@ search.placeholder = "Search settings";
 search.setAttribute("aria-label", "Search settings");
 const content = element("div", "", "content");
 side.append(search);
+const icons: Record<string, IconName> = {
+  General: "gear", Appearance: "palette", Terminal: "terminal", Editor: "code", Keyboard: "keyboard", Notifications: "bell",
+  Browser: "globe", Storage: "drive", "Remote access": "computer", Plugins: "plug", Advanced: "sliders",
+};
 for (const [name] of sections) {
-  const b = button(name, () => ((section = name), (search.value = ""), draw()));
+  const b = button("", () => ((section = name), (search.value = ""), draw()));
+  b.append(icon(icons[name]), name);
   b.dataset.section = name;
   side.append(b);
 }
@@ -63,22 +69,25 @@ function draw() {
   if (query) {
     for (const [name, prefix] of sections) {
       const found = settingsList.filter((s) => s.key.startsWith(prefix) && !special.includes(s.key) && `${s.title} ${s.help} ${s.key}`.toLowerCase().includes(query));
-      if (found.length) content.append(element("h3", name), ...found.map(row));
+      if (found.length) content.append(element("h3", name), group(found));
     }
     const found = pluginSettings().filter((s) => `${s.title} ${s.help} ${s.key}`.toLowerCase().includes(query));
-    if (found.length) content.append(element("h3", "Plugins"), ...found.map(row));
+    if (found.length) content.append(element("h3", "Plugins"), group(found));
     if (!content.childElementCount) content.append(element("p", "No setting matches.", "fact"));
     return;
   }
-  content.append(element("h2", section));
+  const head = element("h2");
+  head.append(icon(icons[section]), section);
+  content.append(head);
   if (section === "Appearance") content.append(part(themeGallery));
   const prefix = sections.find(([n]) => n === section)![1];
-  content.append(...settingsList.filter((s) => s.key.startsWith(prefix) && !special.includes(s.key)).map(row));
+  const own = settingsList.filter((s) => s.key.startsWith(prefix) && !special.includes(s.key));
+  if (own.length) content.append(group(own));
   if (section === "General") content.append(part(tabList));
   if (section === "Keyboard") content.append(part(shortcuts));
   if (section === "Plugins") {
     content.append(part(pluginsSection));
-    for (const p of plugins().filter((p) => p.active && p.declared.length)) content.append(element("h3", p.title), ...p.declared.map(row));
+    for (const p of plugins().filter((p) => p.active && p.declared.length)) content.append(element("h3", p.title), group(p.declared));
   }
   if (section === "Remote access") content.append(part(remoteSection));
   if (section === "Advanced") content.append(part(advanced));
@@ -91,6 +100,13 @@ onPlugins(() => {
   content.scrollTop = top;
   if (at) content.querySelector<HTMLElement>(`[data-key="${CSS.escape(at)}"]`)?.focus();
 });
+
+/** Rows in one card with a line between them. */
+function group(of: Setting[]) {
+  const box = element("div", "", "group");
+  box.append(...of.map(row));
+  return box;
+}
 
 /** A block that is drawn again after a change, keeping the focus by data-key. */
 function part(fill: (host: HTMLElement) => void) {
@@ -187,6 +203,8 @@ function tabList(host: HTMLElement) {
   const all = ordered(tabNames, setting<string[]>("general.tabOrder", []));
   const hidden = setting<string[]>("general.hiddenTabs", []);
   host.append(element("h3", "Tabs"), element("p", "Their order in the bar, and which are in it. Hidden tabs stay in the More menu and keep their shortcuts.", "fact"));
+  const lines = element("div", "", "group");
+  host.append(lines);
   all.forEach((name, i) => {
     const line = element("div", "", "line");
     const label = element("label", "", "check");
@@ -208,7 +226,7 @@ function tabList(host: HTMLElement) {
       return b;
     };
     line.append(label, element("span", "", "space"), move(-1, "↑", "up"), move(1, "↓", "down"));
-    host.append(line);
+    lines.append(line);
   });
   const reset = button("Reset tabs", async () => (await setSetting("general.tabOrder", null), await setSetting("general.hiddenTabs", null)));
   reset.dataset.key = "reset-tabs";
@@ -228,6 +246,8 @@ function shortcuts(host: HTMLElement) {
   const said = element("p", note, "problem");
   said.setAttribute("role", "status");
   host.append(said);
+  const lines = element("div", "", "group");
+  host.append(lines);
   for (const c of commands) {
     const line = element("div", "", "line");
     const keys = keysOf(c, own);
@@ -256,7 +276,7 @@ function shortcuts(host: HTMLElement) {
     reset.setAttribute("aria-label", `Reset the shortcut of ${c.title}`);
     reset.hidden = mine[c.id] === undefined;
     line.append(element("span", c.title), element("span", "", "space"), reset, record);
-    host.append(line);
+    lines.append(line);
   }
 }
 
@@ -315,13 +335,27 @@ function themeGallery(host: HTMLElement) {
     const b = button("", () => select(id), "tile");
     b.dataset.key = `theme-${id}`;
     b.setAttribute("aria-pressed", String(chosen() === id));
-    const swatch = element("span", "", "swatch");
-    for (const slot of ["bg", "accent", "green", "blue", "error"] as const) {
-      const dot = element("i");
-      dot.style.background = color(p ?? current(), slot);
-      swatch.append(dot);
-    }
-    b.append(swatch, name);
+    // A small window in the theme's own colors, as the Mac app's ThemeTile draws it.
+    const of = p ?? current();
+    const line = (...bars: [Parameters<typeof color>[1], number][]) => {
+      const row = element("span");
+      for (const [slot, width] of bars) {
+        const bar = element("i");
+        bar.style.background = color(of, slot);
+        bar.style.width = `${width}px`;
+        row.append(bar);
+      }
+      return row;
+    };
+    const sample = element("span", "", "sample");
+    sample.style.background = color(of, "window");
+    const rail = element("span");
+    rail.append(line(["accent", 24]), line(["secondary", 30]), line(["secondary", 20]));
+    const page = element("span");
+    page.style.background = color(of, "bg");
+    page.append(line(["keyword", 18], ["text", 34]), line(["type", 26], ["string", 30]), line(["number", 12], ["comment", 48]));
+    sample.append(rail, page);
+    b.append(sample, name);
     gallery.append(b);
   };
   tile("system", "Follow Windows");
@@ -346,13 +380,13 @@ function themeGallery(host: HTMLElement) {
     actions.append(b);
   };
   const p = current();
-  action("New theme", () => add({ name: `${p.name} copy`, dark: p.dark, colors: Object.fromEntries(slots.map((s) => [s, color(p, s)])) }));
+  action("New Theme", () => add({ name: `${p.name} copy`, dark: p.dark, colors: Object.fromEntries(slots.map((s) => [s, color(p, s)])) }));
   action("Import…", () => file.click());
   action("Export…", async () => {
     const path = await save({ defaultPath: `${p.name || "Theme"}.json`, filters: [{ name: "Theme", extensions: ["json"] }] });
     if (path) await run("export_theme", { path, text: JSON.stringify(p, null, 2) });
   });
-  host.append(element("h3", "Theme"), gallery, actions, file);
+  host.append(element("h3", "Themes"), gallery, actions, file);
 
   const own = custom().find((t) => t.id === chosen());
   if (!own) return;
