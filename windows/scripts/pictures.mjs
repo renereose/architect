@@ -159,8 +159,8 @@ public static class U {
 $h = (Get-Process -Id ${app.pid}).MainWindowHandle
 function At { $r = New-Object Rect; [U]::GetWindowRect($h, [ref]$r) | Out-Null; $r }
 function Say { $r = At; Write-Output ("{0} {1} {2} {3} {4} {5}" -f $r.L, $r.T, ($r.R - $r.L), ($r.B - $r.T), [U]::IsZoomed($h), [U]::IsIconic($h)) }
-function Click($x, $y) { [U]::SetCursorPos($x, $y) | Out-Null; Start-Sleep -Milliseconds 150; [U]::mouse_event(2, 0, 0, 0, 0); Start-Sleep -Milliseconds 60; [U]::mouse_event(4, 0, 0, 0, 0) }
-function Drag($x, $y, $dx, $dy) {
+function Click([int]$x, [int]$y) { [U]::SetCursorPos($x, $y) | Out-Null; Start-Sleep -Milliseconds 150; [U]::mouse_event(2, 0, 0, 0, 0); Start-Sleep -Milliseconds 60; [U]::mouse_event(4, 0, 0, 0, 0) }
+function Drag([int]$x, [int]$y, [int]$dx, [int]$dy) {
   [U]::SetCursorPos($x, $y) | Out-Null; Start-Sleep -Milliseconds 200; [U]::mouse_event(2, 0, 0, 0, 0); Start-Sleep -Milliseconds 200
   foreach ($i in 1..10) { [U]::SetCursorPos($x + $dx * $i / 10, $y + $dy * $i / 10) | Out-Null; Start-Sleep -Milliseconds 40 }
   [U]::mouse_event(4, 0, 0, 0, 0); Start-Sleep -Milliseconds 700
@@ -219,6 +219,7 @@ async function photograph(page) {
   await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
   const shot = async (name, code, pause = 1500) => {
     await js(code);
+    await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 900, y: 860 }); // off the window's buttons
     await sleep(pause);
     writeFileSync(join(out, `${name}.png`), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).result.data, "base64"));
     console.log("picture", name);
@@ -259,7 +260,9 @@ try {
   was = window_(`[U]::ShowWindow($h, 9) | Out-Null; ${place}`);
   w = window_(`Click ${button(was, 2)}; Start-Sleep -Milliseconds 900`);
   expect("Minimize hides it", w.small, w);
-  window_(`[U]::ShowWindow($h, 9) | Out-Null; ${place}`);
+  w = window_(`[U]::ShowWindow($h, 9) | Out-Null; [U]::SetForegroundWindow($h) | Out-Null; ${place}`);
+  expect("and it comes back", !w.small && w.x === was.x && w.w === was.w, w);
+  desktop("desktop-back.png");
 
   let page;
   for (let i = 0; i < 10 && !page; i++) {

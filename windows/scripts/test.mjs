@@ -112,4 +112,23 @@ const other = {
 assert.deepEqual(read(other, 'if b "c d" !'), [["if", "keyword"], ["b", "typeName"], ['"', "string"], ["c d", "string"], ['"', "string"], ["!", "number"]]);
 assert.deepEqual(read({ tokenizer: { root: [["", "x", "root"]] } }, "ab"), []);
 
+// A command called without an argument it needs fails only when it runs, often in silence: compare the calls with src-tauri.
+const { readdirSync } = await import("node:fs");
+const sources = (dir, end) => readdirSync(new URL(dir, import.meta.url), { recursive: true }).filter((f) => f.endsWith(end)).map((f) => [f, readFileSync(new URL(dir + f.replaceAll("\\", "/"), import.meta.url), "utf8")]);
+const needs = new Map();
+for (const [, text] of sources("../src-tauri/src/", ".rs")) {
+  for (const [, name, args] of text.matchAll(/#\[tauri::command[^\]]*\]\s*(?:pub )?(?:async )?fn (\w+)(?:<[^>]*>)?\(([^{]*?)\)\s*(?:->|\{)/g)) {
+    needs.set(name, [...args.matchAll(/(\w+): (?!(?:tauri::)?(?:State|AppHandle|Webview|Window|Option)\b)[&\w]/g)].map((m) => m[1].replace(/^_+/, "").replace(/_(\w)/g, (_, c) => c.toUpperCase())));
+  }
+}
+let calls = 0;
+for (const [file, text] of sources("../src/", ".ts")) {
+  for (const [, name, given = ""] of text.matchAll(/(?:invoke|run)(?:<[^(]*>)?\("(\w+)"(?:,\s*(\{[^;]*?\}))?\)/g)) {
+    calls++;
+    if (given.includes("...")) continue;
+    assert.deepEqual((needs.get(name) ?? []).filter((n) => !new RegExp(`\\b${n}\\b`).test(given)), [], `${file} calls ${name} without`);
+  }
+}
+assert(needs.size > 80 && calls > 80, `found ${needs.size} commands and ${calls} calls`);
+
 console.log("All window tests pass.");

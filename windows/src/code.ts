@@ -605,7 +605,7 @@ function drawMarks(f: OpenFile) {
 
 /** git's marks for the project, and HEAD's text of the file that is shown. */
 async function checkGit(p: Project) {
-  const got = await invoke<{ changes?: { group: string; path: string; letter: string; old?: string }[] }>("git_changes", { id: p.id }).catch(() => undefined);
+  const got = await invoke<{ changes?: { group: string; path: string; letter: string; old?: string }[] }>("git_changes", { id: p.id, branch: false }).catch(() => undefined);
   if (project !== p) return;
   const found: Marks = new Map();
   gitOld = new Map();

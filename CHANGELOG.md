@@ -19,6 +19,7 @@ All notable changes are listed here, in the form of [Keep a Changelog](https://k
 ### Fixed
 
 - The editor marks every changed part of a file with Windows line endings, not only the first.
+- Windows: the Code tab shows which files and lines changed since the last commit, and offers Compare with HEAD. It always said "No changes".
 
 ### Known limits
 
