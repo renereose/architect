@@ -149,6 +149,8 @@ final class Terminals: ObservableObject {
     private var started = false
     /// The daemon answered once: before that, every terminal would look gone.
     @Published private(set) var loaded = false
+    /// The name of the older copy of the app the daemon still runs from, until the notice about it is closed.
+    @Published var outdated: String?
     /// The paired computer these terminals run on; nil for this Mac's, which the daemon has.
     let far: Far?
     /// Terminals of another computer that its own window, or another Mac, shows now instead of this one.
@@ -214,10 +216,10 @@ final class Terminals: ObservableObject {
             MainActor.assumeIsolated { self?.hook(payload) }
         }
         Task {
-            stopped = await Task.detached {
+            (stopped, outdated) = await Task.detached {
                 let ran = DaemonClient.list() != nil
                 DaemonClient.ensureRunning()
-                return !ran
+                return (!ran, DaemonClient.replaceOutdated())
             }.value
             while true {
                 await refresh()

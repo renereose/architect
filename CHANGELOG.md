@@ -4,6 +4,10 @@ All notable changes are listed here, in the form of [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Fixed
+
+- Terminals no longer stay with an old copy of the app without a word after an update, which made macOS ask for permissions in that copy's name (such as "Architect-0.3.1-backup"). Without open terminals the switch happens by itself; with open ones, a notice offers it.
+
 ## [0.8.0] - 2026-12-24
 
 ### Added
