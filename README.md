@@ -10,10 +10,10 @@
 ![Apple silicon](https://img.shields.io/badge/Apple%20silicon-arm64-lightgrey)
 ![Windows x64](https://img.shields.io/badge/Windows-x64-0078D4)
 [![Mac v0.8.0](https://img.shields.io/badge/Mac-v0.8.0-green)](https://github.com/renereose/architect/releases/latest)
-[![Windows v0.4.0](https://img.shields.io/badge/Windows-v0.4.0-green)](https://github.com/renereose/architect/releases/tag/windows-v0.4.0)
+[![Windows v0.4.1](https://img.shields.io/badge/Windows-v0.4.1-green)](https://github.com/renereose/architect/releases/tag/windows-v0.4.1)
 [![MIT license](https://img.shields.io/badge/license-MIT-brightgreen)](LICENSE)
 
-[**Download for Mac**](https://github.com/renereose/architect/releases/latest) · [**Download for Windows**](https://github.com/renereose/architect/releases/download/windows-v0.4.0/Architect_0.4.0_x64-setup.exe) · [Project page](https://renereose.github.io/architect/)
+[**Download for Mac**](https://github.com/renereose/architect/releases/latest) · [**Download for Windows**](https://github.com/renereose/architect/releases/download/windows-v0.4.1/Architect_0.4.1_x64-setup.exe) · [Project page](https://renereose.github.io/architect/)
 
 <img src="docs/images/tasks.png" alt="The Tasks board in Architect" width="900">
 
@@ -21,7 +21,7 @@
 
 Architect is a native SwiftUI app on the Mac, and a [Tauri app](windows/README.md) with the same tabs on Windows. Each project in the sidebar keeps its own terminals, task board, decisions log, code editor, browser, agent runs, runtime status and architecture diagram. Agents running in Claude Code file their plans and follow-ups on the board themselves, through an MCP server and hooks that Architect sets up per project folder. Every action is a command (⇧⌘P) with a shortcut you can change, every setting is in one file, and plugins can add themes, commands and panels.
 
-> **Release status.** The current releases are **v0.8.0** for Mac and **v0.4.0** for Windows; [CHANGELOG.md](CHANGELOG.md) says what each version added. It is an early version: see the [limitations](#limitations) before relying on it.
+> **Release status.** The current releases are **v0.8.0** for Mac and **v0.4.1** for Windows; [CHANGELOG.md](CHANGELOG.md) says what each version added. It is an early version: see the [limitations](#limitations) before relying on it.
 
 ## Features
 
@@ -161,7 +161,7 @@ Before updating, choose "Quit and Stop All Terminals" in the app menu. Terminals
 
 Needs Windows on x64, and Claude Code installed separately.
 
-1. Download [Architect_0.4.0_x64-setup.exe](https://github.com/renereose/architect/releases/download/windows-v0.4.0/Architect_0.4.0_x64-setup.exe) and run it. Quit Architect first when you update.
+1. Download [Architect_0.4.1_x64-setup.exe](https://github.com/renereose/architect/releases/download/windows-v0.4.1/Architect_0.4.1_x64-setup.exe) and run it. Quit Architect first when you update.
 2. The installer is not signed, so SmartScreen warns: choose More info, then Run anyway.
 3. If Windows asks whether Architect may use the network, allow it on private networks. It is only used once you pair a Mac.
 

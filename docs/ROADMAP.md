@@ -2,7 +2,9 @@
 
 ## Released
 
-0.8.0 is the current release for Mac, 0.4.0 for Windows. [CHANGELOG.md](../CHANGELOG.md) lists what each version added, and what is built but not yet released.
+0.8.0 is the current release for Mac, 0.4.1 for Windows. [CHANGELOG.md](../CHANGELOG.md) lists what each version added, and what is built but not yet released.
+
+New in Windows 0.4.1: Show here takes a terminal back from a paired Mac also when it has printed much.
 
 New in 0.8.0: a paired PC's projects in the Mac's own tabs, and a choice per paired Mac of what it may use there ([REMOTE.md](REMOTE.md)). The Windows app 0.4.0 looks like the Mac app.
 
