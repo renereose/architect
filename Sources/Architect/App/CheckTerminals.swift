@@ -15,6 +15,31 @@ extension Check {
         return MainActor.assumeIsolated { comeBack(home) }.map { "coming back: " + $0 }
     }
 
+    /// Runs when the check's own daemon is gone. The app is moved while its daemon runs, as an update does.
+    static func outdatedDaemon(_ home: String) -> String? {
+        let fm = FileManager.default, id = UUID().uuidString
+        let app = home + "/Architect.app", moved = home + "/Architect-old.app", dir = "/Contents/MacOS"
+        guard let exe = Bundle.main.executablePath,
+              (try? fm.createDirectory(atPath: app + dir, withIntermediateDirectories: true)) != nil,
+              (try? fm.copyItem(atPath: exe, toPath: app + dir + "/Architect")) != nil else { return "no copy of the app" }
+        guard let old = startDaemon(app + dir + "/Architect") else { return "the copy's daemon did not start" }
+        defer { DaemonClient.quit(); old.terminate(); old.waitUntilExit() }
+        guard (try? fm.moveItem(atPath: app, toPath: moved)) != nil else { return "the copy did not move" }
+        guard let conn = Attached(id: id, project: "check", cwd: "/tmp", cols: 80, rows: 24, onData: { _ in }, onClose: {}) else { return "attach failed" }
+        defer { conn.close() }
+        for _ in 0..<40 where DaemonClient.list()?.isEmpty != false { usleep(50_000) }
+        guard DaemonClient.list()?.count == 1 else { return "no terminal" }
+        let name = DaemonClient.replaceOutdated()
+        guard name == "Architect-old" else { return "with a terminal: \(name ?? "nil"), runs \(DaemonClient.program() ?? "nil")" }
+        guard old.isRunning, DaemonClient.list()?.count == 1 else { return "its terminal was ended" }
+        DaemonClient.kill(id)
+        guard DaemonClient.replaceOutdated() == nil else { return "not replaced without terminals" }
+        for _ in 0..<60 where old.isRunning { usleep(50_000) }
+        guard !old.isRunning else { return "the old daemon still runs" }
+        guard DaemonClient.program()?.realPath == exe.realPath else { return "now runs \(DaemonClient.program() ?? "nothing")" }
+        return DaemonClient.replaceOutdated() == nil && DaemonClient.list() != nil ? nil : "its own daemon counts as outdated"
+    }
+
     /// After the daemon stopped, shells start again in their folders and panes, with their names and order; a pane
     /// Claude ran in waits for Resume. With the daemon still there, a terminal that ended stays gone.
     @MainActor private static func comeBack(_ home: String) -> String? {

@@ -80,6 +80,7 @@ enum Check {
         report("quit: daemon exits, its terminals end, socket removed", daemon.map(quit) ?? "daemon did not start")
         daemon?.terminate()
         daemon?.waitUntilExit()
+        report("outdated daemon: one from another copy of the app stays while it has terminals, then is replaced", outdatedDaemon(homePath))
         try? FileManager.default.removeItem(atPath: homePath)
         exit(failed ? 1 : 0)
     }
@@ -498,8 +499,8 @@ enum Check {
     }
 
     /// Our own daemon, so it can be stopped by pid afterwards.
-    private static func startDaemon() -> Process? {
-        guard let exe = Bundle.main.executablePath else { return nil }
+    static func startDaemon(_ program: String? = nil) -> Process? {
+        guard let exe = program ?? Bundle.main.executablePath else { return nil }
         let p = Process()
         p.executableURL = URL(fileURLWithPath: exe)
         p.arguments = ["--daemon"]
