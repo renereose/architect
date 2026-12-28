@@ -28,6 +28,24 @@ for (const k of ["ctrl+s", "ctrl+b", "alt+z", "f7"]) assert(allowed(k, "editor")
 assert.equal(pressed(press("t", "KeyT", { metaKey: true }), true), "ctrl+t");
 assert.equal(pressed(press("c", "KeyC", { ctrlKey: true }), true), null);
 assert(allowed("ctrl+t", "terminal", true) && !allowed("c", "terminal", true));
+
+// What a terminal prints comes as a buffer or as a list of numbers; only nothing at all means another window has it.
+{
+  let hear, index = 0, taken = 0;
+  const drawn = [], told = [];
+  globalThis.window = { __TAURI_INTERNALS__: { transformCallback: (f) => ((hear = f), 1), invoke: async (cmd, args) => told.push([cmd, args.bytes]) } };
+  const { drawOn } = await import("../src/output.ts");
+  drawOn({ write: (bytes, done) => (drawn.push(...bytes.slice(0, 2)), done()) }, () => taken++);
+  const say = (message) => hear({ message, index: index++ });
+  say(new Uint8Array([1, 2]).buffer);
+  say([3, 4]);
+  say(Array(65536).fill(5));
+  assert.deepEqual([drawn, taken, told], [[1, 2, 3, 4, 5, 5], 0, [["drew_terminal", 65540]]]);
+  say(new ArrayBuffer(0));
+  assert.equal(taken, 1);
+  delete globalThis.window;
+}
+
 const { frames } = await import("../src/remote.ts");
 {
   const got = [];
