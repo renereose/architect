@@ -7,6 +7,7 @@ All notable changes are listed here, in the form of [Keep a Changelog](https://k
 ### Fixed
 
 - Windows 0.4.1: Show here takes a terminal back from a paired Mac also when it has printed much, as Claude does. The PC could stay covered by "Another window of Architect shows this terminal", with nowhere to type.
+- The "Drop to add to Claude's prompt" overlay no longer stays on a terminal after a file is dropped on it.
 
 ## [0.8.0] - 2026-12-24
 
