@@ -4,8 +4,14 @@ All notable changes are listed here, in the form of [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-28
+
 ### Fixed
 
+- The "Drop to add to Claude's prompt" overlay no longer stays on a terminal after a file is dropped on it.
+- Terminals no longer stay with an old copy of the app without a word after an update, which made macOS ask for permissions in that copy's name (such as "Architect-0.3.1-backup"). Without open terminals the switch happens by itself; with open ones, a notice offers it.
+- Remote: a terminal that the PC took back keeps its size there. Changing the text size or the window on the Mac could still resize it, which garbled what Claude draws.
+- Windows 0.4.2: the PC no longer takes a terminal that you just opened on the Mac. It did when its window showed the empty Sessions tab of that project.
 - Windows 0.4.1: Show here takes a terminal back from a paired Mac also when it has printed much, as Claude does. The PC could stay covered by "Another window of Architect shows this terminal", with nowhere to type.
 
 ## [0.8.0] - 2026-12-24
@@ -154,7 +160,8 @@ First release.
 - Git branches and worktrees, a Monaco code editor, and disk usage.
 - Agent runs, skills and agents, runtime (Docker and ports), architecture map, browser, and overview.
 
-[Unreleased]: https://github.com/renereose/architect/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/renereose/architect/compare/v0.8.1...HEAD
+[0.8.1]: https://github.com/renereose/architect/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/renereose/architect/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/renereose/architect/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/renereose/architect/compare/v0.6.0...v0.7.0

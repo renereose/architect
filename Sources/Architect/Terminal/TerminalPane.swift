@@ -151,6 +151,16 @@ struct TerminalPane: View {
         .onAppear { if NSApp.isActive { terminals.seen(id) } }  // in view; coming back to the app is handled by Terminals
         .onDrop(of: DropFiles.types + [.plainText], delegate: PaneDrop(terminals: terminals, project: project.id, id: id, size: size,
                                                                      claude: claude, dropping: $dropping, edge: $edge))
+        // A drag can also end without a word to the pane, so while a drop is marked, watch for the button's release.
+        .task(id: dropping || edge != nil) {
+            guard dropping || edge != nil else { return }
+            while PaneDrop.dragging {
+                await pollPause(0.1)
+                if Task.isCancelled { return }
+            }
+            dropping = false
+            edge = nil
+        }
     }
 
     private var alignment: Alignment {
@@ -175,6 +185,9 @@ private struct PaneDrop: DropDelegate {
     @Binding var dropping: Bool
     @Binding var edge: PaneEdge?
 
+    /// A drag lasts as long as a mouse button is held, whichever app it came from.
+    static var dragging: Bool { NSEvent.pressedMouseButtons != 0 }
+
     private func files(_ info: DropInfo) -> Bool { info.hasItemsConforming(to: DropFiles.types) }
     private func pane(_ info: DropInfo) -> Bool {
         guard let from = terminals.dragging, from != id, info.hasItemsConforming(to: [.plainText]) else { return false }
@@ -184,13 +197,16 @@ private struct PaneDrop: DropDelegate {
     func validateDrop(info: DropInfo) -> Bool { files(info) || pane(info) }
 
     func dropUpdated(info: DropInfo) -> DropProposal? {
+        // SwiftUI asks once more after `performDrop`, with no `dropExited` to follow: marking the drop then would
+        // leave the overlay open.
+        let live = Self.dragging
         if files(info) {
-            dropping = true
+            if live, !dropping { dropping = true }
             return DropProposal(operation: .copy)
         }
         guard pane(info) else { return DropProposal(operation: .forbidden) }
         let new = PaneEdge.nearest(info.location, in: size)
-        if edge != new { edge = new }
+        if live, edge != new { edge = new }
         return DropProposal(operation: .move)
     }
 

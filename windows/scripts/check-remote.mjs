@@ -19,8 +19,11 @@ writeFileSync(join(pc, "drive.js"), `(async () => {
   const say = (o) => invoke("drive_say", { text: JSON.stringify(o) }), invoke = window.__TAURI_INTERNALS__.invoke;
   await invoke("remote_pair");
   say(await invoke("remote_state"));
+  const tab = [...document.querySelectorAll("button")].find((b) => b.innerText.trim().startsWith("Sessions"));
+  tab.click(); // where the PC once took what a Mac had just opened
   let was = "";
   setInterval(async () => {
+    if (!was.includes('"tasks":2') && (await invoke("projects"))[0].tasks.length === 2) document.querySelector(".t-taken button")?.click();
     const now = JSON.stringify({ paired: (await invoke("remote_state")).paired, taken: !!document.querySelector(".t-taken"), tasks: (await invoke("projects"))[0].tasks.length, shown: document.querySelectorAll(".t-view").length });
     if (now !== was) (was = now), invoke("drive_say", { text: now });
   }, 200);
@@ -150,7 +153,7 @@ try {
   const id = await w.call("open_terminal", { project: "P", task: null, name: "T", cols: 80, rows: 24, output: "__CHANNEL__:4000000001" });
   for (const c of "echo one-$((1+1))\r") w.send("write_terminal", { id, data: c }); // in their order
   await until("types into a terminal, in order", () => w.text(4000000001).includes("one-2"));
-  await window.until((l) => l.includes('"shown":1'), "terminal in the PC's window");
+  await window.until((l) => l.includes('"shown":1') && l.includes('"taken":true'), "terminal in the PC's window, which leaves it to the Mac");
   // A second window takes it; the first is told with no bytes, and gets it back when the second is gone.
   const w2 = await open(paired.id);
   await w2.call("attach_terminal", { id, cols: 90, rows: 20, output: "__CHANNEL__:4000000002" });
@@ -164,6 +167,10 @@ try {
   await until("a window that is gone frees its terminals", () => w.events.some((e) => e.event === "terminals-free" && e.payload.includes(id)));
   await w.call("attach_terminal", { id, cols: 80, rows: 24, output: "__CHANNEL__:4000000003" });
   await until("and the program went on", () => Buffer.concat(w.output.get(4000000003)?.slice(-20) ?? []).includes("end-4"));
+  // The owner clicks Show here on the PC, when there is a second task.
+  await w.call("add_task", { project: "P", fields: { title: "Show here" } });
+  await window.until((l) => l.includes('"tasks":2') && l.includes('"taken":false'), "terminal back on the PC");
+  await until("the PC takes it back", () => w.output.get(4000000003).at(-1).length === 0);
 
   const server = createServer((_, r) => r.end("from the PC")).listen(0, "127.0.0.1");
   await new Promise((r) => server.once("listening", r));

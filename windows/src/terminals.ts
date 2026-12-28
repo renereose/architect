@@ -187,7 +187,7 @@ async function sync() {
     const pane = get(t.id);
     if (pane && t.name) pane.name = t.name;
   }
-  adopt(running, app.projects());
+  adopt(running, app.projects(), true);
   redraw();
 }
 listen("terminals", sync);
@@ -252,13 +252,15 @@ export async function restore(projects: Project[]) {
   restored = true;
 }
 
-function adopt(running: Running[], projects: Project[]) {
+/** `elsewhere`: another window just opened them and shows them, so they are only taken from it by a click. */
+function adopt(running: Running[], projects: Project[], elsewhere = false) {
   for (const t of running) {
     if (get(t.id) || !projects.some((p) => p.id === t.project)) continue;
     const pane: Pane = { ...screen(t.project), id: t.id, project: t.project, name: t.name || freeName(t.project), detached: true };
     pane.view.hidden = true;
     views.append(pane.view);
     panes.push(pane);
+    if (elsewhere) taken(pane);
   }
 }
 
@@ -276,7 +278,7 @@ addEventListener("focus", async () => {
 function mount(pane: Pane) {
   pane.mount();
   pane.fit();
-  if (!pane.detached) return;
+  if (!pane.detached || pane.taken) return;
   pane.detached = false;
   const { cols, rows } = pane.term;
   invoke("attach_terminal", { id: pane.id, cols, rows, output: drawOn(pane.term, () => taken(pane)) }).then(

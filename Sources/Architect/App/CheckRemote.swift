@@ -103,6 +103,21 @@ extension Check {
         terminals.view(for: id, project: project.id, root: root, cwd: root).send(txt: "echo $((40+2))õ; python3 -m http.server 18765 --bind 127.0.0.1\r")
         guard until(15, { shown(id).contains("42õ") }) else { return "its terminal printed: \(shown(id))" }
         guard until(10, { terminals.sessions(of: project.id).contains { $0.id == id } }) else { return "its terminal is not listed" }
+        // Another window takes one: this one's view may change, and the terminal keeps the size it has there.
+        let lent = "11111111-2222-4333-8444-555555555556"
+        let view = terminals.view(for: lent, project: project.id, root: root, cwd: root, attachNow: true)
+        view.send(txt: "echo $((40+3))\r")
+        guard until(15, { shown(lent).contains("43") }) else { return "a second terminal printed: \(shown(lent))" }
+        var other = Data()
+        let channel = far.channel { data in DispatchQueue.main.async { other.append(data) } }
+        far.send("attach_terminal", ["id": lent, "cols": 91, "rows": 31, "output": channel.argument])
+        guard until(10, { terminals.taken.contains(lent) }) else { return "a terminal shown elsewhere is not marked so" }
+        view.terminalDelegate?.sizeChanged(source: view, newCols: 50, newRows: 10)
+        far.send("write_terminal", ["id": lent, "data": "stty size\r"])
+        func heard() -> String { String(decoding: other, as: UTF8.self) }
+        guard until(10, { heard().contains("31 91") || heard().contains("10 50") }), !heard().contains("10 50") else { return "the size of a terminal shown elsewhere: \(heard().suffix(200))" }
+        far.close(channel: channel.id)
+        far.send("close_terminal", ["id": lent])
         guard let sent = terminals.startClaude(in: project, prompt: "never typed \"there\"", with: "/work", name: "One", task: project.tasks[0].id) else { return "send to dev" }
         guard until(20, { shown(sent).replacingOccurrences(of: "\n", with: "").contains("get_task") }), shown(sent).contains("/work Do task"), !shown(sent).contains("never typed") else { return "Claude there got: \(shown(sent))" }
         guard FileManager.default.fileExists(atPath: demo.path + "/.claude/settings.local.json") else { return "the project was not connected to Claude Code" }

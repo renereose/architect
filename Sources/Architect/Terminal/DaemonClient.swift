@@ -56,6 +56,31 @@ enum DaemonClient {
         return false
     }
 
+    /// The program file of the daemon that answers. It follows the app when that is renamed or moved to the Trash.
+    /// Empty when the file was deleted; nil without a daemon.
+    static func program() -> String? {
+        guard let fd = connect() else { return nil }
+        defer { close(fd) }
+        var pid: pid_t = 0, size = socklen_t(MemoryLayout<pid_t>.size), path = [CChar](repeating: 0, count: 4096)
+        guard getsockopt(fd, SOL_LOCAL, LOCAL_PEERPID, &pid, &size) == 0, pid > 0 else { return nil }
+        return proc_pidpath(pid, &path, 4096) > 0 ? String(cString: path) : ""
+    }
+
+    /// The daemon outlives an update, and macOS asks for whatever programs in its terminals want (photos, folders) in
+    /// the name of the app it was started from. One that runs from another copy of the app than this is replaced if it
+    /// has no terminals. If it has, it stays, and this gives the name of its copy.
+    static func replaceOutdated() -> String? {
+        guard let exe = Bundle.main.executablePath?.realPath, let theirs = program(), theirs.realPath != exe,
+              let sessions = list() else { return nil }
+        if sessions.isEmpty {
+            quit()
+            ensureRunning()
+            return nil
+        }
+        let app = theirs.split(separator: "/").last { $0.hasSuffix(".app") }
+        return app.map { String($0.dropLast(4)) } ?? "Architect"
+    }
+
     /// One request line, reply read until the daemon closes.
     private static func request(_ req: [String: Any]) -> [UInt8]? {
         guard let fd = connect(), let body = try? JSONSerialization.data(withJSONObject: req) else { return nil }

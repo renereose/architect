@@ -33,7 +33,9 @@ struct ContentView: View {
             }
             detail
         }
-        .overlay(alignment: .top) { UpdateNotice(updates: updates).frame(maxWidth: 560) }
+        .overlay(alignment: .top) {
+            VStack(spacing: 0) { UpdateNotice(updates: updates); OutdatedDaemonNotice() }.frame(maxWidth: 560)
+        }
         .overlay(alignment: .bottom) { ToastView() }
         .overlay {
             if commands.paletteOpen {
