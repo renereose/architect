@@ -52,8 +52,9 @@ final class FarLine: TerminalLine {
     }
 
     private func tell(_ command: String, _ args: [String: Any]) {
+        guard !closed else { return }  // another window has it, and this one's size and keys are not its own any more
         let work = { [far] in far.send(command, args) }
-        if there { work() } else if !closed { waiting.append(work) }
+        if there { work() } else { waiting.append(work) }
     }
 
     func send(_ bytes: ArraySlice<UInt8>) { tell("write_terminal", ["id": id, "data": String(decoding: bytes, as: UTF8.self)]) }
