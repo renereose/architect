@@ -96,7 +96,7 @@ struct ArchitectApp: App {
                 item("file.new"); item("window.new")
                 Divider()
                 item("terminal.new"); item("terminal.splitRight"); item("terminal.splitDown")
-                item("file.goTo"); item("palette.open")
+                item("terminals.nextWaiting"); item("file.goTo"); item("palette.open")
             }
             CommandGroup(replacing: .saveItem) { item("window.close"); item("file.save") }
             CommandGroup(replacing: .help) { item("app.welcome"); item("app.whatsNew") }
@@ -149,6 +149,7 @@ struct ArchitectApp: App {
         }
         add("terminal.splitRight", "Split Terminal Right", enabled: hasProject) { newTerminal(.right) }
         add("terminal.splitDown", "Split Terminal Down", enabled: hasProject) { newTerminal(.below) }
+        add("terminals.nextWaiting", "Go to Next Waiting Terminal") { Notices.shared.openNext() }
         add("file.goTo", "Go to File…", enabled: hasProject) { if project != nil { tab = .code; code.quickOpen = true } }
         add("palette.open", "Command Palette…") { registry.paletteOpen = true }
         add("window.close", "Close") { close() }

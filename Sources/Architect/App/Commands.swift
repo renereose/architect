@@ -97,7 +97,7 @@ final class CommandRegistry {
         ("file.new", "New File", "cmd+n"), ("window.new", "New Window", "shift+cmd+n"), ("terminal.new", "New Terminal", "cmd+t"),
         ("terminal.splitRight", "Split Terminal Right", "cmd+d"), ("terminal.splitDown", "Split Terminal Down", "shift+cmd+d"),
         ("file.goTo", "Go to File…", "cmd+p"), ("palette.open", "Command Palette…", "shift+cmd+p"), ("window.close", "Close", "cmd+w"),
-        ("file.save", "Save", "cmd+s"), ("app.welcome", "Welcome to Architect…", nil), ("app.quitAll", "Quit and Stop All Terminals", nil),
+        ("file.save", "Save", "cmd+s"), ("terminals.nextWaiting", "Go to Next Waiting Terminal", "shift+cmd+u"), ("app.welcome", "Welcome to Architect…", nil), ("app.quitAll", "Quit and Stop All Terminals", nil),
         ("view.toggleSidebar", "Hide Sidebar", "cmd+b"),
     ] + ProjectTab.allCases.enumerated().map { i, t in ("tab.\(t)", t.rawValue, i < 9 ? "cmd+\(i + 1)" : nil) }
     nonisolated static func defaultKeys(_ id: String) -> String? { menuBar.first { $0.id == id }?.keys }

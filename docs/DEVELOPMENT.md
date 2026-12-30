@@ -45,10 +45,12 @@ Connecting projects to Claude Code can be switched off there and in Settings. `S
 
 ## Notifications
 
-Claude Code's `Stop` and `Notification` hooks become macOS notifications (`Notices.swift`): Claude finished, or is waiting for your answer. Clicking one opens that project's terminals.
+Claude Code's `Stop` and `Notification` hooks become macOS notifications (`Notices.swift`): Claude finished, or is waiting for your answer. The title is the project, the subtitle the terminal's name, and a finished turn adds the start of `last_assistant_message`. Clicking one opens that terminal.
 
 - The hooks only fire in Architect's own terminals, told apart by `TERM_PROGRAM`.
-- Nothing is shown for the project whose Sessions tab you are looking at.
+- Nothing is shown for a terminal you are looking at (`Terminals.inView`).
+- There is one per terminal, taken back when the terminal is looked at or gets a new prompt.
+- Go to Next Waiting Terminal (⇧⌘U) finds the same terminals without the notice: questions first, then finished ones, the longest waiting first.
 - They need an app bundle. Under `swift run` the Dock icon bounces instead.
 
 ## Terminal status in the sidebar

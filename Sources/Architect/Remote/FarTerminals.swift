@@ -40,7 +40,7 @@ extension Terminals {
         if e["event"] as? String == "SessionStart", let session = e["session"] as? String { farStarted(session, in: id) }
         if (was == nil || was == .exited) != ended || was == nil { Task { await refresh() } }  // it is Claude's terminal now, or no longer
         guard let s = sessions.first(where: { $0.id == id }), let project = UUID(uuidString: s.project) else { return nil }
-        return (["hook_event_name": e["event"] as? String ?? ""], project)
+        return (["hook_event_name": e["event"] as? String ?? "", "architect_terminal": id], project)
     }
 
     /// "Send to dev" there. The prompt has only the task's id: its words may be an agent's, and Windows' shells read more
