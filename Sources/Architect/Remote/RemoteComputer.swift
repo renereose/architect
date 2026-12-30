@@ -122,7 +122,7 @@ final class RemoteComputer: Identifiable {
         case "terminals", "terminal-ended": Task { await terminals.refresh() }
         case "work-status":
             guard let (event, project) = terminals.farHeard(payload as? [String: Any] ?? [:]), let p = store.projects.first(where: { $0.id == project }) else { return }
-            store.notify(event, for: p, on: name)
+            store.notify(event, for: p, in: terminals, on: name)
         default: break
         }
     }

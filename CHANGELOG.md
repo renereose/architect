@@ -4,6 +4,14 @@ All notable changes are listed here, in the form of [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Added
+
+- Go to Next Waiting Terminal (⇧⌘U, in the File menu): goes to the terminal, in any project, where Claude has a question or has finished and you have not looked yet. Press it again for the next one.
+
+### Changed
+
+- Notifications say which terminal they are about and how Claude's last message starts, and a click opens that terminal. Each terminal has its own, so one no longer replaces another's in the same project, and it goes away once you look at the terminal. Claude finishing in a terminal of the project on screen that is not shown as a pane is told too.
+
 ## [0.8.1] - 2026-12-28
 
 ### Fixed

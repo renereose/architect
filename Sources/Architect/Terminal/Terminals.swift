@@ -290,13 +290,19 @@ final class Terminals: ObservableObject {
     /// terminal's environment and the hook command sends along: Claude sessions in one folder are told apart by it.
     func hook(_ payload: [String: Any]) {
         guard let id = payload["architect_terminal"] as? String, !id.isEmpty else { return }
-        // A Claude that Claude itself started (`claude -p` from a tool call) has the terminal's id in its environment too.
+        if isNested(payload) { return }
         let s = sessions.first { $0.id == id }
-        if let s, let pids = payload[HookServer.pidsKey] as? [Int], pids.prefix(while: { $0 != s.pid }).filter(Resume.isClaude).count > 1 { return }
+        if payload["hook_event_name"] as? String == "UserPromptSubmit" { Notices.shared.withdraw(id) }
         if let s, payload["hook_event_name"] as? String == "SessionStart" { claudeStarted(payload, in: s) }
         guard var next = WorkState.after(payload, work[id]) else { return }
         if !next.seen, inView(id) { next.seen = true }
         if work[id] != next { work[id] = next }
+    }
+
+    /// From a Claude that Claude itself started (`claude -p` from a tool call): it has the terminal's id in its environment too.
+    func isNested(_ payload: [String: Any]) -> Bool {
+        guard let s = sessions.first(where: { $0.id == payload["architect_terminal"] as? String }), let pids = payload[HookServer.pidsKey] as? [Int] else { return false }
+        return pids.prefix(while: { $0 != s.pid }).filter(Resume.isClaude).count > 1
     }
 
     func set(_ new: WorkState, of id: String) {
@@ -317,6 +323,7 @@ final class Terminals: ObservableObject {
 
     /// The terminal was in view: a finished turn is no longer new, an exited Claude is forgotten.
     func seen(_ id: String) {
+        Notices.shared.withdraw(id)
         guard var w = work[id], !w.seen else { return }
         w.seen = true
         work[id] = w.status == .exited ? nil : w
@@ -338,7 +345,7 @@ final class Terminals: ObservableObject {
     }
 
     /// Shown as a pane of the project on screen, on its Sessions tab, while the app is in front.
-    private func inView(_ id: String) -> Bool {
+    func inView(_ id: String) -> Bool {
         guard NSApp?.isActive == true, let current else { return false }
         return paneIDs(current.project).contains(id)
     }

@@ -53,6 +53,7 @@ struct ContentView: View {
         .background(Theme.window.ignoresSafeArea())
         .task {
             terminals.store = store
+            Notices.shared.terminals = terminals
             terminals.start(); store.startCapture(); updates.start()
             PluginManager.shared.start(store: store, terminals: terminals)
             remote.start(browser: browser)

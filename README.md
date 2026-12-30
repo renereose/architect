@@ -118,6 +118,7 @@ Every shortcut can be changed in Settings › Keyboard; these are the defaults.
 | Keys | Action |
 | --- | --- |
 | ⇧⌘P | Command palette |
+| ⇧⌘U | Next terminal waiting for you |
 | ⌘, | Settings |
 | ⌘1 to ⌘9 | Overview, Tasks, Sessions, Code, Browser, Agent runs, Skills & agents, Decisions, Runtime |
 | ⌘B | Show or hide the sidebar |
