@@ -40,6 +40,7 @@ struct WelcomeView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var step = 0
     @State private var picking = false
+    @State private var adding: NewProjects?
     /// Only the ones added here are listed, with a button to take them back.
     @State private var added: [Project.ID] = []
 
@@ -74,9 +75,9 @@ struct WelcomeView: View {
         .frame(width: 620, height: 470)
         .background(Theme.bg)
         .fileImporter(isPresented: $picking, allowedContentTypes: [.folder], allowsMultipleSelection: true) { result in
-            guard case .success(let urls) = result else { return }
-            for url in urls where !store.projects.contains(where: { $0.path == url.path }) { added.append(store.addProject(at: url)) }
+            if case .success(let urls) = result { adding = NewProjects(urls, in: store) }
         }
+        .sheet(item: $adding) { AddProjectView(new: $0) { added += $0 } }
     }
 
     private var themes: some View {

@@ -769,6 +769,12 @@ enum Check {
             guard Store().projects[0].claude == "claude-personal", Store().projects[1].claudeCommand == nil else { return "the Claude command was not saved" }
             store.setClaudeCommand(store.projects[0].id, to: nil)
             guard Store().projects[0].claude == "claude" else { return "the Claude command was not cleared" }
+            guard ClaudeCommand.names("\u{1b}]7;x\u{7}ARCHITECT_CLAUDE=claude-work\nnoise\nARCHITECT_CLAUDE=claude\nARCHITECT_CLAUDE=a b\nARCHITECT_CLAUDE=cc\n") == ["cc", "claude-work"],
+                  ClaudeCommand.choices(used: ["claude", "cc", "cc"], found: ["cc", "claude-work"]) == ["claude", "cc", "claude-work"] else { return "the Claude commands to offer" }
+            let asked = store.addProject(at: URL(fileURLWithPath: "/nonexistent/asked"), claude: "claude-personal")
+            guard Store().projects.last?.claude == "claude-personal", NewProjects([URL(fileURLWithPath: "/nonexistent/asked")], in: store) == nil,
+                  NewProjects([URL(fileURLWithPath: "/nonexistent/asked"), URL(fileURLWithPath: "/nonexistent/new")], in: store)?.urls.count == 1 else { return "a project was not added with its Claude command" }
+            store.removeProject(asked)
             store.projects[0].claudeSessions = [c]
             guard let back = Store().projects[0].claudeSessions?.first, back.id == c.id, back.command == c.command, back.running, Store().projects[1].claudeSessions == nil else { return "Claude sessions were not saved" }
 

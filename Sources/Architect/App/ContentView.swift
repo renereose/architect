@@ -17,6 +17,7 @@ struct ContentView: View {
         })
     }
     @State private var showingImporter = false
+    @State private var adding: NewProjects?
     @State private var showingUnreadable = false
     @Bindable private var preferences = Preferences.shared
     @State private var updates = Updates.shared
@@ -83,9 +84,11 @@ struct ContentView: View {
         }
         .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.folder]) { result in
             if case .success(let url) = result {
-                selectedProject = store.addProject(at: url).uuidString
+                adding = NewProjects([url], in: store)
+                if adding == nil, let known = store.projects.first(where: { $0.path == url.path }) { selectedProject = known.id.uuidString }
             }
         }
+        .sheet(item: $adding) { AddProjectView(new: $0) { if let id = $0.first { selectedProject = id.uuidString } } }
     }
 
     @ViewBuilder private var detail: some View {

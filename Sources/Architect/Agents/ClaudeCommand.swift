@@ -47,7 +47,7 @@ enum ClaudeCommand {
         guard command != standard, clean(command) == command else { return nil }
         lock.lock(); defer { lock.unlock() }
         if let known = dirs[command] { return known.isEmpty ? nil : known }
-        let dir = parse(run(command, probe(command)))
+        let dir = parse(run(probe(command)))
         dirs[command] = dir ?? ""
         return dir
     }
@@ -73,7 +73,32 @@ enum ClaudeCommand {
         return nil
     }
 
-    private static func run(_ command: String, _ script: String) -> String {
+    /// The user's own commands for Claude: aliases and functions that run `claude`, and programs named claude-….
+    /// Asks the shell, so call it off the main actor.
+    static func installed() -> [String] { names(run(list)) }
+
+    private static let nameMark = "ARCHITECT_CLAUDE="
+    private static let list = """
+        for k in ${(k)aliases}; do [[ " ${aliases[$k]} " == *[[:space:]/]claude[[:space:]]* ]] && print -r -- "\(nameMark)$k"; done
+        for k in ${(k)functions}; do [[ $k != _* && " ${functions[$k]} " == *[[:space:]/]claude[[:space:]]* ]] && print -r -- "\(nameMark)$k"; done
+        for k in ${(k)commands[(I)claude-*]}; do print -r -- "\(nameMark)$k"; done
+        """
+
+    /// The commands in what the list printed, without `claude` itself and names we would not run.
+    static func names(_ output: String) -> [String] {
+        let all = output.split(whereSeparator: \.isNewline).compactMap { line in
+            line.range(of: nameMark).flatMap { clean(String(line[$0.upperBound...])) }
+        }
+        return Set(all).subtracting([""]).sorted()
+    }
+
+    /// What to offer for a project: `claude`, then the commands other projects use, then the rest found on this Mac.
+    static func choices(used: [String], found: [String]) -> [String] {
+        var seen = Set<String>()
+        return ([standard] + Set(used).sorted() + found).filter { seen.insert($0).inserted }
+    }
+
+    private static func run(_ script: String) -> String {
         let p = shell(script), pipe = Pipe()
         p.standardOutput = pipe
         guard (try? p.run()) != nil else { return "" }

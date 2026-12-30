@@ -26,14 +26,8 @@ struct ProjectSettingsView: View {
         VStack(alignment: .leading, spacing: Space.l) {
             Text("\(project.name) settings").font(.ui(.title, .semibold)).foregroundStyle(Theme.primary)
             VStack(alignment: .leading, spacing: Space.s) {
-                Text("Claude command").font(.ui(.body, .semibold)).foregroundStyle(Theme.secondary)
-                TextField(ClaudeCommand.standard, text: $command).archField().onSubmit(save)
-                    .accessibilityLabel("Claude command")
-                Text("What Architect runs instead of claude in this project, for example a shell alias such as claude-personal for a second account. Used by Send to dev, Resume, the board connection and the Agent runs tab. Leave empty for claude.")
-                    .foregroundStyle(Theme.secondary)
-                if cleaned == nil {
-                    Text("Use one command name, without spaces or options.").foregroundStyle(Theme.error)
-                } else if let folder {
+                ClaudeCommandField(command: $command, onSubmit: save)
+                if cleaned != nil, let folder {
                     Text("\(project.claude) keeps its data in \(folder.abbreviatingHome)").foregroundStyle(Theme.terminalText)
                 }
             }
