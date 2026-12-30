@@ -4,6 +4,10 @@ All notable changes are listed here, in the form of [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Added
+
+- Adding a project asks which Claude command it uses, before anything is connected to an account. The aliases, functions and programs for Claude found on your Mac are offered to pick from, here and in Project Settings….
+
 ## [0.8.1] - 2026-12-28
 
 ### Fixed

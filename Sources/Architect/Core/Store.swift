@@ -57,12 +57,14 @@ final class Store: ObservableObject {
         }
     }
 
+    /// `claude` is the project's Claude command, set before the hooks go in: they connect it to that command's account.
     @discardableResult
-    func addProject(at url: URL) -> Project.ID {
+    func addProject(at url: URL, claude: String? = nil) -> Project.ID {
         if let existing = projects.first(where: { $0.path == url.path }) {
             return existing.id
         }
-        let project = Project(name: url.lastPathComponent, path: url.path)
+        var project = Project(name: url.lastPathComponent, path: url.path)
+        project.claudeCommand = claude
         projects.append(project)
         installHooks(in: project.path, claude: project.claude)
         return project.id
